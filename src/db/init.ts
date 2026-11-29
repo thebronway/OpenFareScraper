@@ -52,17 +52,37 @@ export function initializeDatabase(database: Database.Database): void {
     );
   }
 
+  if (!settingsColumns.some((col) => col.name === 'adminUsername')) {
+    database.exec(
+      `ALTER TABLE settings ADD COLUMN adminUsername TEXT NOT NULL DEFAULT 'admin';`
+    );
+  }
+
+  if (!settingsColumns.some((col) => col.name === 'sessionTtlDays')) {
+    database.exec(
+      `ALTER TABLE settings ADD COLUMN sessionTtlDays INTEGER NOT NULL DEFAULT 30;`
+    );
+  }
+
+  const envUsername = process.env.ADMIN_USERNAME?.trim();
+  const validEnvUsername =
+    envUsername && /^[A-Za-z0-9._-]{3,32}$/.test(envUsername)
+      ? envUsername
+      : null;
+  const envPassword = process.env.ADMIN_PASSWORD?.trim();
+  const validEnvPassword =
+    envPassword && envPassword.length >= 8 ? envPassword : null;
+
   const existing = database
     .prepare('SELECT id FROM settings WHERE id = 1')
     .get() as { id: number } | undefined;
 
   if (!existing) {
     const sessionSecret = crypto.randomBytes(32).toString('hex');
-    const envPassword = process.env.ADMIN_PASSWORD?.trim();
-    const adminPasswordHash =
-      envPassword && envPassword.length >= 8
-        ? hashBootstrapPassword(envPassword)
-        : null;
+    const adminUsername = validEnvUsername ?? 'admin';
+    const adminPasswordHash = validEnvPassword
+      ? hashBootstrapPassword(validEnvPassword)
+      : null;
 
     const now = new Date().toISOString();
 
@@ -70,8 +90,10 @@ export function initializeDatabase(database: Database.Database): void {
       .prepare(
         `INSERT INTO settings (
           id,
+          adminUsername,
           adminPasswordHash,
           sessionSecret,
+          sessionTtlDays,
           minJitterMs,
           maxJitterMs,
           settleDelayMs,
@@ -85,8 +107,45 @@ export function initializeDatabase(database: Database.Database): void {
           globalPausedAt,
           proxyUrl,
           updatedAt
-        ) VALUES (1, ?, ?, 4000, 9000, 2500, 20, 150, 60, 100, NULL, NULL, 0, NULL, NULL, ?)`
+        ) VALUES (1, ?, ?, ?, 30, 4000, 9000, 2500, 20, 150, 60, 100, NULL, NULL, 0, NULL, NULL, ?)`
       )
-      .run(adminPasswordHash, sessionSecret, now);
+      .run(adminUsername, adminPasswordHash, sessionSecret, now);
+  } else if (validEnvUsername || validEnvPassword) {
+    // Container environment variable recovery/override: reset credentials and invalidate all existing sessions
+    const now = new Date().toISOString();
+    const rotatedSecret = crypto.randomBytes(32).toString('hex');
+
+    if (validEnvUsername && validEnvPassword) {
+      database
+        .prepare(
+          `UPDATE settings
+           SET adminUsername = ?, adminPasswordHash = ?, sessionSecret = ?, updatedAt = ?
+           WHERE id = 1`
+        )
+        .run(
+          validEnvUsername,
+          hashBootstrapPassword(validEnvPassword),
+          rotatedSecret,
+          now
+        );
+    } else if (validEnvUsername) {
+      database
+        .prepare(
+          `UPDATE settings
+           SET adminUsername = ?, sessionSecret = ?, updatedAt = ?
+           WHERE id = 1`
+        )
+        .run(validEnvUsername, rotatedSecret, now);
+    } else if (validEnvPassword) {
+      database
+        .prepare(
+          `UPDATE settings
+           SET adminPasswordHash = ?, sessionSecret = ?, updatedAt = ?
+           WHERE id = 1`
+        )
+        .run(hashBootstrapPassword(validEnvPassword), rotatedSecret, now);
+    }
+
+    database.prepare('DELETE FROM admin_sessions').run();
   }
 }

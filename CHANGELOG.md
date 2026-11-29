@@ -1,9 +1,15 @@
 # OpenFareScraper Changelog
 
 *Last updated: 2026-11-29*  
-*Current Version: v0.5.0*
+*Current Version: v0.5.1*
 
 ## Changelog
+
+### Release v0.5.1
+- Upgraded mandatory admin authentication to username + password with 10+ character complexity rules and `ADMIN_USERNAME`/`ADMIN_PASSWORD` startup recovery that invalidates existing sessions.
+- Migrated admin sessions from stateless HMAC cookies to SQLite-backed sessions (`admin_sessions`) with configurable lifetime, device/IP inspection, single-session revoke, and sign-out-other-sessions (`ActiveSessionsCard`).
+- Added WebAuthn passkey registration, inline rename, synced badge, and sign-in (`@simplewebauthn/server` & `@simplewebauthn/browser`) with secure-context and raw-IP notices.
+- Updated `/login` and `/settings/security` (`InstanceProtectionCard`, `AdminCredentialsCard`, `PasskeysCard`, `ActiveSessionsCard`) to match FlightSentry.
 
 ### Release v0.5.0
 - Extracted standalone OpenAPI 3.1.0 spec builder into `src/utils/openapi.ts` and updated `GET /api/v1/openapi.json` to use it.

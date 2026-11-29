@@ -15,5 +15,6 @@ services:
       - NODE_ENV=production
       - TZ=America/New_York
       - PORT=4001
-      # Optional: pre-seed initial admin password on first boot (min 8 chars)
+      # Optional: pre-seed or reset admin credentials on startup (invalidates active sessions)
+      # - ADMIN_USERNAME=admin
       # - ADMIN_PASSWORD=change-me-strong-password

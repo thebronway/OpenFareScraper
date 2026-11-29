@@ -2,6 +2,7 @@ import { Suspense } from 'react';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import LoginForm from '@/components/auth/LoginForm';
+import { countPasskeys } from '@/db/passkeys';
 import { getSettings } from '@/db/settings';
 import { ADMIN_COOKIE_NAME, isAdminSessionValid } from '@/utils/auth';
 
@@ -15,10 +16,15 @@ export default function LoginPage() {
 
   const settings = getSettings();
   const hasAdminPassword = Boolean(settings.adminPasswordHash);
+  const hasPasskeys = hasAdminPassword && countPasskeys() > 0;
 
   return (
     <Suspense fallback={null}>
-      <LoginForm hasAdminPassword={hasAdminPassword} />
+      <LoginForm
+        hasAdminPassword={hasAdminPassword}
+        hasPasskeys={hasPasskeys}
+        defaultUsername={settings.adminUsername || 'admin'}
+      />
     </Suspense>
   );
 }

@@ -1,14 +1,17 @@
 import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
+import { revokeOtherAdminSessions } from '@/db/sessions';
 import {
   getPublicSettings,
   getSettings,
   updateAdminPassword,
+  updateAdminUsername,
   updateGuardrails,
+  updateSessionTtlDays,
 } from '@/db/settings';
 import { getBrowserSessionStats } from '@/scraper/browserManager';
 import {
-  attachSessionCookie,
+  getAdminSession,
   hashPassword,
   isAdminAuthenticated,
   verifyPassword,
@@ -29,7 +32,8 @@ export async function GET(req: NextRequest) {
 }
 
 export async function PUT(req: NextRequest) {
-  if (!isAdminAuthenticated(req)) {
+  const currentSession = getAdminSession(req);
+  if (!currentSession) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
@@ -53,9 +57,8 @@ export async function PUT(req: NextRequest) {
 
   const data = parsed.data;
   const current = getSettings();
-  let rotatedSecret: string | null = null;
 
-  if (data.newPassword) {
+  if (data.newPassword || data.adminUsername) {
     if (
       !current.adminPasswordHash ||
       !data.currentPassword ||
@@ -67,9 +70,18 @@ export async function PUT(req: NextRequest) {
       );
     }
 
-    const newHash = hashPassword(data.newPassword);
-    rotatedSecret = crypto.randomBytes(32).toString('hex');
-    updateAdminPassword(newHash, rotatedSecret);
+    if (data.newPassword) {
+      const newHash = hashPassword(data.newPassword);
+      const rotatedSecret = crypto.randomBytes(32).toString('hex');
+      updateAdminPassword(newHash, rotatedSecret, data.adminUsername);
+      revokeOtherAdminSessions(currentSession.id);
+    } else if (data.adminUsername) {
+      updateAdminUsername(data.adminUsername);
+    }
+  }
+
+  if (data.sessionTtlDays !== undefined) {
+    updateSessionTtlDays(data.sessionTtlDays);
   }
 
   const resolvedMinJitter = data.minJitterMs ?? current.minJitterMs;
@@ -102,15 +114,9 @@ export async function PUT(req: NextRequest) {
     proxyUrl: data.proxyUrl,
   });
 
-  const res = NextResponse.json({
+  return NextResponse.json({
     ok: true,
     settings: getPublicSettings(),
     browserStats: getBrowserSessionStats(),
   });
-
-  if (rotatedSecret) {
-    attachSessionCookie(res, req, rotatedSecret);
-  }
-
-  return res;
 }

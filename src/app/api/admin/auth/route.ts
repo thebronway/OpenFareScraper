@@ -6,14 +6,15 @@ import {
 } from '@/db/settings';
 import { getUsageStats } from '@/scraper/rateLimiter';
 import {
-  attachSessionCookie,
   checkLoginRateLimit,
   clearLoginFailures,
   clearSessionCookie,
+  createAndAttachAdminSession,
   getClientIp,
   hashPassword,
   isAdminAuthenticated,
   recordFailedLogin,
+  revokeAdminSessionFromRequest,
   verifyPassword,
 } from '@/utils/auth';
 import { authActionSchema } from '@/utils/validation';
@@ -57,6 +58,7 @@ export async function POST(req: NextRequest) {
   const data = parsed.data;
 
   if (data.action === 'logout') {
+    revokeAdminSessionFromRequest(req);
     const res = NextResponse.json({ ok: true });
     clearSessionCookie(res);
     return res;
@@ -66,16 +68,16 @@ export async function POST(req: NextRequest) {
     const settings = getSettings();
     if (settings.adminPasswordHash) {
       return NextResponse.json(
-        { error: 'Admin password has already been configured.' },
+        { error: 'Admin credentials have already been configured.' },
         { status: 409 }
       );
     }
 
     const passwordHash = hashPassword(data.password);
-    const updated = setInitialAdminPassword(passwordHash);
+    const updated = setInitialAdminPassword(passwordHash, data.username);
     if (!updated) {
       return NextResponse.json(
-        { error: 'Admin password has already been configured.' },
+        { error: 'Admin credentials have already been configured.' },
         { status: 409 }
       );
     }
@@ -86,7 +88,7 @@ export async function POST(req: NextRequest) {
       authenticated: true,
       settings: getPublicSettings(),
     });
-    attachSessionCookie(res, req, settings.sessionSecret);
+    createAndAttachAdminSession(res, req, data.username);
     return res;
   }
 
@@ -113,11 +115,14 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const valid = verifyPassword(data.password, settings.adminPasswordHash);
-  if (!valid) {
+  const usernameMatches =
+    data.username.trim().toLowerCase() ===
+    (settings.adminUsername || 'admin').toLowerCase();
+  const passwordValid = verifyPassword(data.password, settings.adminPasswordHash);
+  if (!usernameMatches || !passwordValid) {
     recordFailedLogin(clientIp);
     return NextResponse.json(
-      { error: 'Invalid admin password.' },
+      { error: 'Invalid username or password.' },
       { status: 401 }
     );
   }
@@ -129,6 +134,6 @@ export async function POST(req: NextRequest) {
     authenticated: true,
     settings: getPublicSettings(),
   });
-  attachSessionCookie(res, req, settings.sessionSecret);
+  createAndAttachAdminSession(res, req, settings.adminUsername || 'admin');
   return res;
 }

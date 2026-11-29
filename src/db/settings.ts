@@ -51,7 +51,9 @@ export function getPublicSettings(): PublicScraperSettings {
   );
 
   return {
+    adminUsername: s.adminUsername || 'admin',
     hasAdminPassword: Boolean(s.adminPasswordHash),
+    sessionTtlDays: s.sessionTtlDays || 30,
     minJitterMs: s.minJitterMs,
     maxJitterMs: s.maxJitterMs,
     settleDelayMs: s.settleDelayMs,
@@ -70,29 +72,60 @@ export function getPublicSettings(): PublicScraperSettings {
   };
 }
 
-export function setInitialAdminPassword(passwordHash: string): boolean {
+export function setInitialAdminPassword(
+  passwordHash: string,
+  username = 'admin'
+): boolean {
   const now = new Date().toISOString();
   const result = db
     .prepare(
       `UPDATE settings
-       SET adminPasswordHash = ?, updatedAt = ?
+       SET adminUsername = ?, adminPasswordHash = ?, updatedAt = ?
        WHERE id = 1 AND adminPasswordHash IS NULL`
     )
-    .run(passwordHash, now);
+    .run(username, passwordHash, now);
 
   return result.changes === 1;
 }
 
 export function updateAdminPassword(
   passwordHash: string,
-  newSessionSecret: string
+  newSessionSecret: string,
+  username?: string
 ): void {
+  const now = new Date().toISOString();
+  if (username) {
+    db.prepare(
+      `UPDATE settings
+       SET adminUsername = ?, adminPasswordHash = ?, sessionSecret = ?, updatedAt = ?
+       WHERE id = 1`
+    ).run(username, passwordHash, newSessionSecret, now);
+  } else {
+    db.prepare(
+      `UPDATE settings
+       SET adminPasswordHash = ?, sessionSecret = ?, updatedAt = ?
+       WHERE id = 1`
+    ).run(passwordHash, newSessionSecret, now);
+  }
+}
+
+export function updateAdminUsername(username: string): void {
   const now = new Date().toISOString();
   db.prepare(
     `UPDATE settings
-     SET adminPasswordHash = ?, sessionSecret = ?, updatedAt = ?
+     SET adminUsername = ?, updatedAt = ?
      WHERE id = 1`
-  ).run(passwordHash, newSessionSecret, now);
+  ).run(username, now);
+}
+
+export function updateSessionTtlDays(days: number): PublicScraperSettings {
+  const now = new Date().toISOString();
+  db.prepare(
+    `UPDATE settings
+     SET sessionTtlDays = ?, updatedAt = ?
+     WHERE id = 1`
+  ).run(days, now);
+  return getPublicSettings();
 }
 
 export function updateGuardrails(input: UpdateGuardrailsInput): ScraperSettings {

@@ -1,11 +1,17 @@
 import crypto from 'crypto';
 import type { NextRequest, NextResponse } from 'next/server';
+import {
+  createAdminSession,
+  findActiveSessionByHash,
+  revokeAdminSessionByHash,
+  touchAdminSession,
+} from '@/db/sessions';
 import { getSettings } from '@/db/settings';
 
 export const ADMIN_COOKIE_NAME = 'ofs_admin_session';
-const SESSION_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 const LOGIN_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
 const MAX_LOGIN_ATTEMPTS = 5;
+const SESSION_TOUCH_INTERVAL_MS = 60 * 1000; // Throttle lastActiveAt writes to once per minute
 
 interface LoginAttemptRecord {
   count: number;
@@ -33,55 +39,69 @@ export function verifyPassword(password: string, storedHash: string): boolean {
   return crypto.timingSafeEqual(expectedBuffer, derivedBuffer);
 }
 
-export function createSessionToken(sessionSecret: string): string {
-  const expiresAt = Date.now() + SESSION_TTL_MS;
-  const nonce = crypto.randomBytes(16).toString('hex');
-  const payload = `${expiresAt}.${nonce}`;
-  const signature = crypto
-    .createHmac('sha256', sessionSecret)
-    .update(payload)
-    .digest('hex');
-
-  return `${payload}.${signature}`;
+export function hashSessionToken(rawToken: string): string {
+  return crypto.createHash('sha256').update(rawToken, 'utf8').digest('hex');
 }
 
-export function verifySessionToken(
-  token: string | undefined,
-  sessionSecret: string
-): boolean {
-  if (!token) return false;
-  const parts = token.split('.');
-  if (parts.length !== 3) return false;
+export function parseDeviceLabel(userAgent: string | null): string {
+  if (!userAgent) return 'Unknown Browser';
+  const ua = userAgent.toLowerCase();
 
-  const [expiresAtStr, nonce, signature] = parts;
-  if (!expiresAtStr || !nonce || !signature) return false;
+  if (ua.includes('iphone') || ua.includes('ipad') || ua.includes('ipod')) {
+    if (ua.includes('crios')) return 'iOS / iPadOS Chrome';
+    if (ua.includes('fxios')) return 'iOS / iPadOS Firefox';
+    return 'iOS / iPadOS Safari';
+  }
+  if (ua.includes('android')) {
+    if (ua.includes('firefox')) return 'Android Firefox';
+    if (ua.includes('edga')) return 'Android Edge';
+    return 'Android Chrome';
+  }
+  if (ua.includes('edg/')) return 'Microsoft Edge';
+  if (ua.includes('firefox/')) return 'Mozilla Firefox';
+  if (ua.includes('chrome/') && !ua.includes('edg/')) return 'Google Chrome';
+  if (ua.includes('safari/') && !ua.includes('chrome/')) return 'Apple Safari';
+  if (ua.includes('curl/')) return 'cURL Client';
 
-  const expiresAt = Number(expiresAtStr);
-  if (!Number.isFinite(expiresAt) || Date.now() >= expiresAt) {
-    return false;
+  return 'Web Browser';
+}
+
+export function getAdminSessionFromToken(token: string | undefined): {
+  id: number;
+  username: string;
+} | null {
+  if (!token || token.length < 32) return null;
+  const settings = getSettings();
+  if (!settings.adminPasswordHash) return null;
+
+  const tokenHash = hashSessionToken(token);
+  const session = findActiveSessionByHash(tokenHash);
+  if (!session) return null;
+
+  const lastActiveMs = Date.parse(session.lastActiveAt);
+  if (
+    Number.isNaN(lastActiveMs) ||
+    Date.now() - lastActiveMs >= SESSION_TOUCH_INTERVAL_MS
+  ) {
+    touchAdminSession(session.id);
   }
 
-  const payload = `${expiresAtStr}.${nonce}`;
-  const expectedSig = crypto
-    .createHmac('sha256', sessionSecret)
-    .update(payload)
-    .digest('hex');
-
-  const sigBuffer = Buffer.from(signature, 'utf8');
-  const expectedBuffer = Buffer.from(expectedSig, 'utf8');
-  if (sigBuffer.length !== expectedBuffer.length) return false;
-
-  return crypto.timingSafeEqual(sigBuffer, expectedBuffer);
+  return { id: session.id, username: session.username };
 }
 
 export function isAdminSessionValid(token: string | undefined): boolean {
-  const settings = getSettings();
-  if (!settings.adminPasswordHash) return false;
-  return verifySessionToken(token, settings.sessionSecret);
+  return getAdminSessionFromToken(token) !== null;
+}
+
+export function getAdminSession(req: NextRequest): {
+  id: number;
+  username: string;
+} | null {
+  return getAdminSessionFromToken(req.cookies.get(ADMIN_COOKIE_NAME)?.value);
 }
 
 export function isAdminAuthenticated(req: NextRequest): boolean {
-  return isAdminSessionValid(req.cookies.get(ADMIN_COOKIE_NAME)?.value);
+  return getAdminSession(req) !== null;
 }
 
 export function sanitizeRedirectPath(
@@ -100,25 +120,49 @@ export function sanitizeRedirectPath(
   return trimmed;
 }
 
-export function attachSessionCookie(
+export function createAndAttachAdminSession(
   res: NextResponse,
   req: NextRequest,
-  sessionSecret: string
-): void {
-  const token = createSessionToken(sessionSecret);
+  username: string
+): number {
+  const settings = getSettings();
+  const ttlDays = Math.max(1, settings.sessionTtlDays || 30);
+  const rawToken = crypto.randomBytes(32).toString('hex');
+  const tokenHash = hashSessionToken(rawToken);
+  const userAgent = req.headers.get('user-agent');
+  const deviceLabel = parseDeviceLabel(userAgent);
+  const ipAddress = getClientIp(req);
+
+  const { id } = createAdminSession({
+    tokenHash,
+    username,
+    deviceLabel,
+    ipAddress,
+    userAgent,
+    ttlDays,
+  });
+
   const forwardedProto = req.headers.get('x-forwarded-proto');
   const isSecure =
     process.env.COOKIE_SECURE === 'true' || forwardedProto === 'https';
 
   res.cookies.set({
     name: ADMIN_COOKIE_NAME,
-    value: token,
+    value: rawToken,
     httpOnly: true,
     sameSite: 'lax',
     secure: isSecure,
     path: '/',
-    maxAge: Math.floor(SESSION_TTL_MS / 1000),
+    maxAge: ttlDays * 24 * 60 * 60,
   });
+
+  return id;
+}
+
+export function revokeAdminSessionFromRequest(req: NextRequest): void {
+  const token = req.cookies.get(ADMIN_COOKIE_NAME)?.value;
+  if (!token) return;
+  revokeAdminSessionByHash(hashSessionToken(token));
 }
 
 export function clearSessionCookie(res: NextResponse): void {

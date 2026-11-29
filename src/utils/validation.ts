@@ -34,18 +34,41 @@ function isValidProxyUrl(value: string): boolean {
   }
 }
 
+const ADMIN_USERNAME_REGEX = /^[A-Za-z0-9._-]{3,32}$/;
+
+const strongPasswordSchema = z
+  .string()
+  .min(10, 'Password must be at least 10 characters.')
+  .max(128, 'Password cannot exceed 128 characters.')
+  .refine((val) => /[A-Z]/.test(val), {
+    message: 'Password must include at least one uppercase letter.',
+  })
+  .refine((val) => /[a-z]/.test(val), {
+    message: 'Password must include at least one lowercase letter.',
+  })
+  .refine((val) => /[0-9[^A-Za-z0-9]/.test(val) || /[^A-Za-z]/.test(val), {
+    message: 'Password must include at least one number or symbol.',
+  });
+
+export const adminUsernameSchema = z
+  .string()
+  .trim()
+  .regex(
+    ADMIN_USERNAME_REGEX,
+    'Username must be 3–32 characters (letters, numbers, ., _, -).'
+  );
+
 export const authActionSchema = z
   .discriminatedUnion('action', [
     z.object({
       action: z.literal('setup'),
-      password: z
-        .string()
-        .min(8, 'Password must be at least 8 characters.')
-        .max(128, 'Password cannot exceed 128 characters.'),
+      username: adminUsernameSchema.default('admin'),
+      password: strongPasswordSchema,
       confirmPassword: z.string(),
     }),
     z.object({
       action: z.literal('login'),
+      username: z.string().trim().min(1, 'Username is required.').max(64),
       password: z.string().min(1, 'Password is required.').max(128),
     }),
     z.object({
@@ -61,6 +84,23 @@ export const authActionSchema = z
       });
     }
   });
+
+export const renamePasskeySchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(1, 'Passkey name is required.')
+    .max(64, 'Passkey name must be 64 characters or fewer.'),
+});
+
+export const passkeyRegisterVerifySchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(1, 'Device name is required.')
+    .max(64, 'Device name must be 64 characters or fewer.'),
+  response: z.record(z.unknown()),
+});
 
 export const createApiKeySchema = z.object({
   name: z
@@ -92,12 +132,16 @@ export const updateSettingsSchema = z
       })
       .nullable()
       .optional(),
-    currentPassword: z.string().max(128).optional(),
-    newPassword: z
-      .string()
-      .min(8, 'New password must be at least 8 characters.')
-      .max(128)
+    adminUsername: adminUsernameSchema.optional(),
+    sessionTtlDays: z
+      .number()
+      .int()
+      .refine((val) => [1, 7, 14, 30, 90].includes(val), {
+        message: 'Session lifetime must be 1, 7, 14, 30, or 90 days.',
+      })
       .optional(),
+    currentPassword: z.string().max(128).optional(),
+    newPassword: strongPasswordSchema.optional(),
     confirmNewPassword: z.string().max(128).optional(),
   })
   .refine(
@@ -122,11 +166,11 @@ export const updateSettingsSchema = z
   )
   .refine(
     (data) => {
-      if (!data.newPassword) return true;
+      if (!data.newPassword && !data.adminUsername) return true;
       return Boolean(data.currentPassword && data.currentPassword.length > 0);
     },
     {
-      message: 'Current password is required to set a new password.',
+      message: 'Current password is required to update credentials.',
       path: ['currentPassword'],
     }
   )

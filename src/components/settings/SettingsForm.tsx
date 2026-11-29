@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { AlertCircle, CheckCircle2 } from 'lucide-react';
 import { SETTINGS_UPDATED_EVENT } from '@/components/Navbar';
-import type { ApiKeyRecord, PublicScraperSettings } from '@/types';
+import type { AdminPasskeyRecord, AdminSessionRecord, ApiKeyRecord, PublicScraperSettings } from '@/types';
 import GeneralTab from './GeneralTab';
 import GuardrailsTab from './GuardrailsTab';
 import SecurityTab from './SecurityTab';
@@ -19,6 +19,8 @@ interface SettingsFormProps {
   initialTab?: SettingsTabId;
   initialSettings: PublicScraperSettings;
   initialKeys: ApiKeyRecord[];
+  initialSessions: AdminSessionRecord[];
+  initialPasskeys: AdminPasskeyRecord[];
   timezone: string;
 }
 
@@ -26,6 +28,8 @@ export default function SettingsForm({
   initialTab = DEFAULT_SETTINGS_TAB,
   initialSettings,
   initialKeys,
+  initialSessions,
+  initialPasskeys,
   timezone,
 }: SettingsFormProps) {
   const router = useRouter();
@@ -34,6 +38,8 @@ export default function SettingsForm({
 
   const [settings, setSettings] = useState<PublicScraperSettings>(initialSettings);
   const [keys, setKeys] = useState<ApiKeyRecord[]>(initialKeys);
+  const [sessions, setSessions] = useState<AdminSessionRecord[]>(initialSessions);
+  const [passkeys, setPasskeys] = useState<AdminPasskeyRecord[]>(initialPasskeys);
   const [activeTab, setActiveTab] = useState<SettingsTabId>(resolvedTab);
   const [toast, setToast] = useState<{
     message: string;
@@ -83,6 +89,24 @@ export default function SettingsForm({
       }
     } catch {
       showToast('Failed to refresh API keys.', 'error');
+    }
+  }, [showToast]);
+
+  const refreshSessions = useCallback(async () => {
+    try {
+      const res = await fetch('/api/admin/sessions', { cache: 'no-store' });
+      if (res.status === 401) {
+        window.location.assign('/login?next=/settings/security');
+        return;
+      }
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data.sessions)) {
+          setSessions(data.sessions);
+        }
+      }
+    } catch {
+      showToast('Failed to refresh active sessions.', 'error');
     }
   }, [showToast]);
 
@@ -138,8 +162,14 @@ export default function SettingsForm({
 
         {activeTab === 'security' && (
           <SecurityTab
+            settings={settings}
             keys={keys}
+            sessions={sessions}
+            passkeys={passkeys}
             onRefreshKeys={refreshKeys}
+            onRefreshSessions={refreshSessions}
+            onSessionsUpdated={setSessions}
+            onPasskeysUpdated={setPasskeys}
             onSettingsUpdated={handleSettingsUpdated}
             onNotify={showToast}
           />

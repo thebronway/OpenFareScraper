@@ -74,8 +74,10 @@ export interface ScrapeResponse {
 
 export interface ScraperSettings {
   id: number;
+  adminUsername: string;
   adminPasswordHash: string | null;
   sessionSecret: string;
+  sessionTtlDays: number;
   minJitterMs: number;
   maxJitterMs: number;
   settleDelayMs: number;
@@ -92,7 +94,9 @@ export interface ScraperSettings {
 }
 
 export interface PublicScraperSettings {
+  adminUsername: string;
   hasAdminPassword: boolean;
+  sessionTtlDays: number;
   minJitterMs: number;
   maxJitterMs: number;
   settleDelayMs: number;
@@ -108,6 +112,29 @@ export interface PublicScraperSettings {
   hasProxy: boolean;
   maskedProxyUrl: string | null;
   updatedAt: string;
+}
+
+export interface AdminSessionRecord {
+  id: number;
+  username: string;
+  deviceLabel: string;
+  ipAddress: string;
+  userAgent: string | null;
+  createdAt: string;
+  lastActiveAt: string;
+  expiresAt: string;
+  isCurrent: boolean;
+}
+
+export interface AdminPasskeyRecord {
+  id: number;
+  credentialId: string;
+  name: string;
+  deviceType: string;
+  backedUp: boolean;
+  transports: string[];
+  createdAt: string;
+  lastUsedAt: string | null;
 }
 
 export interface ApiKeyUsageStats {
