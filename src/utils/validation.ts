@@ -114,6 +114,18 @@ export const togglePauseSchema = z.object({
   paused: z.boolean(),
 });
 
+export const dismissUpdateSchema = z.discriminatedUnion('type', [
+  z.object({
+    type: z.literal('update'),
+    version: z.string().trim().min(1).max(32),
+    mode: z.enum(['24h', 'forever']),
+  }),
+  z.object({
+    type: z.literal('announcement'),
+    id: z.string().trim().min(1).max(128),
+  }),
+]);
+
 export const updateSettingsSchema = z
   .object({
     minJitterMs: z.number().int().min(500).max(60000).optional(),
@@ -140,6 +152,7 @@ export const updateSettingsSchema = z
         message: 'Session lifetime must be 1, 7, 14, 30, or 90 days.',
       })
       .optional(),
+    updateCheckEnabled: z.boolean().optional(),
     currentPassword: z.string().max(128).optional(),
     newPassword: strongPasswordSchema.optional(),
     confirmNewPassword: z.string().max(128).optional(),

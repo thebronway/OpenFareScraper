@@ -26,7 +26,11 @@ export default function GeneralTab({
         description="View application build metadata, monitor the configured container timezone, and configure an optional outbound proxy for Chromium scrapes."
       />
 
-      <AppVersionSupportCard />
+      <AppVersionSupportCard
+        settings={settings}
+        onSettingsUpdated={onSettingsUpdated}
+        onNotify={onNotify}
+      />
 
       <SystemTimezoneCard timezone={timezone} />
 

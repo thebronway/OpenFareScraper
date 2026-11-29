@@ -17,6 +17,13 @@ CREATE TABLE IF NOT EXISTS settings (
     globalPaused INTEGER NOT NULL DEFAULT 0,
     globalPausedAt TEXT,
     proxyUrl TEXT,
+    updateCheckEnabled INTEGER NOT NULL DEFAULT 1,
+    lastUpdateCheckAt TEXT,
+    latestVersion TEXT,
+    cachedAnnouncements TEXT,
+    dismissedUpdateVersion TEXT,
+    dismissedUpdateUntil TEXT,
+    dismissedAnnouncementIds TEXT,
     updatedAt TEXT NOT NULL
 );
 

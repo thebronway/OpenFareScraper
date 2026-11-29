@@ -4,6 +4,7 @@ import { getQueueDepth } from '@/scraper/queueManager';
 import { checkPreScrapeAllowance } from '@/scraper/rateLimiter';
 import type { HealthResponse } from '@/types';
 import { authenticateApiKey } from '@/utils/apiKeyAuth';
+import { getHealthUpdateSummary, syncUpdatesFromGitHub } from '@/utils/updateChecker';
 import packageInfo from '../../../../../package.json';
 
 export const dynamic = 'force-dynamic';
@@ -14,9 +15,13 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
+  // Trigger non-blocking 24-hour GitHub sync if stale
+  void syncUpdatesFromGitHub(false).catch(() => null);
+
   const settings = getPublicSettings();
   const allowance = checkPreScrapeAllowance();
   const queueDepth = getQueueDepth();
+  const updateSummary = getHealthUpdateSummary();
 
   const isPaused = settings.globalPaused;
   const isCooldown = !isPaused && settings.circuitBreakerActive;
@@ -51,6 +56,9 @@ export async function GET(req: NextRequest) {
     state,
     version: packageInfo.version,
     apiVersion: 'v1',
+    latestVersion: updateSummary.latestVersion,
+    updateAvailable: updateSummary.updateAvailable,
+    announcements: updateSummary.announcements,
     paused: settings.globalPaused,
     circuitBreakerActive: settings.circuitBreakerActive,
     rateLimited: isRateLimited,

@@ -90,6 +90,13 @@ export interface ScraperSettings {
   globalPaused: number;
   globalPausedAt: string | null;
   proxyUrl: string | null;
+  updateCheckEnabled: number;
+  lastUpdateCheckAt: string | null;
+  latestVersion: string | null;
+  cachedAnnouncements: string | null;
+  dismissedUpdateVersion: string | null;
+  dismissedUpdateUntil: string | null;
+  dismissedAnnouncementIds: string | null;
   updatedAt: string;
 }
 
@@ -111,7 +118,32 @@ export interface PublicScraperSettings {
   globalPausedAt: string | null;
   hasProxy: boolean;
   maskedProxyUrl: string | null;
+  updateCheckEnabled: boolean;
+  lastUpdateCheckAt: string | null;
+  latestVersion: string | null;
   updatedAt: string;
+}
+
+export interface AnnouncementItem {
+  id: string;
+  active: boolean;
+  severity: 'info' | 'warning';
+  title: string;
+  message: string;
+  linkUrl?: string | null;
+  linkText?: string | null;
+  maxVersion?: string | null;
+  expiresAt?: string | null;
+}
+
+export interface UpdateBannerStatus {
+  currentVersion: string;
+  latestVersion: string | null;
+  updateAvailable: boolean;
+  showUpdateBanner: boolean;
+  updateCheckEnabled: boolean;
+  lastCheckedAt: string | null;
+  announcements: AnnouncementItem[];
 }
 
 export interface AdminSessionRecord {
@@ -196,6 +228,9 @@ export interface HealthResponse {
   state: 'ready' | 'rate_limited' | 'cooldown' | 'paused';
   version: string;
   apiVersion: string;
+  latestVersion: string | null;
+  updateAvailable: boolean;
+  announcements: AnnouncementItem[];
   paused: boolean;
   circuitBreakerActive: boolean;
   rateLimited: boolean;

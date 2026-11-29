@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { ThemeProvider } from 'next-themes';
 import { Footer } from '@/components/Footer';
 import { Navbar } from '@/components/Navbar';
+import SystemBanners from '@/components/SystemBanners';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -29,6 +30,7 @@ export default function RootLayout({
       <body className="bg-gunmetal-canvas text-gunmetal-muted antialiased min-h-screen flex flex-col font-sans">
         <ThemeProvider attribute="class" forcedTheme="dark">
           <Navbar />
+          <SystemBanners />
           <main className="flex-grow w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
             {children}
           </main>

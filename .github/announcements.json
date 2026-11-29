@@ -1,0 +1,64 @@
+[
+  {
+    "id": "example-security-outdated-warning",
+    "active": true,
+    "severity": "warning",
+    "title": "Security Advisory: Your OpenFareScraper Version Is Out of Date",
+    "message": "You are running an outdated release of OpenFareScraper. Please pull the latest container image (`docker compose pull && docker compose up -d`) as soon as possible to receive **critical security patches** and stability fixes.",
+    "linkUrl": "https://github.com/thebronway/OpenFareScraper/blob/main/CHANGELOG.md",
+    "linkText": "Review Security & Release Notes",
+    "maxVersion": "0.5.0"
+  },
+  {
+    "id": "example-upstream-advisory-warning",
+    "active": true,
+    "severity": "warning",
+    "title": "Temporary Upstream Changes Affecting Google Flights Scraping",
+    "message": "Recent upstream changes may cause intermittent rate limits or CAPTCHA challenges. If you experience frequent cooldowns, increase your jitter delays or configure an outbound proxy under **Settings → Guardrails** and **Settings → General**.",
+    "linkUrl": "https://github.com/thebronway/OpenFareScraper/issues",
+    "linkText": "Track Issue Status",
+    "expiresAt": "2027-06-01T00:00:00Z"
+  },
+  {
+    "id": "example-minimal-warning",
+    "active": true,
+    "severity": "warning",
+    "title": "Backup Your SQLite Database Before Major Upgrades",
+    "message": "Before upgrading across minor releases, back up your `./data/openfarescraper.db` volume to preserve your API keys, passkeys, and guardrail settings."
+  },
+  {
+    "id": "example-feature-spotlight-info",
+    "active": false,
+    "severity": "info",
+    "title": "New Feature Spotlight: Update & Announcement Banners",
+    "message": "OpenFareScraper now checks GitHub every 24 hours for new releases and important notices. Supports **bold**, *italic*, `inline code`, and [inline links](https://github.com/thebronway/OpenFareScraper). Manage sync preferences in **Settings → General**.",
+    "linkUrl": "https://github.com/thebronway/OpenFareScraper/blob/main/README.md",
+    "linkText": "Read Documentation"
+  },
+  {
+    "id": "example-version-targeted-info",
+    "active": false,
+    "severity": "info",
+    "title": "Upgrade Tip for v0.5.x Installations",
+    "message": "This announcement only displays on instances running `v0.5.1` or earlier because `maxVersion` is set to `0.5.1`. Newer releases automatically hide this banner.",
+    "linkUrl": "https://hub.docker.com/r/thebronway/openfarescraper",
+    "linkText": "View on Docker Hub",
+    "maxVersion": "0.5.1"
+  },
+  {
+    "id": "example-expiring-community-info",
+    "active": true,
+    "severity": "info",
+    "title": "Share Feedback or Request Features for Upcoming Releases",
+    "message": "Have an idea for upcoming releases? Open a feature request or upvote existing proposals on GitHub before this notice automatically expires.",
+    "linkUrl": "https://github.com/thebronway/OpenFareScraper/issues",
+    "expiresAt": "2027-01-01T00:00:00-05:00"
+  },
+  {
+    "id": "example-minimal-info",
+    "active": true,
+    "severity": "info",
+    "title": "Enjoying OpenFareScraper?",
+    "message": "Check out the [Project Roadmap](https://github.com/thebronway/OpenFareScraper/blob/main/ROADMAP.md) to see what is planned next, or star the repository on GitHub."
+  }
+]

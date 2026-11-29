@@ -64,6 +64,48 @@ export function initializeDatabase(database: Database.Database): void {
     );
   }
 
+  if (!settingsColumns.some((col) => col.name === 'updateCheckEnabled')) {
+    database.exec(
+      `ALTER TABLE settings ADD COLUMN updateCheckEnabled INTEGER NOT NULL DEFAULT 1;`
+    );
+  }
+
+  if (!settingsColumns.some((col) => col.name === 'lastUpdateCheckAt')) {
+    database.exec(
+      `ALTER TABLE settings ADD COLUMN lastUpdateCheckAt TEXT;`
+    );
+  }
+
+  if (!settingsColumns.some((col) => col.name === 'latestVersion')) {
+    database.exec(
+      `ALTER TABLE settings ADD COLUMN latestVersion TEXT;`
+    );
+  }
+
+  if (!settingsColumns.some((col) => col.name === 'cachedAnnouncements')) {
+    database.exec(
+      `ALTER TABLE settings ADD COLUMN cachedAnnouncements TEXT;`
+    );
+  }
+
+  if (!settingsColumns.some((col) => col.name === 'dismissedUpdateVersion')) {
+    database.exec(
+      `ALTER TABLE settings ADD COLUMN dismissedUpdateVersion TEXT;`
+    );
+  }
+
+  if (!settingsColumns.some((col) => col.name === 'dismissedUpdateUntil')) {
+    database.exec(
+      `ALTER TABLE settings ADD COLUMN dismissedUpdateUntil TEXT;`
+    );
+  }
+
+  if (!settingsColumns.some((col) => col.name === 'dismissedAnnouncementIds')) {
+    database.exec(
+      `ALTER TABLE settings ADD COLUMN dismissedAnnouncementIds TEXT;`
+    );
+  }
+
   const envUsername = process.env.ADMIN_USERNAME?.trim();
   const validEnvUsername =
     envUsername && /^[A-Za-z0-9._-]{3,32}$/.test(envUsername)
@@ -106,8 +148,15 @@ export function initializeDatabase(database: Database.Database): void {
           globalPaused,
           globalPausedAt,
           proxyUrl,
+          updateCheckEnabled,
+          lastUpdateCheckAt,
+          latestVersion,
+          cachedAnnouncements,
+          dismissedUpdateVersion,
+          dismissedUpdateUntil,
+          dismissedAnnouncementIds,
           updatedAt
-        ) VALUES (1, ?, ?, ?, 30, 4000, 9000, 2500, 20, 150, 60, 100, NULL, NULL, 0, NULL, NULL, ?)`
+        ) VALUES (1, ?, ?, ?, 30, 4000, 9000, 2500, 20, 150, 60, 100, NULL, NULL, 0, NULL, NULL, 1, NULL, NULL, '[]', NULL, NULL, '[]', ?)`
       )
       .run(adminUsername, adminPasswordHash, sessionSecret, now);
   } else if (validEnvUsername || validEnvPassword) {

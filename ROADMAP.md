@@ -1,16 +1,12 @@
 # OpenFareScraper Roadmap
 
 *Last updated: 2026-11-29*  
-*Current Version: v0.5.1*
+*Current Version: v0.5.2*
 
 ## Overview
 Tracks planned features, improvements, and technical debt for OpenFareScraper.
 
 ## Release Roadmap
-
-### Release v0.5.2: Update & Announcement Banners
-- Add `SystemBanners` (`update` and `info`/`warning` announcement banners with `SafeRichText` links and 24-hour / permanent dismissal) plus 24-hour GitHub update sync controls in `/settings/general`.
-- Expose `latestVersion`, `updateAvailable`, and active `announcements[]` in `GET /api/v1/health` so FlightSentry displays OpenFareScraper update and security notices directly in its UI.
 
 ### Release v0.5.3: Guided Onboarding Wizard
 - Add URL-routed onboarding modal (`/dashboard/onboarding` and `/dashboard/onboarding/[step]`) covering Welcome, General/Proxy, Guardrails, Security/API Keys, and Setup Summary checklist.

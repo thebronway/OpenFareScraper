@@ -68,6 +68,9 @@ export function getPublicSettings(): PublicScraperSettings {
     globalPausedAt: s.globalPaused ? s.globalPausedAt : null,
     hasProxy: Boolean(s.proxyUrl),
     maskedProxyUrl: maskProxyUrl(s.proxyUrl),
+    updateCheckEnabled: Boolean(s.updateCheckEnabled),
+    lastUpdateCheckAt: s.lastUpdateCheckAt ?? null,
+    latestVersion: s.latestVersion ?? null,
     updatedAt: s.updatedAt,
   };
 }
@@ -201,4 +204,76 @@ export function setGlobalPaused(paused: boolean): PublicScraperSettings {
   ).run(paused ? 1 : 0, paused ? now : null, now);
 
   return getPublicSettings();
+}
+
+export function setUpdateCheckEnabled(enabled: boolean): PublicScraperSettings {
+  const now = new Date().toISOString();
+  db.prepare(
+    `UPDATE settings
+     SET updateCheckEnabled = ?, updatedAt = ?
+     WHERE id = 1`
+  ).run(enabled ? 1 : 0, now);
+
+  return getPublicSettings();
+}
+
+export function saveUpdateCheckResult(input: {
+  checkedAt: string;
+  latestVersion: string | null;
+  announcementsJson: string;
+}): void {
+  const now = new Date().toISOString();
+  db.prepare(
+    `UPDATE settings
+     SET lastUpdateCheckAt = ?,
+         latestVersion = ?,
+         cachedAnnouncements = ?,
+         updatedAt = ?
+     WHERE id = 1`
+  ).run(input.checkedAt, input.latestVersion, input.announcementsJson, now);
+}
+
+export function dismissUpdateBanner(
+  version: string,
+  mode: '24h' | 'forever'
+): void {
+  const now = new Date().toISOString();
+  const until =
+    mode === '24h'
+      ? new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString()
+      : null;
+
+  db.prepare(
+    `UPDATE settings
+     SET dismissedUpdateVersion = ?,
+         dismissedUpdateUntil = ?,
+         updatedAt = ?
+     WHERE id = 1`
+  ).run(version, until, now);
+}
+
+export function dismissAnnouncementBanner(id: string): void {
+  const current = getSettings();
+  let existing: string[] = [];
+  if (current.dismissedAnnouncementIds) {
+    try {
+      const parsed = JSON.parse(current.dismissedAnnouncementIds);
+      if (Array.isArray(parsed)) {
+        existing = parsed.filter((v): v is string => typeof v === 'string');
+      }
+    } catch {
+      existing = [];
+    }
+  }
+
+  if (!existing.includes(id)) {
+    existing.push(id);
+  }
+
+  const now = new Date().toISOString();
+  db.prepare(
+    `UPDATE settings
+     SET dismissedAnnouncementIds = ?, updatedAt = ?
+     WHERE id = 1`
+  ).run(JSON.stringify(existing.slice(-200)), now);
 }

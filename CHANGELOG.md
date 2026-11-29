@@ -1,9 +1,14 @@
 # OpenFareScraper Changelog
 
 *Last updated: 2026-11-29*  
-*Current Version: v0.5.1*
+*Current Version: v0.5.2*
 
 ## Changelog
+
+### Release v0.5.2
+- Added `SafeRichText` and `SystemBanners` for update and `info`/`warning` announcement banners with 24-hour/permanent dismissal and `.github/announcements.json` filtering (`active`, `expiresAt`, `maxVersion`).
+- Added 24-hour GitHub update sync controls (`updateCheckEnabled` and `Check Now`) in `/settings/general` backed by `/api/admin/updates` and `/api/admin/updates/dismiss`.
+- Exposed `latestVersion`, `updateAvailable`, and active `announcements[]` in `GET /api/v1/health`.
 
 ### Release v0.5.1
 - Upgraded mandatory admin authentication to username + password with 10+ character complexity rules and `ADMIN_USERNAME`/`ADMIN_PASSWORD` startup recovery that invalidates existing sessions.

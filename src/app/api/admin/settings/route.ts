@@ -1,21 +1,9 @@
 import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { revokeOtherAdminSessions } from '@/db/sessions';
-import {
-  getPublicSettings,
-  getSettings,
-  updateAdminPassword,
-  updateAdminUsername,
-  updateGuardrails,
-  updateSessionTtlDays,
-} from '@/db/settings';
+import { getPublicSettings, getSettings, setUpdateCheckEnabled, updateAdminPassword, updateAdminUsername, updateGuardrails, updateSessionTtlDays } from '@/db/settings';
 import { getBrowserSessionStats } from '@/scraper/browserManager';
-import {
-  getAdminSession,
-  hashPassword,
-  isAdminAuthenticated,
-  verifyPassword,
-} from '@/utils/auth';
+import { getAdminSession, hashPassword, isAdminAuthenticated, verifyPassword } from '@/utils/auth';
 import { updateSettingsSchema } from '@/utils/validation';
 
 export const dynamic = 'force-dynamic';
@@ -82,6 +70,10 @@ export async function PUT(req: NextRequest) {
 
   if (data.sessionTtlDays !== undefined) {
     updateSessionTtlDays(data.sessionTtlDays);
+  }
+
+  if (data.updateCheckEnabled !== undefined) {
+    setUpdateCheckEnabled(data.updateCheckEnabled);
   }
 
   const resolvedMinJitter = data.minJitterMs ?? current.minJitterMs;

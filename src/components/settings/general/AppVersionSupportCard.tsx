@@ -1,10 +1,92 @@
 'use client';
 
-import { BookOpen, Coffee, Container, ExternalLink, Github, Globe } from 'lucide-react';
+import { useState } from 'react';
+import { BookOpen, Coffee, Container, ExternalLink, Github, Globe, Loader2, RefreshCw } from 'lucide-react';
+import { UPDATES_CHANGED_EVENT } from '@/components/SystemBanners';
+import type { PublicScraperSettings } from '@/types';
 import packageInfo from '../../../../package.json';
 import SettingsCard from '../shared/SettingsCard';
 
-export default function AppVersionSupportCard() {
+interface Props {
+  settings: PublicScraperSettings;
+  onSettingsUpdated: (settings: PublicScraperSettings) => void;
+  onNotify: (message: string, type?: 'success' | 'error') => void;
+}
+
+export default function AppVersionSupportCard({
+  settings,
+  onSettingsUpdated,
+  onNotify,
+}: Props) {
+  const [toggling, setToggling] = useState(false);
+  const [checking, setChecking] = useState(false);
+
+  const handleToggleUpdateSync = async (enabled: boolean) => {
+    if (toggling) return;
+    setToggling(true);
+    try {
+      const res = await fetch('/api/admin/settings', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ updateCheckEnabled: enabled }),
+      });
+      if (res.status === 401) {
+        window.location.assign('/login?next=/settings/general');
+        return;
+      }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        onNotify(data.error || 'Failed to update GitHub sync preference.', 'error');
+        return;
+      }
+      onSettingsUpdated(data.settings);
+      window.dispatchEvent(new Event(UPDATES_CHANGED_EVENT));
+      onNotify(
+        enabled
+          ? 'Automatic 24-hour GitHub update sync enabled'
+          : 'Automatic GitHub update sync disabled',
+        'success'
+      );
+    } catch {
+      onNotify('Network error updating GitHub sync preference.', 'error');
+    } finally {
+      setToggling(false);
+    }
+  };
+
+  const handleCheckNow = async () => {
+    if (checking) return;
+    setChecking(true);
+    try {
+      const res = await fetch('/api/admin/updates', { method: 'POST' });
+      if (res.status === 401) {
+        window.location.assign('/login?next=/settings/general');
+        return;
+      }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        onNotify(data.error || 'Failed to check GitHub for updates.', 'error');
+        return;
+      }
+      onSettingsUpdated({
+        ...settings,
+        lastUpdateCheckAt: data.lastCheckedAt ?? new Date().toISOString(),
+        latestVersion: data.latestVersion ?? settings.latestVersion,
+      });
+      window.dispatchEvent(new Event(UPDATES_CHANGED_EVENT));
+      onNotify(
+        data.updateAvailable && data.latestVersion
+          ? `Update available: OpenFareScraper v${data.latestVersion}`
+          : `Up to date (v${packageInfo.version})`,
+        'success'
+      );
+    } catch {
+      onNotify('Network error checking GitHub for updates.', 'error');
+    } finally {
+      setChecking(false);
+    }
+  };
+
   return (
     <SettingsCard className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-gunmetal-border/70">
@@ -44,6 +126,43 @@ export default function AppVersionSupportCard() {
             <ExternalLink className="w-3 h-3 text-gunmetal-muted" />
           </a>
         </div>
+      </div>
+
+      <div className="p-3 rounded-md bg-gunmetal-canvas border border-gunmetal-border flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <label className="min-h-[44px] sm:min-h-0 flex items-start gap-2.5 cursor-pointer select-none">
+          <input
+            type="checkbox"
+            checked={settings.updateCheckEnabled}
+            disabled={toggling}
+            onChange={(e) => void handleToggleUpdateSync(e.target.checked)}
+            className="w-4 h-4 mt-0.5 accent-slate-500 rounded cursor-pointer"
+          />
+          <span className="text-xs">
+            <span className="font-semibold text-slate-200 block">
+              Check GitHub for updates &amp; announcements every 24 hours
+            </span>
+            <span className="text-gunmetal-muted block mt-0.5">
+              {settings.lastUpdateCheckAt
+                ? `Last checked: ${new Date(settings.lastUpdateCheckAt).toLocaleString()}`
+                : 'Not checked yet'}
+              {settings.latestVersion ? ` · Latest on GitHub: v${settings.latestVersion}` : ''}
+            </span>
+          </span>
+        </label>
+
+        <button
+          type="button"
+          disabled={checking}
+          onClick={() => void handleCheckNow()}
+          className="self-start sm:self-center min-h-[44px] sm:min-h-[36px] px-3 py-1.5 rounded-md bg-gunmetal-card hover:bg-gunmetal-border border border-gunmetal-border text-xs font-semibold text-slate-200 hover:text-white inline-flex items-center gap-1.5 transition-colors disabled:opacity-45 disabled:pointer-events-none cursor-pointer flex-shrink-0"
+        >
+          {checking ? (
+            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+          ) : (
+            <RefreshCw className="w-3.5 h-3.5 text-sky-400" />
+          )}
+          <span>{checking ? 'Checking...' : 'Check Now'}</span>
+        </button>
       </div>
 
       <div>
