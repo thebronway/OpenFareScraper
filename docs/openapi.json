@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "OpenFareScraper REST API",
-    "version": "0.5.0",
+    "version": "0.5.1",
     "description": "Authenticated headless Chromium Google Flights scraper microservice REST API with serial FIFO queue execution, native Basic vs. Standard fare filtering, and multi-leg itinerary extraction."
   },
   "servers": [
