@@ -1,12 +1,13 @@
 {
   "name": "openfarescraper",
-  "version": "0.4.9",
+  "version": "0.5.0",
   "private": true,
   "scripts": {
     "dev": "next dev -p 4001",
     "build": "next build",
     "start": "node .next/standalone/server.js",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "openapi:export": "node scripts/export-openapi.mjs"
   },
   "dependencies": {
     "better-sqlite3": "^11.5.0",

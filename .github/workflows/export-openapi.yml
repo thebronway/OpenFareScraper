@@ -1,0 +1,45 @@
+name: Export OpenAPI Spec
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'src/app/api/**'
+      - 'src/utils/openapi.ts'
+      - 'scripts/export-openapi.mjs'
+      - 'package.json'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  export-openapi:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Export OpenAPI specification
+        run: npm run openapi:export
+
+      - name: Commit and push updated OpenAPI spec
+        run: |
+          if [ -n "$(git status --porcelain docs/openapi.json)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add docs/openapi.json
+            git commit -m "chore(api): update docs/openapi.json [skip ci]"
+            git push
+          else
+            echo "No changes to docs/openapi.json; skipping commit."
+          fi
