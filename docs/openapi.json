@@ -31,6 +31,181 @@
         "in": "header",
         "name": "X-API-Key"
       }
+    },
+    "schemas": {
+      "AnnouncementItem": {
+        "type": "object",
+        "required": [
+          "id",
+          "active",
+          "severity",
+          "title",
+          "message"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "info",
+              "warning"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "linkUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "linkText": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "maxVersion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expiresAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "UsageQuotaStats": {
+        "type": "object",
+        "required": [
+          "hourlyUsed",
+          "hourlyLimit",
+          "dailyUsed",
+          "dailyLimit"
+        ],
+        "properties": {
+          "hourlyUsed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "hourlyLimit": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "dailyUsed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "dailyLimit": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "HealthResponse": {
+        "type": "object",
+        "required": [
+          "status",
+          "state",
+          "version",
+          "apiVersion",
+          "latestVersion",
+          "updateAvailable",
+          "announcements",
+          "paused",
+          "circuitBreakerActive",
+          "rateLimited",
+          "statusReason",
+          "retryAfter",
+          "queueDepth",
+          "usage"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "rate_limited",
+              "cooldown",
+              "paused"
+            ]
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "rate_limited",
+              "cooldown",
+              "paused"
+            ]
+          },
+          "version": {
+            "type": "string"
+          },
+          "apiVersion": {
+            "type": "string",
+            "example": "v1"
+          },
+          "latestVersion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updateAvailable": {
+            "type": "boolean"
+          },
+          "announcements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AnnouncementItem"
+            }
+          },
+          "paused": {
+            "type": "boolean"
+          },
+          "circuitBreakerActive": {
+            "type": "boolean"
+          },
+          "rateLimited": {
+            "type": "boolean"
+          },
+          "statusReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "retryAfter": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "queueDepth": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "usage": {
+            "$ref": "#/components/schemas/UsageQuotaStats"
+          }
+        }
+      }
     }
   },
   "paths": {
@@ -39,10 +214,17 @@
         "tags": [
           "System"
         ],
-        "summary": "Get engine liveness, queue depth, and rolling quota telemetry",
+        "summary": "Get engine liveness, update/announcement notices, queue depth, and rolling quota telemetry",
         "responses": {
           "200": {
-            "description": "Health and quota telemetry returned"
+            "description": "Health, update status, active announcements, and quota telemetry returned",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
           },
           "401": {
             "description": "Missing, invalid, or revoked API key"
