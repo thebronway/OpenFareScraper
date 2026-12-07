@@ -1,18 +1,17 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { useParams, usePathname } from 'next/navigation';
 import { RefreshCw } from 'lucide-react';
 import { ApiUsageCard } from '@/components/ApiUsageCard';
+import { isAnyModalOpen } from '@/components/common/modalState';
 import { EngineStatusCard } from '@/components/EngineStatusCard';
 import { LiveTestScrapeCard } from '@/components/LiveTestScrapeCard';
 import { SETTINGS_UPDATED_EVENT } from '@/components/Navbar';
+import OnboardingModal from '@/components/onboarding/OnboardingModal';
+import { normalizeOnboardingStep, type OnboardingStepId } from '@/components/onboarding/types';
 import { ScrapeLogsCard } from '@/components/ScrapeLogsCard';
-import type {
-  OverallApiKeyUsage,
-  PublicScraperSettings,
-  ScrapeLogEntry,
-  UsageQuotaStats,
-} from '@/types';
+import type { AdminPasskeyRecord, ApiKeyRecord, OverallApiKeyUsage, PublicScraperSettings, ScrapeLogEntry, UsageQuotaStats } from '@/types';
 
 interface DashboardClientProps {
   initialSettings: PublicScraperSettings;
@@ -23,6 +22,9 @@ interface DashboardClientProps {
   initialOverallUsage: OverallApiKeyUsage;
   initialLogs: ScrapeLogEntry[];
   initialUsage: UsageQuotaStats;
+  initialKeys: ApiKeyRecord[];
+  initialPasskeys: AdminPasskeyRecord[];
+  timezone: string;
 }
 
 export default function DashboardClient({
@@ -31,13 +33,50 @@ export default function DashboardClient({
   initialOverallUsage,
   initialLogs,
   initialUsage,
+  initialKeys,
+  initialPasskeys,
+  timezone,
 }: DashboardClientProps) {
+  const pathname = usePathname();
+  const params = useParams<{ step?: string }>();
+  const isOnboardingRoute = pathname.startsWith('/dashboard/onboarding');
+  const routeStep = normalizeOnboardingStep(params?.step) ?? 'welcome';
+
   const [settings, setSettings] = useState<PublicScraperSettings>(initialSettings);
   const [browserStats, setBrowserStats] = useState(initialBrowserStats);
   const [overallUsage, setOverallUsage] = useState<OverallApiKeyUsage>(initialOverallUsage);
   const [logs, setLogs] = useState<ScrapeLogEntry[]>(initialLogs);
   const [usage, setUsage] = useState<UsageQuotaStats>(initialUsage);
+  const [keys, setKeys] = useState<ApiKeyRecord[]>(initialKeys);
+  const [passkeys, setPasskeys] = useState<AdminPasskeyRecord[]>(initialPasskeys);
+  const [onboardingOpen, setOnboardingOpen] = useState(isOnboardingRoute);
+  const [activeOnboardingStep, setActiveOnboardingStep] =
+    useState<OnboardingStepId>(routeStep);
   const [refreshing, setRefreshing] = useState(false);
+
+  useEffect(() => {
+    setOnboardingOpen(isOnboardingRoute);
+    if (isOnboardingRoute) {
+      setActiveOnboardingStep(routeStep);
+    }
+  }, [isOnboardingRoute, routeStep]);
+
+  useEffect(() => {
+    const handlePopState = () => {
+      const path = window.location.pathname;
+      if (path.startsWith('/dashboard/onboarding')) {
+        const segments = path.split('/').filter(Boolean);
+        const stepSegment = segments[2] ?? null;
+        setActiveOnboardingStep(normalizeOnboardingStep(stepSegment) ?? 'welcome');
+        setOnboardingOpen(true);
+      } else {
+        setOnboardingOpen(false);
+      }
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
 
   const refreshDashboardData = useCallback(async () => {
     setRefreshing(true);
@@ -66,6 +105,9 @@ export default function DashboardClient({
       }
       if (keysRes.ok) {
         const keysData = await keysRes.json();
+        if (Array.isArray(keysData.keys)) {
+          setKeys(keysData.keys);
+        }
         if (keysData.overallUsage) {
           setOverallUsage(keysData.overallUsage);
         }
@@ -88,7 +130,11 @@ export default function DashboardClient({
 
   useEffect(() => {
     const timer = setInterval(() => {
-      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+      if (
+        typeof document !== 'undefined' &&
+        document.visibilityState === 'visible' &&
+        !isAnyModalOpen()
+      ) {
         void refreshDashboardData();
       }
     }, 15000);
@@ -99,6 +145,51 @@ export default function DashboardClient({
     setSettings(nextSettings);
     window.dispatchEvent(new Event(SETTINGS_UPDATED_EVENT));
   }, []);
+
+  const refreshKeys = useCallback(async () => {
+    try {
+      const res = await fetch('/api/admin/keys', { cache: 'no-store' });
+      if (res.status === 401) {
+        window.location.assign('/login?next=/dashboard');
+        return;
+      }
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data.keys)) {
+          setKeys(data.keys);
+        }
+        if (data.overallUsage) {
+          setOverallUsage(data.overallUsage);
+        }
+      }
+    } catch {
+      // Ignore transient network errors
+    }
+  }, []);
+
+  const handleOnboardingStepChange = useCallback((stepId: OnboardingStepId) => {
+    setActiveOnboardingStep(stepId);
+    if (typeof window !== 'undefined') {
+      window.history.pushState(null, '', `/dashboard/onboarding/${stepId}`);
+    }
+  }, []);
+
+  const handleOnboardingFinish = useCallback(
+    async (updatedSettings?: PublicScraperSettings) => {
+      if (updatedSettings) {
+        handleSettingsUpdated(updatedSettings);
+      }
+      setOnboardingOpen(false);
+      if (
+        typeof window !== 'undefined' &&
+        window.location.pathname.startsWith('/dashboard/onboarding')
+      ) {
+        window.history.pushState(null, '', '/dashboard');
+      }
+      await refreshDashboardData();
+    },
+    [handleSettingsUpdated, refreshDashboardData]
+  );
 
   return (
     <div className="space-y-6">
@@ -140,6 +231,22 @@ export default function DashboardClient({
       />
 
       <ScrapeLogsCard logs={logs} onRefresh={refreshDashboardData} />
+
+      <OnboardingModal
+        isOpen={onboardingOpen}
+        launchContext="dashboard"
+        activeStepId={activeOnboardingStep}
+        settings={settings}
+        timezone={timezone}
+        keys={keys}
+        passkeys={passkeys}
+        onRefreshKeys={refreshKeys}
+        onPasskeysUpdated={setPasskeys}
+        onSettingsUpdated={handleSettingsUpdated}
+        onStepChange={handleOnboardingStepChange}
+        onDismiss={handleOnboardingFinish}
+        onComplete={handleOnboardingFinish}
+      />
     </div>
   );
 }

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import FloatingToast from '@/components/common/FloatingToast';
 import { SETTINGS_UPDATED_EVENT } from '@/components/Navbar';
+import OnboardingModal from '@/components/onboarding/OnboardingModal';
 import { useToast } from '@/hooks/useToast';
 import type { AdminPasskeyRecord, AdminSessionRecord, ApiKeyRecord, PublicScraperSettings } from '@/types';
 import DataTab from './DataTab';
@@ -37,6 +38,7 @@ export default function SettingsForm({
   const [sessions, setSessions] = useState<AdminSessionRecord[]>(initialSessions);
   const [passkeys, setPasskeys] = useState<AdminPasskeyRecord[]>(initialPasskeys);
   const [activeTab, setActiveTab] = useState<SettingsTabId>(resolvedTab);
+  const [showSetupWizard, setShowSetupWizard] = useState(false);
   const {
     toast,
     showToast,
@@ -151,6 +153,7 @@ export default function SettingsForm({
             settings={settings}
             timezone={timezone}
             onSettingsUpdated={handleSettingsUpdated}
+            onLaunchSetupWizard={() => setShowSetupWizard(true)}
             onNotify={showToast}
           />
         )}
@@ -180,6 +183,7 @@ export default function SettingsForm({
 
         {activeTab === 'data' && (
           <DataTab
+            settings={settings}
             onImported={(updatedSettings) => {
               handleSettingsUpdated(updatedSettings);
               void refreshKeys();
@@ -188,6 +192,30 @@ export default function SettingsForm({
           />
         )}
       </div>
+
+      <OnboardingModal
+        isOpen={showSetupWizard}
+        launchContext="settings"
+        settings={settings}
+        timezone={timezone}
+        keys={keys}
+        passkeys={passkeys}
+        onRefreshKeys={refreshKeys}
+        onPasskeysUpdated={setPasskeys}
+        onSettingsUpdated={handleSettingsUpdated}
+        onNavigateToSettingsTab={(tab) => {
+          setShowSetupWizard(false);
+          handleTabChange(tab);
+        }}
+        onDismiss={(updated) => {
+          if (updated) handleSettingsUpdated(updated);
+          setShowSetupWizard(false);
+        }}
+        onComplete={(updated) => {
+          if (updated) handleSettingsUpdated(updated);
+          setShowSetupWizard(false);
+        }}
+      />
 
       <FloatingToast
         toast={toast}

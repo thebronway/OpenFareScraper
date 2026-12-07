@@ -1,9 +1,16 @@
 # OpenFareScraper Changelog
 
 *Last updated: 2026-12-07*  
-*Current Version: v0.5.6*
+*Current Version: v0.5.7*
 
 ## Changelog
+
+### Release v0.5.7
+- Added `onboardingCompleted` persistence to `src/db/settings.ts`, `updateSettingsSchema`, and `PUT`/`PATCH /api/admin/settings`.
+- Added the 6-step URL-routed Guided Onboarding Wizard (`/dashboard/onboarding/[step]`) with server-side preloading in `src/app/dashboard/layout.tsx`, first-run redirect from `/dashboard`, flicker-free debounced auto-save (`useOnboardingAutoSave.ts`), and a FlightSentry connection snippet.
+- Added an optional **Restore from Backup** onboarding step with a **Jump to Summary** shortcut and a shared `RestoreOverwriteWarningModal` (`z-[60]`) in `JsonImportCard` that only prompts when non-default settings or an active outbound proxy will be overwritten.
+- Added an **Instance Setup Wizard** card to `GeneralTab.tsx` to launch `OnboardingModal` in-place over Settings with `Back to Settings` dismissal.
+- Detached `ModalShell`'s `backdrop-blur-sm` scrim into a sibling layer to prevent background scroll-flashing in Chromium.
 
 ### Release v0.5.6
 - Removed `next-themes`, added `scrollbar-gutter: stable` and `overflow-x: clip` in `globals.css`, and fixed `public/favicon/site.webmanifest` names, theme colors, and icon paths.

@@ -145,6 +145,7 @@ export const updateSettingsSchema = z
       })
       .optional(),
     updateCheckEnabled: z.boolean().optional(),
+    onboardingCompleted: z.boolean().optional(),
     currentPassword: z.string().max(128).optional(),
     newPassword: strongPasswordSchema.optional(),
     confirmNewPassword: z.string().max(128).optional(),

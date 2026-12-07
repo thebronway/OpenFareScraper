@@ -72,10 +72,14 @@ export default function ModalShell({
       role="dialog"
       aria-modal="true"
       aria-labelledby={ariaLabelledBy}
-      className={`fixed inset-0 ${zIndexClass} flex items-center justify-center bg-black/75 backdrop-blur-sm transform-gpu transition-colors ${tierStyle.backdrop}`}
+      className={`fixed inset-0 ${zIndexClass} flex items-center justify-center ${tierStyle.backdrop}`}
     >
       <div
-        className={`bg-gunmetal-card shadow-2xl flex flex-col overflow-hidden transform-gpu ${tierStyle.panel} ${panelClassName}`.trim()}
+        aria-hidden="true"
+        className="fixed inset-0 bg-black/75 backdrop-blur-sm pointer-events-none"
+      />
+      <div
+        className={`relative z-10 bg-gunmetal-card shadow-2xl flex flex-col overflow-hidden isolate ${tierStyle.panel} ${panelClassName}`.trim()}
       >
         {children}
       </div>

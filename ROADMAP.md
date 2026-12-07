@@ -1,29 +1,10 @@
 # OpenFareScraper Roadmap
 
 *Last updated: 2026-12-07*  
-*Current Version: v0.5.6*
+*Current Version: v0.5.7*
 
 ## Overview
 This roadmap brings **OpenFareScraper** to architectural, security, database, and UI/UX parity with **FlightSentry** and `DESIGN_GUIDE.md` v1.5. Releases are sequenced so portable Backup & Restore lands *before* the greenfield SQLite schema cutover, followed by security hardening, zero-flash SSR/UI alignment, the Guided Onboarding Wizard, live diagnostics, modular breakups, in-app documentation, and multi-arch CI/CD.
-
-### Release v0.5.7: Guided Onboarding Wizard (`/dashboard/onboarding`)
-*Delivers the sister-app Guided Setup Wizard for first-run instances and on-demand launches from Settings.*
-
-- **5-Step URL-Routed Onboarding Modal & Flicker-Free Auto-Save**
-  - *Problem:* After setting an initial admin password on `/login`, new users land on `/dashboard` with zero API keys minted, default guardrails unreviewed, no outbound proxy guidance, and no instructions on how to connect OpenFareScraper (`http://openfarescraper:4001` + `ofs_...` key) to FlightSentry.
-  - *Proposed Solution:*
-    1. Create `src/app/dashboard/layout.tsx` (preloading `settings`, `browserStats`, `overallUsage`, `logs`, `usage`, `keys`, and `passkeys` on the server), `src/app/dashboard/onboarding/page.tsx`, and `src/app/dashboard/onboarding/[step]/page.tsx`. Redirect `/dashboard` server-side to `/dashboard/onboarding` when `settings.onboardingCompleted === 0`.
-    2. Build `OnboardingModal.tsx` (`tier="tier3"` `ModalShell`), `OnboardingStepperHeader.tsx` (progress bar + 5 clickable step pills), and `useOnboardingAutoSave.ts` (using a `useRef` for debounced 500ms background `PATCH` saves and `isNavigating` state strictly for step transitions so footer buttons and parent views never flicker):
-       - **Step 1 (`welcome` — Welcome to OpenFareScraper):** 4-card overview of how OpenFareScraper works (1. Protobuf `tfs` Query Encoding, 2. Serial FIFO Stealth Chromium, 3. Native Basic vs. Standard Fare Guard, 4. FlightSentry `/api/v1` Bridge).
-       - **Step 2 (`general` — Environment, Updates & Outbound Proxy):** Reuses `SystemTimezoneCard` (`pauseWhenModalOpen={false}`), 24h GitHub update check toggle, and `OutboundProxyCard`.
-       - **Step 3 (`guardrails` — Anti-Bot Pacing, Quotas & Lifecycle):** Reuses `PacingDelaysCard`, `RateLimitsCard`, and `CircuitLifecycleCard`.
-       - **Step 4 (`security` — Passkeys & FlightSentry API Key):** Reuses `PasskeysCard` and `ApiKeysCard` so admins can mint their `ofs_...` API key right inside the wizard, plus a copyable **FlightSentry Connection Snippet** showing the exact Scraper Base URL (`http://openfarescraper:4001` for Docker networks or `window.location.origin`) to paste into FlightSentry's Data Sources tab.
-       - **Step 5 (`summary` — Setup Summary & Ready to Scrape):** Live readiness checklist (`Admin Credentials`, `API Keys Minted`, `Anti-Bot Guardrails`, `Outbound Proxy`, `WebAuthn Passkeys`) with `Edit` links to `/settings/[tab]` and **Finish & Open Dashboard** (`onboardingCompleted = 1`).
-    3. Add an **Instance Setup Wizard (`Launch Setup Wizard`)** card at the bottom of `GeneralTab.tsx` that opens `OnboardingModal` in-place over Settings with context-aware `Back to Settings` dismissal.
-
-- **Strictly Necessary FlightSentry Reference Files (2):**
-  - `src/components/onboarding/OnboardingModal.tsx` & `src/components/onboarding/OnboardingStepperHeader.tsx` (for exact stepper header progress bar math, mobile pill scrolling, and sticky footer layout)
-  - `src/components/onboarding/useOnboardingAutoSave.ts` (for the flicker-free `isAutoSavingRef` vs. `isNavigating` auto-save pattern)
 
 ### Release v0.5.8: Smart Polling Discipline & Live Raw Scrape Diagnostics
 *Eliminates unnecessary background poll re-renders and upgrades Live Test Scrape into a full diagnostic workspace.*

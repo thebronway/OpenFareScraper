@@ -173,3 +173,14 @@ export function setGithubSyncEnabled(enabled: boolean): PublicScraperSettings {
 
   return getPublicSettings();
 }
+
+export function setOnboardingCompleted(completed: boolean): PublicScraperSettings {
+  const now = new Date().toISOString();
+  db.prepare(
+    `UPDATE settings
+     SET onboardingCompleted = ?, updatedAt = ?
+     WHERE id = 1`
+  ).run(completed ? 1 : 0, now);
+
+  return getPublicSettings();
+}

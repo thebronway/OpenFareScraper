@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { getAuthConfig, updateAdminCredentials, updateAdminUsername, updateSessionDurationDays } from '@/db/authConfig';
 import { revokeOtherAdminSessions } from '@/db/sessions';
-import { getPublicSettings, getSettings, setGithubSyncEnabled, updateGuardrails } from '@/db/settings';
+import { getPublicSettings, getSettings, setGithubSyncEnabled, setOnboardingCompleted, updateGuardrails } from '@/db/settings';
 import { getBrowserSessionStats } from '@/scraper/browserManager';
 import { noStoreJson, requireAdminAuth } from '@/services/auth/apiGuard';
 import { checkLoginRateLimit, clearLoginFailures, getClientIp, hashPassword, recordFailedLogin, verifyPassword } from '@/utils/auth';
@@ -91,6 +91,10 @@ export async function PUT(req: NextRequest) {
 
   if (data.updateCheckEnabled !== undefined) {
     setGithubSyncEnabled(data.updateCheckEnabled);
+  }
+
+  if (data.onboardingCompleted !== undefined) {
+    setOnboardingCompleted(data.onboardingCompleted);
   }
 
   const resolvedMinJitter = data.minJitterMs ?? current.minJitterMs;

@@ -2,13 +2,51 @@
 
 import React, { useRef, useState } from 'react';
 import { AlertCircle, CheckCircle2, FileJson, Loader2, Upload, X } from 'lucide-react';
+import { DEFAULT_GUARDRAILS } from '@/components/settings/guardrails/guardrailsConfig';
 import type { BackupImportSummary } from '@/services/backup/types';
 import type { PublicScraperSettings } from '@/types';
 import SettingsCard from '../shared/SettingsCard';
+import RestoreOverwriteWarningModal from './RestoreOverwriteWarningModal';
 
 interface Props {
+  currentSettings?: PublicScraperSettings;
   onImported: (updatedSettings: PublicScraperSettings, summary: BackupImportSummary) => void;
   onNotify: (message: string, type?: 'success' | 'error') => void;
+}
+
+function getOverwriteImpactLabels(
+  currentSettings: PublicScraperSettings | undefined,
+  preview: ParsedFilePreview
+): string[] {
+  if (!currentSettings) return [];
+  const impacted: string[] = [];
+
+  if (preview.hasSettings) {
+    const hasCustomGuardrails =
+      currentSettings.minJitterMs !== DEFAULT_GUARDRAILS.minJitterMs ||
+      currentSettings.maxJitterMs !== DEFAULT_GUARDRAILS.maxJitterMs ||
+      currentSettings.settleDelayMs !== DEFAULT_GUARDRAILS.settleDelayMs ||
+      currentSettings.maxRequestsPerHour !== DEFAULT_GUARDRAILS.maxRequestsPerHour ||
+      currentSettings.maxRequestsPerDay !== DEFAULT_GUARDRAILS.maxRequestsPerDay ||
+      currentSettings.cooldownMinutes !== DEFAULT_GUARDRAILS.cooldownMinutes ||
+      currentSettings.browserRecycleScrapes !== DEFAULT_GUARDRAILS.browserRecycleScrapes;
+
+    if (hasCustomGuardrails) {
+      impacted.push('custom anti-bot guardrails');
+    }
+    if (currentSettings.sessionTtlDays !== 30) {
+      impacted.push(`session lifetime (${currentSettings.sessionTtlDays} days)`);
+    }
+    if (!currentSettings.updateCheckEnabled) {
+      impacted.push('GitHub update sync preference');
+    }
+  }
+
+  if (preview.hasSecrets && currentSettings.hasProxy) {
+    impacted.push('configured outbound proxy');
+  }
+
+  return impacted;
 }
 
 interface ParsedFilePreview {
@@ -22,16 +60,22 @@ interface ParsedFilePreview {
   logsCount: number;
 }
 
-export default function JsonImportCard({ onImported, onNotify }: Props) {
+export default function JsonImportCard({ currentSettings, onImported, onNotify }: Props) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [preview, setPreview] = useState<ParsedFilePreview | null>(null);
   const [parseError, setParseError] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
+  const [showOverwriteWarning, setShowOverwriteWarning] = useState(false);
   const [lastSummary, setLastSummary] = useState<BackupImportSummary | null>(null);
+
+  const overwriteImpacts = preview
+    ? getOverwriteImpactLabels(currentSettings, preview)
+    : [];
 
   const clearSelection = () => {
     setPreview(null);
     setParseError(null);
+    setShowOverwriteWarning(false);
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
@@ -138,10 +182,21 @@ export default function JsonImportCard({ onImported, onNotify }: Props) {
       onNotify(msg, 'error');
     } finally {
       setImporting(false);
+      setShowOverwriteWarning(false);
+    }
+  };
+
+  const handleRestoreClick = () => {
+    if (!preview || importing) return;
+    if (overwriteImpacts.length > 0) {
+      setShowOverwriteWarning(true);
+    } else {
+      void handleConfirmImport();
     }
   };
 
   return (
+    <>
     <SettingsCard className="space-y-4">
       <div>
         <h3 className="text-sm font-bold text-slate-100 flex items-center gap-2">
@@ -218,7 +273,7 @@ export default function JsonImportCard({ onImported, onNotify }: Props) {
             )}
             {preview.apiKeysCount > 0 && (
               <span className="px-2 py-0.5 rounded border bg-emerald-950/60 text-emerald-300 border-emerald-800/60">
-                {preview.apiKeysCount} API Key{preview.apiKeysCount === 1 ? '' : 's'} (upserted by hash)
+                {preview.apiKeysCount} API Key{preview.apiKeysCount === 1 ? '' : 's'} (merged safely)
               </span>
             )}
             {preview.logsCount > 0 && (
@@ -235,7 +290,7 @@ export default function JsonImportCard({ onImported, onNotify }: Props) {
             <button
               type="button"
               disabled={importing}
-              onClick={() => void handleConfirmImport()}
+              onClick={handleRestoreClick}
               className="min-h-[44px] sm:min-h-[38px] px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold bg-emerald-950/60 hover:bg-emerald-900/75 border border-emerald-700/80 text-emerald-200 hover:text-white shadow-sm inline-flex items-center justify-center gap-1.5 transition-colors disabled:opacity-45 disabled:pointer-events-none cursor-pointer"
             >
               {importing ? (
@@ -271,5 +326,14 @@ export default function JsonImportCard({ onImported, onNotify }: Props) {
         </div>
       )}
     </SettingsCard>
+
+    <RestoreOverwriteWarningModal
+      isOpen={showOverwriteWarning}
+      importing={importing}
+      impactedItems={overwriteImpacts}
+      onConfirm={() => void handleConfirmImport()}
+      onCancel={() => setShowOverwriteWarning(false)}
+    />
+    </>
   );
 }

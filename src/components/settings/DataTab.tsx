@@ -8,11 +8,12 @@ import SqliteSnapshotCard from './data/SqliteSnapshotCard';
 import SettingsIntroBanner from './shared/SettingsIntroBanner';
 
 interface Props {
+  settings: PublicScraperSettings;
   onImported: (updatedSettings: PublicScraperSettings, summary: BackupImportSummary) => void;
   onNotify: (message: string, type?: 'success' | 'error') => void;
 }
 
-export default function DataTab({ onImported, onNotify }: Props) {
+export default function DataTab({ settings, onImported, onNotify }: Props) {
   return (
     <div className="space-y-6 pt-2">
       <SettingsIntroBanner
@@ -22,7 +23,7 @@ export default function DataTab({ onImported, onNotify }: Props) {
 
       <JsonExportCard onNotify={onNotify} />
 
-      <JsonImportCard onImported={onImported} onNotify={onNotify} />
+      <JsonImportCard currentSettings={settings} onImported={onImported} onNotify={onNotify} />
 
       <SqliteSnapshotCard onNotify={onNotify} />
     </div>
