@@ -1,12 +1,12 @@
 # OpenFareScraper Roadmap
 
 *Last updated: 2026-12-07*  
-*Current Version: v0.5.4*
+*Current Version: v0.5.5*
 
 ## Overview
 This roadmap brings **OpenFareScraper** to architectural, security, database, and UI/UX parity with **FlightSentry** and `DESIGN_GUIDE.md` v1.5. Releases are sequenced so portable Backup & Restore lands *before* the greenfield SQLite schema cutover, followed by security hardening, zero-flash SSR/UI alignment, the Guided Onboarding Wizard, live diagnostics, modular breakups, in-app documentation, and multi-arch CI/CD.
 
-### Release v0.5.5: Zero-Flash SSR Hydration & 1:1 Sister-App UI/UX Alignment
+### Release v0.5.6: Zero-Flash SSR Hydration & 1:1 Sister-App UI/UX Alignment
 *Eliminates every React mount/tab/clock/modal flash and aligns all visual chrome, typography, inputs, and touch targets to `DESIGN_GUIDE.md` v1.5.*
 
 - **Eliminate React Mount Flashes in RootLayout, Navbar, SystemBanners, Clock & Settings Tabs**
@@ -41,7 +41,7 @@ This roadmap brings **OpenFareScraper** to architectural, security, database, an
   - `src/components/layout/Navbar.tsx` & `src/components/layout/Footer.tsx`
   - `src/components/auth/PasskeyLoginButton.tsx`
 
-### Release v0.5.6: Guided Onboarding Wizard (`/dashboard/onboarding`)
+### Release v0.5.7: Guided Onboarding Wizard (`/dashboard/onboarding`)
 *Delivers the sister-app Guided Setup Wizard for first-run instances and on-demand launches from Settings.*
 
 - **5-Step URL-Routed Onboarding Modal & Flicker-Free Auto-Save**
@@ -60,7 +60,7 @@ This roadmap brings **OpenFareScraper** to architectural, security, database, an
   - `src/components/onboarding/OnboardingModal.tsx` & `src/components/onboarding/OnboardingStepperHeader.tsx` (for exact stepper header progress bar math, mobile pill scrolling, and sticky footer layout)
   - `src/components/onboarding/useOnboardingAutoSave.ts` (for the flicker-free `isAutoSavingRef` vs. `isNavigating` auto-save pattern)
 
-### Release v0.5.7: Smart Polling Discipline & Live Raw Scrape Diagnostics
+### Release v0.5.8: Smart Polling Discipline & Live Raw Scrape Diagnostics
 *Eliminates unnecessary background poll re-renders and upgrades Live Test Scrape into a full diagnostic workspace.*
 
 - **Modal-Aware Focus/Visibility Sync & Shallow Telemetry Diffing**
@@ -71,13 +71,13 @@ This roadmap brings **OpenFareScraper** to architectural, security, database, an
   - *Problem:* `LiveTestScrapeCard.tsx` only accepts single 3-letter airports and basic cabin/tier fields—it cannot test multi-airport comma lists (`DCA, IAD, BWI`), `maxStops`, `airline`/`flightNumber`, or `includeRaw: true` (`meta.rawPayload`), nor inspect full error details on historical `ScrapeLogsCard` rows.
   - *Proposed Solution:*
     1. Expand `LiveTestScrapeCard` to support comma-separated multi-airport Origin/Destination inputs (1–8 IATA codes), optional `Max Stops` (`SettingsSelect`), optional `Carrier` / `Flight #` inputs, an `Include Raw Payload (50 KB)` toggle, and a **Verify on Google Flights** button (`urlBuilder.ts` + Google brand hover `hover:text-[#4285F4] hover:bg-[#4285F4]/15`).
-    2. Add a collapsible `RawPayloadViewer` accordion below test results displaying `meta.rawPayload` byte size and formatted content with 1-click Clipboard copy.
-    3. Make rows in `ScrapeLogsCard` clickable to open a Tier-2 `ModalShell` log detail dialog displaying full route/segment parameters, HTTP status, duration, timestamp, and complete `errorMessage`.
+    2. Show a floating bottom-right progress/completion toast (`SearchProgressPopup` / `FloatingToast` per `DESIGN_GUIDE.md`) while a Live Test Scrape is queued and executing, while keeping the full itinerary breakdown and collapsible `RawPayloadViewer` accordion (with byte size and 1-click Clipboard copy) inline inside `LiveTestScrapeCard`.
+    3. Truncate single-line `Result` / `errorMessage` previews in `ScrapeLogsCard` so verbose errors do not stretch table rows, and make rows clickable to open a Tier-2 `ModalShell` log detail dialog displaying full route/segment parameters, HTTP status, duration, timestamp, and complete `errorMessage`.
 
 - **Strictly Necessary FlightSentry Reference Files (1):**
   - `src/components/apiTest/RawPayloadViewer.tsx` (for the collapsible raw payload accordion & copy button styling)
 
-### Release v0.5.8: Monolithic Breakups, Folder Structure & Spec-Driven `/api-docs`
+### Release v0.5.9: Monolithic Breakups, Folder Structure & Spec-Driven `/api-docs`
 *Cleans up monolithic scraper/type/validation files, standardizes folder organization, and unifies OpenAPI generation.*
 
 - **Component, Service, Type & Validator Folder Reorganization**
@@ -103,7 +103,7 @@ This roadmap brings **OpenFareScraper** to architectural, security, database, an
 - **Strictly Necessary FlightSentry Reference Files (0 — Self-Contained Refactor):**
   - *(Optional cross-check: `src/utils/airlineThemes.ts` carrier list to ensure 100% carrier code parity between both apps.)*
 
-### Release v0.5.9: In-App Architecture Guide (`/guide`) & Help/FAQ Center (`/help`)
+### Release v0.6.0: In-App Architecture Guide (`/guide`) & Help/FAQ Center (`/help`)
 *Brings OpenFareScraper's navigation bar, footer, and built-in documentation up to 1:1 sister-app parity.*
 
 - **Unified `Guide & Help` Navigation, Setup Guide & Searchable FAQ**
@@ -117,7 +117,7 @@ This roadmap brings **OpenFareScraper** to architectural, security, database, an
   - `src/components/common/DocsSectionTabs.tsx`
   - `src/components/guide/WorkflowStepCard.tsx` & `src/components/help/HelpCenterView.tsx` (for exact card accent borders, search bar, and accordion styling)
 
-### Release v0.6.0: Multi-Stage Docker Build, Vitest Suite & Multi-Arch CI/CD
+### Release v0.6.1: Multi-Stage Docker Build, Vitest Suite & Multi-Arch CI/CD
 *Hardens container image size/liveness and establishes automated regression testing + multi-arch Docker publishing.*
 
 - **Multi-Stage Production `Dockerfile`, Unauthenticated `/api/health` & `.env.example`**
@@ -138,7 +138,7 @@ This roadmap brings **OpenFareScraper** to architectural, security, database, an
 - **Strictly Necessary FlightSentry Reference Files (1):**
   - `.github/workflows/docker-publish.yml` (for exact multi-arch QEMU/Buildx job structure and container health smoke-test loop)
 
-### Release v0.6.1: Paired Sister-App Field Testing & Final Polish
+### Release v0.6.2: Paired Sister-App Field Testing & Final Polish
 - **End-to-End FlightSentry + OpenFareScraper Homelab Dogfooding**
   - *Problem:* Live multi-day testing of the refactored scraper alongside FlightSentry across multi-stop scrapes, proxy rotation, remote pause/cooldown failover (`429`/`503`), reverse-proxy passkeys, and mobile viewports can surface subtle edge cases.
   - *Proposed Solution:* Buffer release for field-test remediations, updating `OPENFARESCRAPER_MIN_VERSION` / `OPENFARESCRAPER_RECOMMENDED_VERSION` in FlightSentry, and finalizing `README.md` screenshots and documentation.

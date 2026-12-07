@@ -4,25 +4,11 @@ import { getSettings } from '@/db/settings';
 import type { ScrapeRequest, ScrapeResponse } from '@/types';
 import { formatLocationDisplay } from '@/utils/coLocations';
 import { supportsBasicEconomyExclusion } from '@/utils/northAmericaAirports';
-import {
-  openIsolatedGooglePage,
-  recordBrowserScrape,
-} from './browserManager';
-import {
-  applyScrapeFilters,
-  extractDs1JsonFromHtml,
-  parseItinerariesFromDom,
-  parseStructuredPayload,
-} from './flightParser';
+import { forceRecycleBrowserContext, openIsolatedGooglePage, recordBrowserScrape } from './browserManager';
+import { applyScrapeFilters, extractDs1JsonFromHtml, parseItinerariesFromDom, parseStructuredPayload } from './flightParser';
 import { enqueueScrape } from './queueManager';
-import {
-  checkPreScrapeAllowance,
-  inspectForUpstreamBlock,
-} from './rateLimiter';
-import {
-  ensureStandardEconomyFilterActive,
-  isStandardEconomyActiveInDom,
-} from './fareTierGuard';
+import { checkPreScrapeAllowance, inspectForUpstreamBlock } from './rateLimiter';
+import { ensureStandardEconomyFilterActive, isStandardEconomyActiveInDom } from './fareTierGuard';
 import { inspectShoppingResponse } from './shoppingTokenInspector';
 import { buildGoogleFlightsUrl } from './urlBuilder';
 
@@ -102,10 +88,12 @@ async function expandMoreFlightsIfPresent(page: Page): Promise<boolean> {
       for (let i = 0; i < count; i++) {
         const btn = candidates.nth(i);
         const visible = await btn.isVisible().catch(() => false);
-        const box = visible ? await btn.boundingBox().catch(() => null) : null;
-        if (visible && box && box.width > 0 && box.height > 0) {
+        const enabled = visible ? await btn.isEnabled().catch(() => false) : false;
+        const box = enabled ? await btn.boundingBox().catch(() => null) : null;
+        if (enabled && box && box.width > 0 && box.height > 0) {
           await btn.scrollIntoViewIfNeeded().catch(() => null);
-          await btn.click({ force: true, timeout: 4000 }).catch(() => null);
+          await page.waitForTimeout(150);
+          await btn.click({ timeout: 4000 }).catch(() => null);
           return true;
         }
       }
@@ -419,19 +407,7 @@ async function performBrowserScrape(
         try {
           const expanded = await expandMoreFlightsIfPresent(activePage);
           if (expanded) {
-            let dispatchedMoreRequest = await moreRequestPromise;
-            if (!dispatchedMoreRequest) {
-              const retryReqPromise = activePage
-                .waitForRequest(
-                  (r) => r.url().includes('GetShoppingResults'),
-                  { timeout: 2000 }
-                )
-                .catch(() => null);
-              const reclicked = await expandMoreFlightsIfPresent(activePage);
-              if (reclicked) {
-                dispatchedMoreRequest = await retryReqPromise;
-              }
-            }
+            const dispatchedMoreRequest = await moreRequestPromise;
             if (dispatchedMoreRequest) {
               await moreResponsePromise;
               await activePage
@@ -480,10 +456,14 @@ async function performBrowserScrape(
         ? await isStandardEconomyActiveInDom(activePage)
         : false;
 
+      const missingSpecificTarget =
+        needsSpecificFlightMatch &&
+        applyScrapeFilters(extracted, req).length === 0 &&
+        (moreXhrFailed || sawShoppingError);
+
       const shouldRetry =
-        sawShoppingError ||
-        moreXhrFailed ||
-        extracted.length === 0;
+        (extracted.length === 0 && !confirmedEmptyResults) ||
+        missingSpecificTarget;
 
       return {
         httpStatus,
@@ -515,6 +495,9 @@ async function performBrowserScrape(
       targetUrl,
       requireBasicExclusion
     );
+    let bestNonEmptyAttempt =
+      primaryAttempt.itineraries.length > 0 ? primaryAttempt : null;
+
     for (
       let attempt = 2;
       attempt <= maxNavigationAttempts &&
@@ -523,12 +506,36 @@ async function performBrowserScrape(
       primaryAttempt.httpStatus !== 403;
       attempt++
     ) {
+      await page.close().catch(() => null);
+      page = null;
+
+      if (primaryAttempt.sawShoppingError || primaryAttempt.itineraries.length === 0) {
+        await forceRecycleBrowserContext();
+      }
+
+      const retryBackoffMs = 1500 + Math.floor(Math.random() * 1000);
+      await new Promise((resolve) => setTimeout(resolve, retryBackoffMs));
+
+      page = await openIsolatedGooglePage();
+      page.setDefaultTimeout(HARD_SCRAPE_TIMEOUT_MS);
+      page.setDefaultNavigationTimeout(HARD_SCRAPE_TIMEOUT_MS);
+
       primaryAttemptsRun = attempt;
       primaryAttempt = await runNavigationAttempt(
         page,
         targetUrl,
         requireBasicExclusion
       );
+      if (
+        primaryAttempt.itineraries.length >
+        (bestNonEmptyAttempt?.itineraries.length ?? 0)
+      ) {
+        bestNonEmptyAttempt = primaryAttempt;
+      }
+    }
+
+    if (primaryAttempt.itineraries.length === 0 && bestNonEmptyAttempt) {
+      primaryAttempt = bestNonEmptyAttempt;
     }
     let itineraries = primaryAttempt.itineraries;
     interceptedPayloads = primaryAttempt.rawPayloads;

@@ -1,9 +1,15 @@
 # OpenFareScraper Changelog
 
 *Last updated: 2026-12-07*  
-*Current Version: v0.5.4*
+*Current Version: v0.5.5*
 
 ## Changelog
+
+### Release v0.5.5
+- Aligned headless Chromium `User-Agent` and `Sec-CH-UA` Client Hints via CDP `Emulation.setUserAgentOverride` (`browserManager.ts`), replacing detectable `navigator.plugins` prototype overrides.
+- Replaced synthetic `CONSENT=PENDING+987` cookie seeding with non-destructive `SOCS` seeding and allowed `*.google.com` subdomains in `page.route()`.
+- Exported `HOME=/home/node` and `XDG_*` paths before `setpriv` privilege drop in `entrypoint.sh`.
+- Fixed `sawShoppingError` / `moreXhrFailed` retry poisoning in `googleFlightsScraper.ts` to retain valid itineraries, isolate retries with fresh contexts and jittered backoff, and avoid forced double-clicks on `"View more flights"`.
 
 ### Release v0.5.4
 - Replaced legacy `ALTER TABLE` startup migrations with a greenfield SQLite schema (`settings`, `auth_config`, `release_sync_state`, `auth_login_attempts`, `scrape_logs` `CHECK` constraints, and composite index `idx_scrape_logs_queried_id`) and mapped `v0.5.3` JSON backup fields on import.

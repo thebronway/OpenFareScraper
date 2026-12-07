@@ -5,6 +5,9 @@ import { getSettings } from '@/db/settings';
 
 const PROFILE_DIR = process.env.CHROME_PROFILE_PATH || '/app/data/chrome-profile';
 const MAX_CACHE_BYTES = 250 * 1024 * 1024; // 250 MB HTTP disk cache ceiling
+const CHROME_MAJOR = '130';
+const CHROME_FULL_VERSION = '130.0.6723.31';
+const CHROME_USER_AGENT = `Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${CHROME_MAJOR}.0.0.0 Safari/537.36`;
 
 let sharedContext: BrowserContext | null = null;
 let activeProxySignature: string | null = null;
@@ -59,29 +62,80 @@ export function pruneChromeDiskCache(): void {
 }
 
 async function seedGoogleConsentCookies(context: BrowserContext): Promise<void> {
-  const expires = Math.floor(Date.now() / 1000) + 180 * 24 * 60 * 60;
-  await context.addCookies([
-    {
-      name: 'CONSENT',
-      value: 'PENDING+987',
-      domain: '.google.com',
-      path: '/',
-      expires,
-      httpOnly: false,
-      secure: true,
-      sameSite: 'Lax',
-    },
-    {
-      name: 'SOCS',
-      value: 'CAISHAgCEhJnd3NfMjAyNDA4MTUtMF9SQzIaAmVuIAEaBgiA_LyaBg',
-      domain: '.google.com',
-      path: '/',
-      expires,
-      httpOnly: false,
-      secure: true,
-      sameSite: 'Lax',
-    },
-  ]);
+  const existing = await context.cookies('https://www.google.com');
+
+  // Remove any legacy synthetic CONSENT=PENDING+987 cookie stored in older persistent profiles
+  const hasPendingConsent = existing.some(
+    (c) => c.name === 'CONSENT' && c.value.startsWith('PENDING')
+  );
+  if (hasPendingConsent) {
+    await context.addCookies([
+      {
+        name: 'CONSENT',
+        value: 'YES+cb.20240815-07-p0.en+FX+987',
+        domain: '.google.com',
+        path: '/',
+        expires: Math.floor(Date.now() / 1000) + 180 * 24 * 60 * 60,
+        httpOnly: false,
+        secure: true,
+        sameSite: 'Lax',
+      },
+    ]);
+  }
+
+  const hasSocs = existing.some((c) => c.name === 'SOCS' && c.value.length > 0);
+  if (!hasSocs) {
+    const expires = Math.floor(Date.now() / 1000) + 180 * 24 * 60 * 60;
+    await context.addCookies([
+      {
+        name: 'SOCS',
+        value: 'CAISHAgCEhJnd3NfMjAyNDA4MTUtMF9SQzIaAmVuIAEaBgiA_LyaBg',
+        domain: '.google.com',
+        path: '/',
+        expires,
+        httpOnly: false,
+        secure: true,
+        sameSite: 'Lax',
+      },
+    ]);
+  }
+}
+
+async function applyCleanClientHints(
+  context: BrowserContext,
+  page: Page
+): Promise<void> {
+  try {
+    const cdp = await context.newCDPSession(page);
+    await cdp.send('Emulation.setUserAgentOverride', {
+      userAgent: CHROME_USER_AGENT,
+      acceptLanguage: 'en-US,en;q=0.9',
+      platform: 'Linux x86_64',
+      userAgentMetadata: {
+        brands: [
+          { brand: 'Chromium', version: CHROME_MAJOR },
+          { brand: 'Google Chrome', version: CHROME_MAJOR },
+          { brand: 'Not?A_Brand', version: '99' },
+        ],
+        fullVersionList: [
+          { brand: 'Chromium', version: CHROME_FULL_VERSION },
+          { brand: 'Google Chrome', version: CHROME_FULL_VERSION },
+          { brand: 'Not?A_Brand', version: '99.0.0.0' },
+        ],
+        fullVersion: CHROME_FULL_VERSION,
+        platform: 'Linux',
+        platformVersion: '6.1.0',
+        architecture: 'x86',
+        model: '',
+        mobile: false,
+        bitness: '64',
+        wow64: false,
+      },
+    });
+    await cdp.detach().catch(() => null);
+  } catch {
+    // Fallback to context-level userAgent if CDP override is unavailable
+  }
 }
 
 async function launchPersistentBrowser(
@@ -98,8 +152,7 @@ async function launchPersistentBrowser(
     viewport: { width: 1366, height: 768 },
     locale: 'en-US',
     timezoneId: process.env.TZ || 'America/New_York',
-    userAgent:
-      'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36',
+    userAgent: CHROME_USER_AGENT,
     proxy: proxyUrl ? { server: proxyUrl } : undefined,
     args: [
       '--no-sandbox',
@@ -110,18 +163,6 @@ async function launchPersistentBrowser(
       '--no-first-run',
       '--no-default-browser-check',
     ],
-  });
-
-  await context.addInitScript(() => {
-    Object.defineProperty(navigator, 'webdriver', {
-      get: () => undefined,
-    });
-    Object.defineProperty(navigator, 'languages', {
-      get: () => ['en-US', 'en'],
-    });
-    Object.defineProperty(navigator, 'plugins', {
-      get: () => [1, 2, 3, 4, 5],
-    });
   });
 
   await seedGoogleConsentCookies(context);
@@ -179,6 +220,10 @@ export async function closeBrowserContext(): Promise<void> {
   }
 }
 
+export async function forceRecycleBrowserContext(): Promise<void> {
+  await closeBrowserContext();
+}
+
 export async function getBrowserContext(): Promise<BrowserContext> {
   const settings = getSettings();
   const desiredProxy = settings.proxyUrl ?? '';
@@ -220,6 +265,7 @@ export async function getBrowserContext(): Promise<BrowserContext> {
 export async function openIsolatedGooglePage(): Promise<Page> {
   const context = await getBrowserContext();
   const page = await context.newPage();
+  await applyCleanClientHints(context, page);
 
   // Defense-in-depth: lock network requests strictly to Google Flights domains and strip heavy assets
   await page.route('**/*', async (route) => {
@@ -251,9 +297,8 @@ export async function openIsolatedGooglePage(): Promise<Page> {
 
     const host = parsedUrl.hostname.toLowerCase();
     const isAllowedDomain =
-      host === 'www.google.com' ||
       host === 'google.com' ||
-      host === 'consent.google.com' ||
+      host.endsWith('.google.com') ||
       host.endsWith('.gstatic.com') ||
       host.endsWith('.googleapis.com');
 
