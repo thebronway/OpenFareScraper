@@ -156,6 +156,29 @@ export function getBrowserSessionStats(): {
   };
 }
 
+export async function closeBrowserContext(): Promise<void> {
+  if (launchPromise) {
+    try {
+      await launchPromise;
+    } catch {
+      // Ignore failed in-flight launch during shutdown
+    }
+  }
+
+  const active = sharedContext;
+  sharedContext = null;
+  activeProxySignature = null;
+  scrapesSinceLaunch = 0;
+
+  if (active) {
+    try {
+      await active.close();
+    } catch {
+      // Ignore already-closed browser context
+    }
+  }
+}
+
 export async function getBrowserContext(): Promise<BrowserContext> {
   const settings = getSettings();
   const desiredProxy = settings.proxyUrl ?? '';

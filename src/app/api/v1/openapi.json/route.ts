@@ -12,5 +12,8 @@ export async function GET(req: NextRequest) {
 
   const spec = buildOpenApiSpec(req.nextUrl.origin);
 
-  return NextResponse.json(spec, { status: 200 });
+  return NextResponse.json(spec, {
+    status: 200,
+    headers: { 'Cache-Control': 'no-store' },
+  });
 }

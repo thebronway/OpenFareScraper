@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getPublicSettings } from '@/db/settings';
 import { exportBackupJson } from '@/services/backup/exportBackup';
 import { importBackupJson } from '@/services/backup/importBackup';
-import { isAdminAuthenticated } from '@/utils/auth';
+import { requireAdminAuth } from '@/services/auth/apiGuard';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,9 +14,8 @@ function parseBoolParam(value: string | null, defaultValue: boolean): boolean {
 }
 
 export async function GET(req: NextRequest) {
-  if (!isAdminAuthenticated(req)) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const guard = requireAdminAuth(req);
+  if (guard.error) return guard.error;
 
   const sp = req.nextUrl.searchParams;
   const scopes = {
@@ -48,9 +47,8 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  if (!isAdminAuthenticated(req)) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const guard = requireAdminAuth(req, { requireJsonContentType: true });
+  if (guard.error) return guard.error;
 
   const contentLengthHeader = req.headers.get('content-length');
   if (contentLengthHeader) {

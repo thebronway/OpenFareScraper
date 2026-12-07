@@ -3,24 +3,16 @@ import { verifyRegistrationResponse } from '@simplewebauthn/server';
 
 type RegistrationResponseJSON =
   Parameters<typeof verifyRegistrationResponse>[0]['response'];
-import {
-  consumeWebAuthnChallenge,
-  createPasskey,
-  listPasskeys,
-} from '@/db/passkeys';
-import { isAdminAuthenticated } from '@/utils/auth';
+import { consumeWebAuthnChallenge, createPasskey, listPasskeys } from '@/db/passkeys';
+import { noStoreJson, requireAdminAuth } from '@/services/auth/apiGuard';
 import { passkeyRegisterVerifySchema } from '@/utils/validation';
-import {
-  extractChallengeFromClientData,
-  resolveWebAuthnContext,
-} from '@/utils/webauthn';
+import { extractChallengeFromClientData, resolveWebAuthnContext } from '@/utils/webauthn';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(req: NextRequest) {
-  if (!isAdminAuthenticated(req)) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const guard = requireAdminAuth(req, { requireJsonContentType: true });
+  if (guard.error) return guard.error;
 
   let rawBody: unknown;
   try {
@@ -71,7 +63,7 @@ export async function POST(req: NextRequest) {
       expectedChallenge,
       expectedOrigin: ctx.origin,
       expectedRPID: ctx.rpID,
-      requireUserVerification: false,
+      requireUserVerification: true,
     });
 
     if (!verification.verified || !verification.registrationInfo) {
@@ -94,7 +86,7 @@ export async function POST(req: NextRequest) {
       transports: credential.transports ?? [],
     });
 
-    return NextResponse.json(
+    return noStoreJson(
       {
         ok: true,
         record,

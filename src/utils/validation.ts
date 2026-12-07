@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isValidSafeProxyUrl } from '@/utils/ssrfValidation';
 
 const IATA_AIRPORT_REGEX = /^[A-Z]{3}$/;
 const IATA_CARRIER_REGEX = /^[A-Z0-9]{2}$/;
@@ -21,17 +22,7 @@ function isValidCalendarDate(value: string): boolean {
 }
 
 function isValidProxyUrl(value: string): boolean {
-  try {
-    const parsed = new URL(value);
-    return (
-      (parsed.protocol === 'http:' ||
-        parsed.protocol === 'https:' ||
-        parsed.protocol === 'socks5:') &&
-      Boolean(parsed.hostname)
-    );
-  } catch {
-    return false;
-  }
+  return isValidSafeProxyUrl(value);
 }
 
 const ADMIN_USERNAME_REGEX = /^[A-Za-z0-9._-]{3,32}$/;
@@ -140,7 +131,8 @@ export const updateSettingsSchema = z
       .trim()
       .max(512)
       .refine((val) => val === '' || isValidProxyUrl(val), {
-        message: 'Proxy URL must use http://, https://, or socks5://.',
+        message:
+          'Proxy URL must use http://, https://, or socks5:// and cannot target loopback or metadata hosts.',
       })
       .nullable()
       .optional(),

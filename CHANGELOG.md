@@ -1,9 +1,16 @@
 # OpenFareScraper Changelog
 
-*Last updated: 2026-11-29*  
-*Current Version: v0.5.3*
+*Last updated: 2026-12-07*  
+*Current Version: v0.5.4*
 
 ## Changelog
+
+### Release v0.5.4
+- Replaced legacy `ALTER TABLE` startup migrations with a greenfield SQLite schema (`settings`, `auth_config`, `release_sync_state`, `auth_login_attempts`, `scrape_logs` `CHECK` constraints, and composite index `idx_scrape_logs_queried_id`) and mapped `v0.5.3` JSON backup fields on import.
+- Added `src/utils/ssrfValidation.ts` to block loopback, unspecified, link-local, IPv4-mapped IPv6, and cloud metadata proxy targets.
+- Gated `X-Forwarded-*` and `X-Real-IP` header reads behind `TRUST_PROXY=true` (`src/services/auth/proxyHeaders.ts`) and replaced in-memory login rate limits with SQLite-backed exponential lockouts (`src/db/loginAttempts.ts`).
+- Added shared admin auth/CSRF guard (`src/services/auth/apiGuard.ts`), `Cache-Control: no-store` on `/api/admin/*` and `/api/v1/*`, `requireUserVerification: true` + 25-row challenge cap for WebAuthn, and `Content-Security-Policy` + `Referrer-Policy` headers in `next.config.js`.
+- Wrapped `insertScrapeLog()` and indexed `OFFSET 500` log pruning in a SQLite transaction and added graceful `SIGTERM`/`SIGINT` Chromium + SQLite WAL checkpoint shutdown via `src/instrumentation.ts` and `setpriv` in `entrypoint.sh`.
 
 ### Release v0.5.3
 - Added `src/utils/dataDir.ts` and AES-256-GCM secret encryption (`src/services/crypto.ts`) using `ENCRYPTION_SECRET` or `/app/data/.encryption_key` (`0600`) to encrypt `settings.proxyUrl` at rest.

@@ -1,34 +1,27 @@
-import { NextRequest, NextResponse } from 'next/server';
-import {
-  listAdminSessions,
-  revokeOtherAdminSessions,
-} from '@/db/sessions';
-import { getAdminSession } from '@/utils/auth';
+import { NextRequest } from 'next/server';
+import { listAdminSessions, revokeOtherAdminSessions } from '@/db/sessions';
+import { noStoreJson, requireAdminAuth } from '@/services/auth/apiGuard';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {
-  const currentSession = getAdminSession(req);
-  if (!currentSession) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const guard = requireAdminAuth(req);
+  if (guard.error) return guard.error;
 
-  return NextResponse.json({
-    sessions: listAdminSessions(currentSession.id),
+  return noStoreJson({
+    sessions: listAdminSessions(guard.session.id),
   });
 }
 
 export async function DELETE(req: NextRequest) {
-  const currentSession = getAdminSession(req);
-  if (!currentSession) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const guard = requireAdminAuth(req);
+  if (guard.error) return guard.error;
 
-  const revokedCount = revokeOtherAdminSessions(currentSession.id);
+  const revokedCount = revokeOtherAdminSessions(guard.session.id);
 
-  return NextResponse.json({
+  return noStoreJson({
     ok: true,
     revokedCount,
-    sessions: listAdminSessions(currentSession.id),
+    sessions: listAdminSessions(guard.session.id),
   });
 }

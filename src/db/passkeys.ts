@@ -169,6 +169,13 @@ export function saveWebAuthnChallenge(
     `INSERT INTO webauthn_challenges (challenge, type, expiresAt, createdAt)
      VALUES (?, ?, ?, ?)`
   ).run(challenge, type, expiresIso, nowIso);
+
+  db.prepare(
+    `DELETE FROM webauthn_challenges
+     WHERE id NOT IN (
+       SELECT id FROM webauthn_challenges ORDER BY id DESC LIMIT 25
+     )`
+  ).run();
 }
 
 export function consumeWebAuthnChallenge(

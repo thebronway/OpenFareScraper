@@ -1,4 +1,5 @@
 import type { NextRequest } from 'next/server';
+import { resolveRequestOrigin } from '@/services/auth/proxyHeaders';
 
 const IPV4_REGEX = /^\d{1,3}(?:\.\d{1,3}){3}$/;
 
@@ -19,18 +20,7 @@ export function isRawIpHostname(hostname: string): boolean {
 }
 
 export function resolveWebAuthnContext(req: NextRequest): WebAuthnContext {
-  const forwardedHost = req.headers.get('x-forwarded-host')?.split(',')[0]?.trim();
-  const hostHeader = forwardedHost || req.headers.get('host') || req.nextUrl.host;
-  const forwardedProto = req.headers.get('x-forwarded-proto')?.split(',')[0]?.trim();
-  const proto = forwardedProto || req.nextUrl.protocol.replace(/:$/, '') || 'http';
-
-  const origin = `${proto}://${hostHeader}`;
-  let hostname = req.nextUrl.hostname;
-  try {
-    hostname = new URL(origin).hostname;
-  } catch {
-    // Fallback to nextUrl.hostname
-  }
+  const { hostname, origin } = resolveRequestOrigin(req);
 
   return {
     rpName: 'OpenFareScraper',

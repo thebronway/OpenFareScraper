@@ -1,35 +1,34 @@
-import crypto from 'crypto';
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest } from 'next/server';
+import { getAuthConfig, updateAdminCredentials, updateAdminUsername, updateSessionDurationDays } from '@/db/authConfig';
 import { revokeOtherAdminSessions } from '@/db/sessions';
-import { getPublicSettings, getSettings, setUpdateCheckEnabled, updateAdminPassword, updateAdminUsername, updateGuardrails, updateSessionTtlDays } from '@/db/settings';
+import { getPublicSettings, getSettings, setGithubSyncEnabled, updateGuardrails } from '@/db/settings';
 import { getBrowserSessionStats } from '@/scraper/browserManager';
-import { getAdminSession, hashPassword, isAdminAuthenticated, verifyPassword } from '@/utils/auth';
+import { noStoreJson, requireAdminAuth } from '@/services/auth/apiGuard';
+import { checkLoginRateLimit, clearLoginFailures, getClientIp, hashPassword, recordFailedLogin, verifyPassword } from '@/utils/auth';
 import { updateSettingsSchema } from '@/utils/validation';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {
-  if (!isAdminAuthenticated(req)) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const guard = requireAdminAuth(req);
+  if (guard.error) return guard.error;
 
-  return NextResponse.json({
+  return noStoreJson({
     settings: getPublicSettings(),
     browserStats: getBrowserSessionStats(),
   });
 }
 
 export async function PUT(req: NextRequest) {
-  const currentSession = getAdminSession(req);
-  if (!currentSession) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const guard = requireAdminAuth(req, { requireJsonContentType: true });
+  if (guard.error) return guard.error;
+  const currentSession = guard.session;
 
   let rawBody: unknown;
   try {
     rawBody = await req.json();
   } catch {
-    return NextResponse.json(
+    return noStoreJson(
       { error: 'Invalid JSON request body.' },
       { status: 400 }
     );
@@ -37,7 +36,7 @@ export async function PUT(req: NextRequest) {
 
   const parsed = updateSettingsSchema.safeParse(rawBody);
   if (!parsed.success) {
-    return NextResponse.json(
+    return noStoreJson(
       { error: parsed.error.issues[0]?.message ?? 'Invalid settings.' },
       { status: 400 }
     );
@@ -45,23 +44,41 @@ export async function PUT(req: NextRequest) {
 
   const data = parsed.data;
   const current = getSettings();
+  const auth = getAuthConfig();
 
   if (data.newPassword || data.adminUsername) {
-    if (
-      !current.adminPasswordHash ||
-      !data.currentPassword ||
-      !verifyPassword(data.currentPassword, current.adminPasswordHash)
-    ) {
-      return NextResponse.json(
-        { error: 'Current admin password is incorrect.' },
-        { status: 401 }
+    const clientIp = getClientIp(req);
+    const rateLimit = checkLoginRateLimit(clientIp);
+    if (!rateLimit.allowed) {
+      return noStoreJson(
+        {
+          error: `Too many failed password attempts. Try again in ${rateLimit.retryAfterSeconds}s.`,
+        },
+        {
+          status: 429,
+          headers: { 'Retry-After': String(rateLimit.retryAfterSeconds) },
+        }
       );
     }
 
+    if (
+      !auth.passwordHash ||
+      !auth.passwordSalt ||
+      !data.currentPassword ||
+      !verifyPassword(data.currentPassword, auth.passwordHash, auth.passwordSalt)
+    ) {
+      recordFailedLogin(clientIp);
+      return noStoreJson(
+        { error: 'Current admin password is incorrect.' },
+        { status: 403 }
+      );
+    }
+
+    clearLoginFailures(clientIp);
+
     if (data.newPassword) {
-      const newHash = hashPassword(data.newPassword);
-      const rotatedSecret = crypto.randomBytes(32).toString('hex');
-      updateAdminPassword(newHash, rotatedSecret, data.adminUsername);
+      const { passwordHash, passwordSalt } = hashPassword(data.newPassword);
+      updateAdminCredentials(passwordHash, passwordSalt, data.adminUsername);
       revokeOtherAdminSessions(currentSession.id);
     } else if (data.adminUsername) {
       updateAdminUsername(data.adminUsername);
@@ -69,17 +86,17 @@ export async function PUT(req: NextRequest) {
   }
 
   if (data.sessionTtlDays !== undefined) {
-    updateSessionTtlDays(data.sessionTtlDays);
+    updateSessionDurationDays(data.sessionTtlDays);
   }
 
   if (data.updateCheckEnabled !== undefined) {
-    setUpdateCheckEnabled(data.updateCheckEnabled);
+    setGithubSyncEnabled(data.updateCheckEnabled);
   }
 
   const resolvedMinJitter = data.minJitterMs ?? current.minJitterMs;
   const resolvedMaxJitter = data.maxJitterMs ?? current.maxJitterMs;
   if (resolvedMaxJitter < resolvedMinJitter) {
-    return NextResponse.json(
+    return noStoreJson(
       { error: 'Max jitter must be greater than or equal to min jitter.' },
       { status: 400 }
     );
@@ -88,7 +105,7 @@ export async function PUT(req: NextRequest) {
   const resolvedHourly = data.maxRequestsPerHour ?? current.maxRequestsPerHour;
   const resolvedDaily = data.maxRequestsPerDay ?? current.maxRequestsPerDay;
   if (resolvedDaily < resolvedHourly) {
-    return NextResponse.json(
+    return noStoreJson(
       { error: 'Daily limit must be greater than or equal to hourly limit.' },
       { status: 400 }
     );
@@ -106,7 +123,7 @@ export async function PUT(req: NextRequest) {
     proxyUrl: data.proxyUrl,
   });
 
-  return NextResponse.json({
+  return noStoreJson({
     ok: true,
     settings: getPublicSettings(),
     browserStats: getBrowserSessionStats(),

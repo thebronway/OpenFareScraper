@@ -72,5 +72,8 @@ export async function GET(req: NextRequest) {
     usage: allowance.usage,
   };
 
-  return NextResponse.json(payload, { status: 200 });
+  return NextResponse.json(payload, {
+    status: 200,
+    headers: { 'Cache-Control': 'no-store' },
+  });
 }

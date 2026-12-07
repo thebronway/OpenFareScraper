@@ -3,14 +3,10 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { db } from '@/db';
+import { getAuthConfig } from '@/db/authConfig';
 import { getSettings } from '@/db/settings';
 import packageInfo from '../../../package.json';
-import type {
-  BackupApiKeyEntry,
-  BackupScopeOptions,
-  BackupScrapeLogEntry,
-  OpenFareScraperBackupPayload,
-} from './types';
+import type { BackupApiKeyEntry, BackupScopeOptions, BackupScrapeLogEntry, OpenFareScraperBackupPayload } from './types';
 
 export function exportBackupJson(
   scopes: BackupScopeOptions
@@ -26,6 +22,7 @@ export function exportBackupJson(
   };
 
   if (scopes.settings) {
+    const authConfig = getAuthConfig();
     payload.settings = {
       minJitterMs: settings.minJitterMs,
       maxJitterMs: settings.maxJitterMs,
@@ -34,8 +31,8 @@ export function exportBackupJson(
       maxRequestsPerDay: settings.maxRequestsPerDay,
       cooldownMinutes: settings.cooldownMinutes,
       browserRecycleScrapes: settings.browserRecycleScrapes,
-      sessionTtlDays: settings.sessionTtlDays,
-      updateCheckEnabled: Boolean(settings.updateCheckEnabled),
+      sessionDurationDays: authConfig.sessionDurationDays,
+      githubSyncEnabled: Boolean(settings.githubSyncEnabled),
     };
   }
 

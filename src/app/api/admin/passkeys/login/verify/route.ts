@@ -12,27 +12,21 @@ type WebAuthnTransport =
   | 'nfc'
   | 'smart-card'
   | 'usb';
-import {
-  consumeWebAuthnChallenge,
-  findPasskeyByCredentialId,
-  updatePasskeyUsage,
-} from '@/db/passkeys';
-import { getPublicSettings, getSettings } from '@/db/settings';
-import {
-  checkLoginRateLimit,
-  clearLoginFailures,
-  createAndAttachAdminSession,
-  getClientIp,
-  recordFailedLogin,
-} from '@/utils/auth';
-import {
-  extractChallengeFromClientData,
-  resolveWebAuthnContext,
-} from '@/utils/webauthn';
+import { consumeWebAuthnChallenge, findPasskeyByCredentialId, updatePasskeyUsage } from '@/db/passkeys';
+import { getAuthConfig } from '@/db/authConfig';
+import { getPublicSettings } from '@/db/settings';
+import { noStoreJson, validateInternalMutationRequest } from '@/services/auth/apiGuard';
+import { checkLoginRateLimit, clearLoginFailures, createAndAttachAdminSession, getClientIp, recordFailedLogin } from '@/utils/auth';
+import { extractChallengeFromClientData, resolveWebAuthnContext } from '@/utils/webauthn';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(req: NextRequest) {
+  const csrfError = validateInternalMutationRequest(req, {
+    requireJsonContentType: true,
+  });
+  if (csrfError) return csrfError;
+
   const clientIp = getClientIp(req);
   const rateLimit = checkLoginRateLimit(clientIp);
   if (!rateLimit.allowed) {
@@ -116,7 +110,7 @@ export async function POST(req: NextRequest) {
         counter: passkey.counter,
         transports,
       },
-      requireUserVerification: false,
+      requireUserVerification: true,
     });
 
     if (!verification.verified) {
@@ -134,14 +128,14 @@ export async function POST(req: NextRequest) {
     );
     clearLoginFailures(clientIp);
 
-    const settings = getSettings();
-    const res = NextResponse.json({
+    const auth = getAuthConfig();
+    const res = noStoreJson({
       ok: true,
       hasAdminPassword: true,
       authenticated: true,
       settings: getPublicSettings(),
     });
-    createAndAttachAdminSession(res, req, settings.adminUsername || 'admin');
+    createAndAttachAdminSession(res, req, auth.username || 'admin');
     return res;
   } catch (err) {
     recordFailedLogin(clientIp);

@@ -1,30 +1,24 @@
 import { NextRequest, NextResponse } from 'next/server';
-import {
-  createApiKey,
-  getOverallApiKeyUsage,
-  listApiKeys,
-} from '@/db/apiKeys';
+import { createApiKey, getOverallApiKeyUsage, listApiKeys } from '@/db/apiKeys';
 import { generateApiKey } from '@/utils/apiKeyAuth';
-import { isAdminAuthenticated } from '@/utils/auth';
+import { noStoreJson, requireAdminAuth } from '@/services/auth/apiGuard';
 import { createApiKeySchema } from '@/utils/validation';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {
-  if (!isAdminAuthenticated(req)) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const guard = requireAdminAuth(req);
+  if (guard.error) return guard.error;
 
-  return NextResponse.json({
+  return noStoreJson({
     keys: listApiKeys(),
     overallUsage: getOverallApiKeyUsage(),
   });
 }
 
 export async function POST(req: NextRequest) {
-  if (!isAdminAuthenticated(req)) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const guard = requireAdminAuth(req, { requireJsonContentType: true });
+  if (guard.error) return guard.error;
 
   let rawBody: unknown;
   try {
@@ -47,7 +41,7 @@ export async function POST(req: NextRequest) {
   const { rawKey, keyPrefix, keyHash } = generateApiKey();
   const record = createApiKey(parsed.data.name, keyPrefix, keyHash);
 
-  return NextResponse.json(
+  return noStoreJson(
     {
       record,
       rawKey,

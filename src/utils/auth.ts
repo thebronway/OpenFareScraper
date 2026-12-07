@@ -1,39 +1,31 @@
 import crypto from 'crypto';
 import type { NextRequest, NextResponse } from 'next/server';
-import {
-  createAdminSession,
-  findActiveSessionByHash,
-  revokeAdminSessionByHash,
-  touchAdminSession,
-} from '@/db/sessions';
-import { getSettings } from '@/db/settings';
+import { getAuthConfig } from '@/db/authConfig';
+import { checkLoginLockout, clearLoginFailures as clearDbLoginFailures, recordLoginFailure } from '@/db/loginAttempts';
+import { createAdminSession, findActiveSessionByHash, revokeAdminSessionByHash, touchAdminSession } from '@/db/sessions';
+import { resolveClientIp, resolveRequestOrigin } from '@/services/auth/proxyHeaders';
 
 export const ADMIN_COOKIE_NAME = 'ofs_admin_session';
-const LOGIN_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
-const MAX_LOGIN_ATTEMPTS = 5;
 const SESSION_TOUCH_INTERVAL_MS = 60 * 1000; // Throttle lastActiveAt writes to once per minute
 
-interface LoginAttemptRecord {
-  count: number;
-  resetAt: number;
+export function hashPassword(password: string): {
+  passwordHash: string;
+  passwordSalt: string;
+} {
+  const passwordSalt = crypto.randomBytes(16).toString('hex');
+  const passwordHash = crypto.scryptSync(password, passwordSalt, 64).toString('hex');
+  return { passwordHash, passwordSalt };
 }
 
-const loginAttempts = new Map<string, LoginAttemptRecord>();
+export function verifyPassword(
+  password: string,
+  storedHash: string,
+  storedSalt: string
+): boolean {
+  if (!storedSalt || !storedHash || storedHash.length !== 128) return false;
 
-export function hashPassword(password: string): string {
-  const salt = crypto.randomBytes(16).toString('hex');
-  const derivedKey = crypto.scryptSync(password, salt, 64).toString('hex');
-  return `${salt}:${derivedKey}`;
-}
-
-export function verifyPassword(password: string, storedHash: string): boolean {
-  const parts = storedHash.split(':');
-  if (parts.length !== 2) return false;
-  const [salt, keyHex] = parts;
-  if (!salt || !keyHex || keyHex.length !== 128) return false;
-
-  const expectedBuffer = Buffer.from(keyHex, 'hex');
-  const derivedBuffer = crypto.scryptSync(password, salt, 64);
+  const expectedBuffer = Buffer.from(storedHash, 'hex');
+  const derivedBuffer = crypto.scryptSync(password, storedSalt, 64);
 
   if (expectedBuffer.length !== derivedBuffer.length) return false;
   return crypto.timingSafeEqual(expectedBuffer, derivedBuffer);
@@ -71,8 +63,8 @@ export function getAdminSessionFromToken(token: string | undefined): {
   username: string;
 } | null {
   if (!token || token.length < 32) return null;
-  const settings = getSettings();
-  if (!settings.adminPasswordHash) return null;
+  const auth = getAuthConfig();
+  if (!auth.passwordHash) return null;
 
   const tokenHash = hashSessionToken(token);
   const session = findActiveSessionByHash(tokenHash);
@@ -125,8 +117,8 @@ export function createAndAttachAdminSession(
   req: NextRequest,
   username: string
 ): number {
-  const settings = getSettings();
-  const ttlDays = Math.max(1, settings.sessionTtlDays || 30);
+  const auth = getAuthConfig();
+  const ttlDays = Math.max(1, auth.sessionDurationDays || 30);
   const rawToken = crypto.randomBytes(32).toString('hex');
   const tokenHash = hashSessionToken(rawToken);
   const userAgent = req.headers.get('user-agent');
@@ -142,9 +134,9 @@ export function createAndAttachAdminSession(
     ttlDays,
   });
 
-  const forwardedProto = req.headers.get('x-forwarded-proto');
+  const { protocol } = resolveRequestOrigin(req);
   const isSecure =
-    process.env.COOKIE_SECURE === 'true' || forwardedProto === 'https';
+    process.env.COOKIE_SECURE === 'true' || protocol === 'https';
 
   res.cookies.set({
     name: ADMIN_COOKIE_NAME,
@@ -177,52 +169,20 @@ export function clearSessionCookie(res: NextResponse): void {
 }
 
 export function getClientIp(req: NextRequest): string {
-  const forwarded = req.headers.get('x-forwarded-for');
-  if (forwarded) {
-    const first = forwarded.split(',')[0]?.trim();
-    if (first) return first;
-  }
-  const realIp = req.headers.get('x-real-ip')?.trim();
-  if (realIp) return realIp;
-  return 'unknown';
+  return resolveClientIp(req);
 }
 
 export function checkLoginRateLimit(ip: string): {
   allowed: boolean;
   retryAfterSeconds: number;
 } {
-  const now = Date.now();
-  const entry = loginAttempts.get(ip);
-  if (!entry) return { allowed: true, retryAfterSeconds: 0 };
-
-  if (now >= entry.resetAt) {
-    loginAttempts.delete(ip);
-    return { allowed: true, retryAfterSeconds: 0 };
-  }
-
-  if (entry.count >= MAX_LOGIN_ATTEMPTS) {
-    return {
-      allowed: false,
-      retryAfterSeconds: Math.max(1, Math.ceil((entry.resetAt - now) / 1000)),
-    };
-  }
-
-  return { allowed: true, retryAfterSeconds: 0 };
+  return checkLoginLockout(ip);
 }
 
 export function recordFailedLogin(ip: string): void {
-  const now = Date.now();
-  const entry = loginAttempts.get(ip);
-  if (!entry || now >= entry.resetAt) {
-    loginAttempts.set(ip, {
-      count: 1,
-      resetAt: now + LOGIN_WINDOW_MS,
-    });
-    return;
-  }
-  entry.count += 1;
+  recordLoginFailure(ip);
 }
 
 export function clearLoginFailures(ip: string): void {
-  loginAttempts.delete(ip);
+  clearDbLoginFailures(ip);
 }

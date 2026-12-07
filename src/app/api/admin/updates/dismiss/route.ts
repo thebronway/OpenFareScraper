@@ -1,18 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
-import {
-  dismissAnnouncementBanner,
-  dismissUpdateBanner,
-} from '@/db/settings';
-import { isAdminAuthenticated } from '@/utils/auth';
+import { dismissAnnouncementBanner, dismissUpdateBanner } from '@/db/releaseSync';
+import { noStoreJson, requireAdminAuth } from '@/services/auth/apiGuard';
 import { buildUpdateBannerStatus } from '@/utils/updateChecker';
 import { dismissUpdateSchema } from '@/utils/validation';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(req: NextRequest) {
-  if (!isAdminAuthenticated(req)) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const guard = requireAdminAuth(req, { requireJsonContentType: true });
+  if (guard.error) return guard.error;
 
   let rawBody: unknown;
   try {
@@ -38,5 +34,5 @@ export async function POST(req: NextRequest) {
     dismissAnnouncementBanner(parsed.data.id);
   }
 
-  return NextResponse.json(buildUpdateBannerStatus());
+  return noStoreJson(buildUpdateBannerStatus());
 }

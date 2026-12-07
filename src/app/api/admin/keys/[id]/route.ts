@@ -1,10 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import {
-  deleteRevokedApiKey,
-  getApiKeyById,
-  revokeApiKey,
-} from '@/db/apiKeys';
-import { isAdminAuthenticated } from '@/utils/auth';
+import { deleteRevokedApiKey, getApiKeyById, revokeApiKey } from '@/db/apiKeys';
+import { noStoreJson, requireAdminAuth } from '@/services/auth/apiGuard';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,9 +8,8 @@ export async function PATCH(
   req: NextRequest,
   context: { params: { id: string } }
 ) {
-  if (!isAdminAuthenticated(req)) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const guard = requireAdminAuth(req);
+  if (guard.error) return guard.error;
 
   const keyId = Number(context.params.id);
   if (!Number.isInteger(keyId) || keyId <= 0) {
@@ -29,16 +24,15 @@ export async function PATCH(
     );
   }
 
-  return NextResponse.json({ ok: true });
+  return noStoreJson({ ok: true });
 }
 
 export async function DELETE(
   req: NextRequest,
   context: { params: { id: string } }
 ) {
-  if (!isAdminAuthenticated(req)) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const guard = requireAdminAuth(req);
+  if (guard.error) return guard.error;
 
   const keyId = Number(context.params.id);
   if (!Number.isInteger(keyId) || keyId <= 0) {
@@ -59,11 +53,11 @@ export async function DELETE(
 
   const deleted = deleteRevokedApiKey(keyId);
   if (!deleted) {
-    return NextResponse.json(
+    return noStoreJson(
       { error: 'Failed to delete revoked API key.' },
       { status: 500 }
     );
   }
 
-  return NextResponse.json({ ok: true });
+  return noStoreJson({ ok: true });
 }

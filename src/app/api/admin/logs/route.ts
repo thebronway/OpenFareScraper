@@ -1,18 +1,17 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest } from 'next/server';
 import { getRecentScrapeLogs, getRollingUsageCounts } from '@/db/logs';
-import { isAdminAuthenticated } from '@/utils/auth';
+import { noStoreJson, requireAdminAuth } from '@/services/auth/apiGuard';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {
-  if (!isAdminAuthenticated(req)) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const guard = requireAdminAuth(req);
+  if (guard.error) return guard.error;
 
   const limitParam = req.nextUrl.searchParams.get('limit');
   const limit = limitParam ? Number(limitParam) : 50;
 
-  return NextResponse.json({
+  return noStoreJson({
     logs: getRecentScrapeLogs(Number.isFinite(limit) ? limit : 50),
     usage: getRollingUsageCounts(),
   });

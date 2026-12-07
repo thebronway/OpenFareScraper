@@ -1,5 +1,7 @@
 import { db } from '@/db';
+import { pruneScrapeLogs } from '@/db/logs';
 import { encryptIfPlaintext } from '@/services/crypto';
+import { isValidSafeProxyUrl } from '@/utils/ssrfValidation';
 import type { BackupImportSummary } from './types';
 
 const ALLOWED_SETTINGS_COLUMNS = new Set([
@@ -10,8 +12,7 @@ const ALLOWED_SETTINGS_COLUMNS = new Set([
   'maxRequestsPerDay',
   'cooldownMinutes',
   'browserRecycleScrapes',
-  'sessionTtlDays',
-  'updateCheckEnabled',
+  'githubSyncEnabled',
 ]);
 
 const ALLOWED_API_KEY_COLUMNS = new Set([
@@ -52,17 +53,7 @@ function getTableColumns(tableName: 'settings' | 'api_keys' | 'scrape_logs'): Se
 }
 
 function isValidProxyScheme(value: string): boolean {
-  try {
-    const parsed = new URL(value);
-    return (
-      (parsed.protocol === 'http:' ||
-        parsed.protocol === 'https:' ||
-        parsed.protocol === 'socks5:') &&
-      Boolean(parsed.hostname)
-    );
-  } catch {
-    return false;
-  }
+  return isValidSafeProxyUrl(value);
 }
 
 function clampInt(
@@ -119,18 +110,33 @@ export function importBackupJson(rawPayload: unknown): BackupImportSummary {
   const runImport = db.transaction(() => {
     const now = new Date().toISOString();
 
-    // 1. Settings & Secrets (never touches adminUsername, adminPasswordHash, sessionSecret, or passkeys)
+    // 1. Settings & Secrets (never touches auth_config username/password or passkeys)
     const updates: Record<string, unknown> = {};
+    let importedSessionDurationDays: number | null = null;
 
     if (hasSettings) {
       const rawSettings = obj.settings as Record<string, unknown>;
       for (const [key, val] of Object.entries(rawSettings)) {
-        if (!ALLOWED_SETTINGS_COLUMNS.has(key) || !settingsTableCols.has(key)) {
+        // Map legacy v0.5.3 sessionTtlDays and v0.5.4+ sessionDurationDays to auth_config
+        if (key === 'sessionTtlDays' || key === 'sessionDurationDays') {
+          const ttl = Number(val);
+          importedSessionDurationDays = VALID_SESSION_TTLS.has(ttl) ? ttl : 30;
+          continue;
+        }
+
+        // Map legacy v0.5.3 updateCheckEnabled to settings.githubSyncEnabled
+        const normalizedKey =
+          key === 'updateCheckEnabled' ? 'githubSyncEnabled' : key;
+
+        if (
+          !ALLOWED_SETTINGS_COLUMNS.has(normalizedKey) ||
+          !settingsTableCols.has(normalizedKey)
+        ) {
           summary.strippedUnknownFields += 1;
           continue;
         }
 
-        switch (key) {
+        switch (normalizedKey) {
           case 'minJitterMs':
             updates.minJitterMs = clampInt(val, 500, 60000, 4000);
             break;
@@ -152,13 +158,8 @@ export function importBackupJson(rawPayload: unknown): BackupImportSummary {
           case 'browserRecycleScrapes':
             updates.browserRecycleScrapes = clampInt(val, 10, 1000, 100);
             break;
-          case 'sessionTtlDays': {
-            const ttl = Number(val);
-            updates.sessionTtlDays = VALID_SESSION_TTLS.has(ttl) ? ttl : 30;
-            break;
-          }
-          case 'updateCheckEnabled':
-            updates.updateCheckEnabled = val ? 1 : 0;
+          case 'githubSyncEnabled':
+            updates.githubSyncEnabled = val ? 1 : 0;
             break;
         }
       }
@@ -221,6 +222,13 @@ export function importBackupJson(rawPayload: unknown): BackupImportSummary {
       db.prepare(`UPDATE settings SET ${setClauses.join(', ')} WHERE id = 1`).run(
         ...values
       );
+      summary.settingsUpdated = true;
+    }
+
+    if (importedSessionDurationDays !== null) {
+      db.prepare(
+        `UPDATE auth_config SET sessionDurationDays = ?, updatedAt = ? WHERE id = 1`
+      ).run(importedSessionDurationDays, now);
       summary.settingsUpdated = true;
     }
 
@@ -357,12 +365,7 @@ export function importBackupJson(rawPayload: unknown): BackupImportSummary {
       }
 
       if (summary.scrapeLogsImported > 0) {
-        db.prepare(
-          `DELETE FROM scrape_logs
-           WHERE id NOT IN (
-             SELECT id FROM scrape_logs ORDER BY queriedAt DESC, id DESC LIMIT ?
-           )`
-        ).run(MAX_RETAINED_LOGS);
+        pruneScrapeLogs();
       }
     }
   });

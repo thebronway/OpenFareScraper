@@ -37,7 +37,9 @@ export async function POST(req: NextRequest) {
     auth.keyId
   );
 
-  const headers: Record<string, string> = {};
+  const headers: Record<string, string> = {
+    'Cache-Control': 'no-store',
+  };
   if (httpStatus === 429 && response.meta.retryAfter) {
     headers['Retry-After'] = response.meta.retryAfter;
   }

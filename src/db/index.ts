@@ -25,6 +25,26 @@ function getConnection(): Database.Database {
   return instance;
 }
 
+export function closeDb(): void {
+  if (!instance) return;
+
+  const active = instance;
+  instance = null;
+  initialized = false;
+
+  try {
+    active.pragma('wal_checkpoint(TRUNCATE)');
+  } catch {
+    // Best-effort WAL checkpoint before close
+  }
+
+  try {
+    active.close();
+  } catch {
+    // Ignore already-closed connection
+  }
+}
+
 export const db = new Proxy({} as Database.Database, {
   get(_target, prop: keyof Database.Database) {
     const connection = getConnection();

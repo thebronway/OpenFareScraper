@@ -1,6 +1,7 @@
 # FlightSentry Design System & Brand Guide
 
-*Version: 1.1 (Updated for FlightSentry v0.9.8+ and Sister Applications)*
+*Last updated: 2026-12-05*  
+*Version: 1.5*
 
 ## 1. Purpose & Brand Philosophy
 
@@ -18,30 +19,30 @@ This guide defines the visual language, layout architecture, component standards
 
 Every application in this product family uses the exact same Tailwind color and font configuration in `tailwind.config.js`:
 
-{BT}js
-/** @type {{import('tailwindcss').Config}} */
+```js
+/** @type {import('tailwindcss').Config} */
 const colors = require('tailwindcss/colors');
 
-module.exports = {{
+module.exports = {
   darkMode: 'class',
   content: [
-    "./src/**/*.{{js,ts,jsx,tsx,mdx}}",
+    "./src/**/*.{js,ts,jsx,tsx,mdx}",
   ],
-  theme: {{
-    extend: {{
-      colors: {{
+  theme: {
+    extend: {
+      colors: {
         // Remaps any indigo utility references to neutral Slate
         indigo: colors.slate,
         // Official graphite surface palette
-        gunmetal: {{
+        gunmetal: {
           nav: '#0f0f11',
           canvas: '#1c1c1e',
           card: '#0f0f11',
           border: '#2d2d31',
           muted: '#9aa0a6',
-        }},
-      }},
-      fontFamily: {{
+        },
+      },
+      fontFamily: {
         sans: [
           'ui-monospace',
           'SFMono-Regular',
@@ -52,24 +53,24 @@ module.exports = {{
           'Courier New',
           'monospace',
         ],
-      }},
-    }},
-  }},
+      },
+    },
+  },
   plugins: [],
-}};
-{BT}
+};
+```
 
 Base document styles in `src/app/globals.css`:
 
-{BT}css
+```css
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-body {{
+body {
   @apply bg-gunmetal-canvas text-gunmetal-muted;
-}}
-{BT}
+}
+```
 
 ### 2.1 Surface Elevation Hierarchy
 
@@ -91,7 +92,7 @@ Because `gunmetal-nav` and `gunmetal-card` share `#0f0f11` while `gunmetal-canva
 | **Primary Heading / Value** | `text-slate-100` | Page titles (`h1`), modal titles, card headlines, primary metrics, active tab text. |
 | **Secondary Label / Body** | `text-slate-200` / `text-slate-300` | Form labels, table values, button labels, inactive tab hover text. |
 | **Muted Metadata / Helper** | `text-gunmetal-muted` (`#9aa0a6`) | Subtitles, timestamps, field descriptions, inactive nav items. |
-| **Placeholder Text** | `placeholder-zinc-500` or `placeholder-slate-500` | Input placeholder hints. |
+| **Placeholder Text** | `placeholder-slate-500` | Input placeholder hints. |
 
 ### 2.3 Canonical Semantic Color System
 
@@ -131,29 +132,29 @@ All text renders in the configured `font-sans` (`ui-monospace`) stack. Maintain 
 ### 4.1 Global Shell (`src/app/layout.tsx`)
 Every page inherits this exact outer frame (except standalone auth screens like `/login`, which hide `Navbar`):
 
-{BT}tsx
+```tsx
 <html lang="en" className="dark">
   <body className="antialiased min-h-screen flex flex-col">
-    <Navbar />
-    <SystemBanners />
+    <Navbar/>
+    <SystemBanners/>
     <main className="flex-grow w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-      {{children}}
+      {children}
     </main>
-    <Footer />
+    <Footer/>
   </body>
 </html>
-{BT}
+```
 
 - **Max Container Width:** `max-w-7xl` (`1280px`) with responsive horizontal gutters (`px-4 sm:px-6 lg:px-8`).
 - **Top Navbar (`Navbar.tsx`):**
   - Surface: `bg-gunmetal-nav border-b border-gunmetal-border h-16`.
   - Left: App icon (`h-[42px] w-auto object-contain rounded`) + `font-bold text-xl tracking-tight text-white`.
-  - Right: Optional live queue/status pill + route links (`px-3 py-2 rounded-md text-sm font-medium`). Active route uses `bg-gunmetal-border border border-slate-500 text-slate-100 shadow-sm`; inactive routes use `text-gunmetal-muted hover:bg-gunmetal-card`. Labels collapse to icons on `< sm` (`hidden sm:inline`).
+  - Right: Optional live queue/status pill + route links (`px-3 py-2 rounded-md text-sm font-medium`). Active route uses `bg-gunmetal-border border border-slate-500 text-slate-100 shadow-sm`; inactive routes use `text-gunmetal-muted hover:text-slate-100 hover:bg-gunmetal-border/60 border border-transparent hover:border-slate-600/70` (destructive actions like Sign Out mirror this pattern with `hover:text-rose-200 hover:bg-rose-950/40 hover:border-rose-800/60`). Labels collapse to icons on `< sm` (`hidden sm:inline`).
 - **System Banners (`SystemBanners.tsx`):**
   - Rendered directly below `Navbar` inside `max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 space-y-3` for update notifications and global announcements.
 - **Footer (`Footer.tsx`):**
   - Surface: `mt-auto py-6 border-t border-gunmetal-border bg-gunmetal-nav`.
-  - Left: Version link (`AppName vX.Y.Z`) pointing to `CHANGELOG.md`.
+  - Left: Plain app name followed by a rounded `VersionPill` (`vX.Y.Z`) linking to `/settings/general`.
   - Right: Compact external links (`Developer's Website`, `Report An Issue`, `Support`).
 
 ### 4.2 Primary Workspace / Dashboard Blueprint
@@ -207,7 +208,7 @@ Every button across the application must use one of **five standardized variants
 
 ### 5.2 Modal System (3 Desktop Width Tiers + Mobile Standard)
 
-All modals render via portal (`SettingsModalPortal` or root overlay) with `role="dialog"`, `aria-modal="true"`, `Escape` key dismissal, and backdrop `fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm`.
+All modals render via the shared `ModalShell` (`src/components/common/ModalShell.tsx`) with `document.body` portaling, `role="dialog"`, `aria-modal="true"`, `Escape` key dismissal, and backdrop `fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm`.
 
 #### Desktop Width Tiers (Content-Driven)
 
@@ -227,7 +228,7 @@ All modals render via portal (`SettingsModalPortal` or root overlay) with `role=
 ### 5.3 Form Controls, Inputs & Badges
 
 - **Text, Number, URL & Password Inputs:**
-  - `w-full min-h-[44px] sm:min-h-[38px] px-3 py-2 rounded-md bg-gunmetal-canvas border border-gunmetal-border text-slate-100 placeholder-zinc-500 text-sm focus:outline-none focus:border-slate-500 disabled:opacity-50`
+  - `w-full min-h-[44px] sm:min-h-[38px] px-3 py-2 rounded-md bg-gunmetal-canvas border border-gunmetal-border text-slate-100 placeholder-slate-500 text-sm focus:outline-none focus:border-slate-500 disabled:opacity-50`
 - **Select Dropdowns (`SettingsSelect`):**
   - Custom `appearance-none` `<select>` with right-aligned `ChevronDown` (`pointer-events-none right-3`) and matching `min-h-[44px] sm:min-h-[38px]` height.
 - **Checkboxes & Radio Controls:**
@@ -239,10 +240,17 @@ All modals render via portal (`SettingsModalPortal` or root overlay) with `role=
   - Inline status pills placed beside `text-xs` or `text-sm` labels (such as scraper health states and auto-save confirmation pills) match adjacent text scale: `inline-flex items-center gap-1 px-2.5 py-0.5 rounded border text-xs font-semibold` using the canonical `sky`, `emerald`, `amber`, or `rose` classes in Section 2.3. Compact metadata tags inside dense rows use `px-2 py-0.5 rounded border text-[10px] sm:text-[11px] font-semibold`.
 - **Segmented Controls & Toggle Tracks:**
   - Outer track: `inline-flex items-center p-0.5 rounded-lg bg-gunmetal-canvas border border-gunmetal-border`.
-  - Active option uses Toolbar Active (`bg-gunmetal-border border border-slate-500 text-slate-100 shadow-sm`); inactive options use `border border-transparent text-gunmetal-muted hover:text-slate-200`.
-- **Floating Toasts & Search Progress Popups:**
-  - Container: `fixed bottom-4 left-4 right-4 sm:left-auto sm:bottom-5 sm:right-5 z-50 max-w-full sm:max-w-md`.
-  - Card surface: `bg-gunmetal-card/95 backdrop-blur-md border rounded-xl shadow-2xl shadow-black/80 px-4 py-3 text-sm font-semibold text-slate-100` with `w-5 h-5` semantic status icons (`emerald-400`, `amber-400`, `rose-400`, `sky-400`).
+  - Active option uses Toolbar Active (`bg-gunmetal-border border border-slate-500 text-slate-100 shadow-sm`); inactive options use `border border-transparent text-gunmetal-muted hover:text-slate-100 hover:bg-gunmetal-canvas/70`.
+- **Version Pills (`VersionPill.tsx`):**
+  - Layout: Plain app name text paired with a uniform `rounded-full border font-mono px-2.5 py-0.5 text-xs font-semibold` version badge (`vX.Y.Z`) in the Footer, Settings → General, and the `Current: vX.Y.Z` pill inside the `emerald` Update Available banner.
+  - Up to date: `bg-gunmetal-canvas border-gunmetal-border text-slate-200` (hover: `hover:border-slate-500 hover:text-white hover:bg-gunmetal-border/60`).
+  - Minor or Patch out of date: `bg-amber-950/60 border-amber-800/60 text-amber-300` (hover: `hover:bg-amber-900/70 hover:border-amber-700/80 hover:text-amber-100`).
+  - Major out of date: `bg-rose-950/60 border-rose-800/60 text-rose-300` (hover: `hover:bg-rose-900/75 hover:border-rose-700/80 hover:text-rose-100`).
+- **Floating Toasts & Search Progress Popups (Universal Feedback Standard):**
+  - Usage: Floating toasts are the standard feedback mechanism across Settings, Onboarding, and Dashboard actions—do not use native browser `alert()`/`confirm()` dialogs or ad-hoc inline save/test status banners.
+  - Container: Portaled to `document.body` at `fixed bottom-4 left-4 right-4 sm:left-auto sm:bottom-5 sm:right-5 z-[70] max-w-full sm:max-w-md` so toasts and search progress popups always appear above all open modals.
+  - Card surface: `bg-gunmetal-card/95 backdrop-blur-md border rounded-xl shadow-2xl shadow-black/80 px-4 py-3 text-sm font-semibold text-slate-100` with `w-5 h-5` semantic status icons (`emerald-400`, `amber-400`, `rose-400`, `sky-400`) and a manual `X` dismiss button.
+  - Timing: Auto-dismiss after `5,000ms` for success confirmations and `8,000ms` for error alerts, pausing the timer on pointer hover or focus.
 - **Tooltips & Quota Progress Bars:**
   - Tooltips (`Tooltip.tsx`): `bg-gunmetal-card/95 text-slate-100 text-[11px] font-sans font-semibold px-2.5 py-1 rounded shadow-2xl border border-slate-600 backdrop-blur-sm z-50`.
   - Quota bars: `w-full bg-gunmetal-card border border-gunmetal-border rounded-full h-1.5` (or `h-2`) with `bg-sky-500` (normal), `bg-amber-400` (warning), `bg-amber-600` (paused), and `bg-rose-500` (critical).
@@ -257,8 +265,9 @@ All modals render via portal (`SettingsModalPortal` or root overlay) with `role=
 | **Sticky Modal Footer / Chart Tooltip** | `z-20` | Modal action footers and interactive SVG chart scrubbers. |
 | **Sticky App Chrome** | `z-30` | Persistent navigation or page headers. |
 | **Dropdown Menus** | `z-40` | Custom select menus and popovers. |
-| **Modals, Tooltips & Floating Toasts** | `z-50` | Primary dialog backdrops, hover tooltips, Settings toast, and SearchProgressPopup. |
+| **Primary Modals & Tooltips** | `z-50` | Primary dialog backdrops and hover tooltips. |
 | **Nested Sub-Modals** | `z-[60]` | Secondary modals opened on top of an active `z-50` modal (e.g., `EmailQueueEditModal`). |
+| **Universal Floating Toasts & Search Progress** | `z-[70]` | Portaled `FloatingToast` and `SearchProgressPopup` overlays above all modals. |
 
 ---
 
@@ -274,8 +283,8 @@ All modals render via portal (`SettingsModalPortal` or root overlay) with `role=
 
 ---
 
-## 7. Code & Import Conventions for Sister Apps
+## 7. Code & Import Conventions
 
-- **Single-Line Icon Imports:** Import all icons from `lucide-react` on a single line per file (`import {{ Plus, X, Check }} from 'lucide-react';`) rather than vertically stacked multi-line blocks.
+- **Single-Line Imports:** Keep all named `import` statements on a single line per module (`import { Foo, Bar, Baz } from '...';`) rather than vertically stacked multi-line blocks.
 - **Domain-Driven Component Folders:** Keep modal and settings sub-sections split into single-responsibility components (`Header`, `Card`, `Section`, `Modal`, `types.ts`) rather than monolithic files.
 - **Theme Token Discipline:** Reference `bg-gunmetal-*`, `border-gunmetal-border`, `text-gunmetal-muted`, `slate-*`, and the four semantic palettes (`sky`, `emerald`, `amber`, `rose`)—never raw hex codes or deprecated `gray-*` / `indigo-*` / `blue-*` classes.

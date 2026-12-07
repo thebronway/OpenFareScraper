@@ -1,26 +1,21 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { isAdminAuthenticated } from '@/utils/auth';
-import {
-  buildUpdateBannerStatus,
-  syncUpdatesFromGitHub,
-} from '@/utils/updateChecker';
+import { NextRequest } from 'next/server';
+import { noStoreJson, requireAdminAuth } from '@/services/auth/apiGuard';
+import { buildUpdateBannerStatus, syncUpdatesFromGitHub } from '@/utils/updateChecker';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {
-  if (!isAdminAuthenticated(req)) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const guard = requireAdminAuth(req);
+  if (guard.error) return guard.error;
 
   await syncUpdatesFromGitHub(false);
-  return NextResponse.json(buildUpdateBannerStatus());
+  return noStoreJson(buildUpdateBannerStatus());
 }
 
 export async function POST(req: NextRequest) {
-  if (!isAdminAuthenticated(req)) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const guard = requireAdminAuth(req);
+  if (guard.error) return guard.error;
 
   await syncUpdatesFromGitHub(true);
-  return NextResponse.json(buildUpdateBannerStatus());
+  return noStoreJson(buildUpdateBannerStatus());
 }

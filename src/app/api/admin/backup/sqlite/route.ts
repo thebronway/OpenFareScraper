@@ -1,14 +1,13 @@
 import fs from 'fs';
 import { NextRequest, NextResponse } from 'next/server';
 import { createSqliteSnapshotFile } from '@/services/backup/exportBackup';
-import { isAdminAuthenticated } from '@/utils/auth';
+import { requireAdminAuth } from '@/services/auth/apiGuard';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {
-  if (!isAdminAuthenticated(req)) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const guard = requireAdminAuth(req);
+  if (guard.error) return guard.error;
 
   let snapshot: ReturnType<typeof createSqliteSnapshotFile> | null = null;
   try {

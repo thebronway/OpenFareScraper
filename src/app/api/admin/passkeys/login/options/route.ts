@@ -9,14 +9,18 @@ type WebAuthnTransport =
   | 'nfc'
   | 'smart-card'
   | 'usb';
+import { getAuthConfig } from '@/db/authConfig';
 import { listStoredPasskeys, saveWebAuthnChallenge } from '@/db/passkeys';
-import { getSettings } from '@/db/settings';
+import { noStoreJson, validateInternalMutationRequest } from '@/services/auth/apiGuard';
 import { checkLoginRateLimit, getClientIp } from '@/utils/auth';
 import { resolveWebAuthnContext } from '@/utils/webauthn';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(req: NextRequest) {
+  const csrfError = validateInternalMutationRequest(req);
+  if (csrfError) return csrfError;
+
   const clientIp = getClientIp(req);
   const rateLimit = checkLoginRateLimit(clientIp);
   if (!rateLimit.allowed) {
@@ -31,8 +35,8 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const settings = getSettings();
-  if (!settings.adminPasswordHash) {
+  const auth = getAuthConfig();
+  if (!auth.passwordHash) {
     return NextResponse.json(
       { error: 'Initial admin setup is required first.' },
       { status: 403 }
@@ -82,5 +86,5 @@ export async function POST(req: NextRequest) {
 
   saveWebAuthnChallenge(options.challenge, 'authentication');
 
-  return NextResponse.json(options);
+  return noStoreJson(options);
 }

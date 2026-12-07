@@ -9,17 +9,16 @@ type WebAuthnTransport =
   | 'nfc'
   | 'smart-card'
   | 'usb';
+import { getAuthConfig } from '@/db/authConfig';
 import { listStoredPasskeys, saveWebAuthnChallenge } from '@/db/passkeys';
-import { getSettings } from '@/db/settings';
-import { isAdminAuthenticated } from '@/utils/auth';
+import { noStoreJson, requireAdminAuth } from '@/services/auth/apiGuard';
 import { resolveWebAuthnContext } from '@/utils/webauthn';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(req: NextRequest) {
-  if (!isAdminAuthenticated(req)) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const guard = requireAdminAuth(req);
+  if (guard.error) return guard.error;
 
   const ctx = resolveWebAuthnContext(req);
   if (ctx.isRawIp) {
@@ -32,8 +31,8 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const settings = getSettings();
-  const username = settings.adminUsername || 'admin';
+  const auth = getAuthConfig();
+  const username = auth.username || 'admin';
   const existing = listStoredPasskeys();
 
   const options = await generateRegistrationOptions({
@@ -67,5 +66,5 @@ export async function POST(req: NextRequest) {
 
   saveWebAuthnChallenge(options.challenge, 'registration');
 
-  return NextResponse.json(options);
+  return noStoreJson(options);
 }

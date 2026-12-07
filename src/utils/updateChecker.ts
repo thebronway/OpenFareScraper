@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { getSettings, saveUpdateCheckResult } from '@/db/settings';
+import { getReleaseSyncState, saveReleaseSyncResult, type ReleaseSyncStatus } from '@/db/releaseSync';
+import { getSettings } from '@/db/settings';
 import type { AnnouncementItem, UpdateBannerStatus } from '@/types';
 import { isNewerVersion, isVersionAtMost } from '@/utils/semver';
 import packageInfo from '../../package.json';
@@ -63,9 +64,11 @@ function filterActiveAnnouncements(
 }
 
 async function performGitHubSync(): Promise<void> {
-  const currentSettings = getSettings();
-  let latestVersion = currentSettings.latestVersion ?? null;
-  let announcementsJson = currentSettings.cachedAnnouncements ?? '[]';
+  const currentSync = getReleaseSyncState();
+  let latestVersion = currentSync.latestVersion ?? null;
+  let announcementsJson = currentSync.announcementsJson ?? '[]';
+  let anySucceeded = false;
+  let anyNetworkFailure = false;
 
   const [pkgRes, annRes] = await Promise.allSettled([
     fetch(GITHUB_PACKAGE_URL, {
@@ -83,10 +86,13 @@ async function performGitHubSync(): Promise<void> {
       const pkgData = (await pkgRes.value.json()) as { version?: unknown };
       if (typeof pkgData.version === 'string' && pkgData.version.trim()) {
         latestVersion = pkgData.version.trim();
+        anySucceeded = true;
       }
     } catch {
       // Retain previous latestVersion on malformed JSON
     }
+  } else if (pkgRes.status === 'rejected') {
+    anyNetworkFailure = true;
   }
 
   if (annRes.status === 'fulfilled' && annRes.value.ok) {
@@ -95,27 +101,38 @@ async function performGitHubSync(): Promise<void> {
       const parsed = announcementsArraySchema.safeParse(rawAnnouncements);
       if (parsed.success) {
         announcementsJson = JSON.stringify(parsed.data);
+        anySucceeded = true;
       }
     } catch {
-      // Retain previous cachedAnnouncements on malformed JSON
+      // Retain previous announcementsJson on malformed JSON
     }
+  } else if (annRes.status === 'rejected') {
+    anyNetworkFailure = true;
   }
 
-  saveUpdateCheckResult({
+  const lastSyncStatus: ReleaseSyncStatus = anySucceeded
+    ? 'ok'
+    : anyNetworkFailure
+      ? 'offline'
+      : 'error';
+
+  saveReleaseSyncResult({
     checkedAt: new Date().toISOString(),
     latestVersion,
     announcementsJson,
+    lastSyncStatus,
   });
 }
 
 export async function syncUpdatesFromGitHub(force = false): Promise<void> {
   const settings = getSettings();
-  if (!force && !settings.updateCheckEnabled) {
+  if (!force && !settings.githubSyncEnabled) {
     return;
   }
 
-  if (!force && settings.lastUpdateCheckAt) {
-    const lastMs = Date.parse(settings.lastUpdateCheckAt);
+  const syncState = getReleaseSyncState();
+  if (!force && syncState.lastCheckedAt) {
+    const lastMs = Date.parse(syncState.lastCheckedAt);
     if (!Number.isNaN(lastMs) && Date.now() - lastMs < SYNC_INTERVAL_MS) {
       return;
     }
@@ -132,8 +149,9 @@ export async function syncUpdatesFromGitHub(force = false): Promise<void> {
 
 export function buildUpdateBannerStatus(): UpdateBannerStatus {
   const settings = getSettings();
+  const syncState = getReleaseSyncState();
   const currentVersion = packageInfo.version;
-  const latestVersion = settings.latestVersion ?? null;
+  const latestVersion = syncState.latestVersion ?? null;
   const updateAvailable = Boolean(
     latestVersion && isNewerVersion(latestVersion, currentVersion)
   );
@@ -142,13 +160,13 @@ export function buildUpdateBannerStatus(): UpdateBannerStatus {
   if (
     showUpdateBanner &&
     latestVersion &&
-    settings.dismissedUpdateVersion === latestVersion
+    syncState.dismissedUpdateVersion === latestVersion
   ) {
-    if (!settings.dismissedUpdateUntil) {
+    if (!syncState.dismissedUpdateUntil) {
       // Permanently dismissed for this version
       showUpdateBanner = false;
     } else {
-      const untilMs = Date.parse(settings.dismissedUpdateUntil);
+      const untilMs = Date.parse(syncState.dismissedUpdateUntil);
       if (!Number.isNaN(untilMs) && Date.now() < untilMs) {
         showUpdateBanner = false;
       }
@@ -156,10 +174,10 @@ export function buildUpdateBannerStatus(): UpdateBannerStatus {
   }
 
   const dismissedIds = new Set(
-    parseJsonArray<string>(settings.dismissedAnnouncementIds)
+    parseJsonArray<string>(syncState.dismissedAnnouncementIds)
   );
   const allAnnouncements = parseJsonArray<AnnouncementItem>(
-    settings.cachedAnnouncements
+    syncState.announcementsJson
   );
   const announcements = filterActiveAnnouncements(
     allAnnouncements,
@@ -172,8 +190,8 @@ export function buildUpdateBannerStatus(): UpdateBannerStatus {
     latestVersion,
     updateAvailable,
     showUpdateBanner,
-    updateCheckEnabled: Boolean(settings.updateCheckEnabled),
-    lastCheckedAt: settings.lastUpdateCheckAt ?? null,
+    updateCheckEnabled: Boolean(settings.githubSyncEnabled),
+    lastCheckedAt: syncState.lastCheckedAt ?? null,
     announcements,
   };
 }
@@ -183,14 +201,14 @@ export function getHealthUpdateSummary(): {
   updateAvailable: boolean;
   announcements: AnnouncementItem[];
 } {
-  const settings = getSettings();
+  const syncState = getReleaseSyncState();
   const currentVersion = packageInfo.version;
-  const latestVersion = settings.latestVersion ?? null;
+  const latestVersion = syncState.latestVersion ?? null;
   const updateAvailable = Boolean(
     latestVersion && isNewerVersion(latestVersion, currentVersion)
   );
   const allAnnouncements = parseJsonArray<AnnouncementItem>(
-    settings.cachedAnnouncements
+    syncState.announcementsJson
   );
   const announcements = filterActiveAnnouncements(
     allAnnouncements,

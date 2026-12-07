@@ -1,14 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { setGlobalPaused } from '@/db/settings';
-import { isAdminAuthenticated } from '@/utils/auth';
+import { noStoreJson, requireAdminAuth } from '@/services/auth/apiGuard';
 import { togglePauseSchema } from '@/utils/validation';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(req: NextRequest) {
-  if (!isAdminAuthenticated(req)) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const guard = requireAdminAuth(req, { requireJsonContentType: true });
+  if (guard.error) return guard.error;
 
   let rawBody: unknown;
   try {
@@ -30,7 +29,7 @@ export async function POST(req: NextRequest) {
 
   const settings = setGlobalPaused(parsed.data.paused);
 
-  return NextResponse.json({
+  return noStoreJson({
     ok: true,
     settings,
   });

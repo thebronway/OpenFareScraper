@@ -2,8 +2,8 @@ import { Suspense } from 'react';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import LoginForm from '@/components/auth/LoginForm';
+import { getAuthConfig } from '@/db/authConfig';
 import { countPasskeys } from '@/db/passkeys';
-import { getSettings } from '@/db/settings';
 import { ADMIN_COOKIE_NAME, isAdminSessionValid } from '@/utils/auth';
 
 export const dynamic = 'force-dynamic';
@@ -14,8 +14,8 @@ export default function LoginPage() {
     redirect('/dashboard');
   }
 
-  const settings = getSettings();
-  const hasAdminPassword = Boolean(settings.adminPasswordHash);
+  const auth = getAuthConfig();
+  const hasAdminPassword = Boolean(auth.passwordHash);
   const hasPasskeys = hasAdminPassword && countPasskeys() > 0;
 
   return (
@@ -23,7 +23,7 @@ export default function LoginPage() {
       <LoginForm
         hasAdminPassword={hasAdminPassword}
         hasPasskeys={hasPasskeys}
-        defaultUsername={settings.adminUsername || 'admin'}
+        defaultUsername={auth.username || 'admin'}
       />
     </Suspense>
   );

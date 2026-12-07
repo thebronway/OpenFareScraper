@@ -74,10 +74,6 @@ export interface ScrapeResponse {
 
 export interface ScraperSettings {
   id: number;
-  adminUsername: string;
-  adminPasswordHash: string | null;
-  sessionSecret: string;
-  sessionTtlDays: number;
   minJitterMs: number;
   maxJitterMs: number;
   settleDelayMs: number;
@@ -90,13 +86,8 @@ export interface ScraperSettings {
   globalPaused: number;
   globalPausedAt: string | null;
   proxyUrl: string | null;
-  updateCheckEnabled: number;
-  lastUpdateCheckAt: string | null;
-  latestVersion: string | null;
-  cachedAnnouncements: string | null;
-  dismissedUpdateVersion: string | null;
-  dismissedUpdateUntil: string | null;
-  dismissedAnnouncementIds: string | null;
+  githubSyncEnabled: number;
+  onboardingCompleted: number;
   updatedAt: string;
 }
 
@@ -119,6 +110,7 @@ export interface PublicScraperSettings {
   hasProxy: boolean;
   maskedProxyUrl: string | null;
   updateCheckEnabled: boolean;
+  onboardingCompleted: boolean;
   lastUpdateCheckAt: string | null;
   latestVersion: string | null;
   updatedAt: string;

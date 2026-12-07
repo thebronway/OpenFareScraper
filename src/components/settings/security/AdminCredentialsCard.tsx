@@ -74,7 +74,7 @@ export default function AdminCredentialsCard({
         body: JSON.stringify(payload),
       });
 
-      if (res.status === 401 && !res.headers.get('content-type')?.includes('json')) {
+      if (res.status === 401) {
         window.location.assign('/login?next=/settings/security');
         return;
       }

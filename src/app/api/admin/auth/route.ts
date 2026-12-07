@@ -1,32 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server';
-import {
-  getPublicSettings,
-  getSettings,
-  setInitialAdminPassword,
-} from '@/db/settings';
+import { getAuthConfig, setInitialAdminCredentials } from '@/db/authConfig';
+import { getPublicSettings } from '@/db/settings';
 import { getUsageStats } from '@/scraper/rateLimiter';
-import {
-  checkLoginRateLimit,
-  clearLoginFailures,
-  clearSessionCookie,
-  createAndAttachAdminSession,
-  getClientIp,
-  hashPassword,
-  isAdminAuthenticated,
-  recordFailedLogin,
-  revokeAdminSessionFromRequest,
-  verifyPassword,
-} from '@/utils/auth';
+import { noStoreJson, validateInternalMutationRequest } from '@/services/auth/apiGuard';
+import { checkLoginRateLimit, clearLoginFailures, clearSessionCookie, createAndAttachAdminSession, getClientIp, hashPassword, isAdminAuthenticated, recordFailedLogin, revokeAdminSessionFromRequest, verifyPassword } from '@/utils/auth';
 import { authActionSchema } from '@/utils/validation';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {
-  const settings = getSettings();
-  const hasAdminPassword = Boolean(settings.adminPasswordHash);
+  const auth = getAuthConfig();
+  const hasAdminPassword = Boolean(auth.passwordHash);
   const authenticated = hasAdminPassword ? isAdminAuthenticated(req) : false;
 
-  return NextResponse.json({
+  return noStoreJson({
     hasAdminPassword,
     authenticated,
     settings: authenticated ? getPublicSettings() : null,
@@ -35,6 +22,11 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const csrfError = validateInternalMutationRequest(req, {
+    requireJsonContentType: true,
+  });
+  if (csrfError) return csrfError;
+
   let rawBody: unknown;
   try {
     rawBody = await req.json();
@@ -59,22 +51,26 @@ export async function POST(req: NextRequest) {
 
   if (data.action === 'logout') {
     revokeAdminSessionFromRequest(req);
-    const res = NextResponse.json({ ok: true });
+    const res = noStoreJson({ ok: true });
     clearSessionCookie(res);
     return res;
   }
 
   if (data.action === 'setup') {
-    const settings = getSettings();
-    if (settings.adminPasswordHash) {
+    const auth = getAuthConfig();
+    if (auth.passwordHash) {
       return NextResponse.json(
         { error: 'Admin credentials have already been configured.' },
         { status: 409 }
       );
     }
 
-    const passwordHash = hashPassword(data.password);
-    const updated = setInitialAdminPassword(passwordHash, data.username);
+    const { passwordHash, passwordSalt } = hashPassword(data.password);
+    const updated = setInitialAdminCredentials(
+      data.username,
+      passwordHash,
+      passwordSalt
+    );
     if (!updated) {
       return NextResponse.json(
         { error: 'Admin credentials have already been configured.' },
@@ -82,7 +78,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const res = NextResponse.json({
+    const res = noStoreJson({
       ok: true,
       hasAdminPassword: true,
       authenticated: true,
@@ -107,8 +103,8 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const settings = getSettings();
-  if (!settings.adminPasswordHash) {
+  const auth = getAuthConfig();
+  if (!auth.passwordHash || !auth.passwordSalt) {
     return NextResponse.json(
       { error: 'Initial admin password setup is required first.' },
       { status: 403 }
@@ -117,8 +113,12 @@ export async function POST(req: NextRequest) {
 
   const usernameMatches =
     data.username.trim().toLowerCase() ===
-    (settings.adminUsername || 'admin').toLowerCase();
-  const passwordValid = verifyPassword(data.password, settings.adminPasswordHash);
+    (auth.username || 'admin').toLowerCase();
+  const passwordValid = verifyPassword(
+    data.password,
+    auth.passwordHash,
+    auth.passwordSalt
+  );
   if (!usernameMatches || !passwordValid) {
     recordFailedLogin(clientIp);
     return NextResponse.json(
@@ -128,12 +128,12 @@ export async function POST(req: NextRequest) {
   }
 
   clearLoginFailures(clientIp);
-  const res = NextResponse.json({
+  const res = noStoreJson({
     ok: true,
     hasAdminPassword: true,
     authenticated: true,
     settings: getPublicSettings(),
   });
-  createAndAttachAdminSession(res, req, settings.adminUsername || 'admin');
+  createAndAttachAdminSession(res, req, auth.username || 'admin');
   return res;
 }

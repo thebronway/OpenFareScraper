@@ -1,46 +1,10 @@
 # OpenFareScraper Roadmap
 
-*Last updated: 2026-12-06*  
-*Current Version: v0.5.3*
+*Last updated: 2026-12-07*  
+*Current Version: v0.5.4*
 
 ## Overview
 This roadmap brings **OpenFareScraper** to architectural, security, database, and UI/UX parity with **FlightSentry** and `DESIGN_GUIDE.md` v1.5. Releases are sequenced so portable Backup & Restore lands *before* the greenfield SQLite schema cutover, followed by security hardening, zero-flash SSR/UI alignment, the Guided Onboarding Wizard, live diagnostics, modular breakups, in-app documentation, and multi-arch CI/CD.
-
-### Release v0.5.4: Greenfield SQLite Schema Reset & Security Boundary Hardening
-*With v0.5.3 backups available, remove all legacy `ALTER TABLE` technical debt, split the overloaded `settings` table, and close SSRF, CSRF, proxy-spoofing, and WebAuthn gaps.*
-
-- **Greenfield SQLite Schema & Removal of All `ALTER TABLE` Migrations**
-  - *Problem:* `src/db/init.ts` runs 12 sequential `PRAGMA table_info` + `ALTER TABLE ... ADD COLUMN` blocks and backfills on startup. Meanwhile, `src/db/schema.ts` crams scraper guardrails, admin authentication (`adminUsername`, `adminPasswordHash`, `sessionSecret`, `sessionTtlDays`), and GitHub sync state (`updateCheckEnabled`, `lastUpdateCheckAt`, `latestVersion`, `cachedAnnouncements`, `dismissed*`) into one 25-column `settings` table with almost zero SQLite `CHECK` constraints.
-  - *Proposed Solution:* Delete all `ALTER TABLE` blocks in `src/db/init.ts` and replace `src/db/schema.ts` with a clean greenfield schema seeded via `INSERT OR IGNORE`:
-    - `settings` (`id = 1`): `minJitterMs`, `maxJitterMs`, `settleDelayMs`, `maxRequestsPerHour`, `maxRequestsPerDay`, `cooldownMinutes`, `browserRecycleScrapes`, `circuitBreakerUntil`, `circuitBreakerReason`, `globalPaused IN (0,1)`, `globalPausedAt`, encrypted `proxyUrl`, `githubSyncEnabled IN (0,1)`, `onboardingCompleted IN (0,1)`, `updatedAt`, with `CHECK (maxJitterMs >= minJitterMs)` and `CHECK (maxRequestsPerDay >= maxRequestsPerHour)`.
-    - `auth_config` (`id = 1`): `username`, `passwordHash`, `passwordSalt`, `sessionDurationDays BETWEEN 1 AND 365`, `updatedAt` (retiring unused `sessionSecret` column since sessions use SHA-256 `tokenHash` rows in `admin_sessions`).
-    - `release_sync_state` (`id = 1`): `latestVersion`, `announcementsJson CHECK (json_valid(announcementsJson))`, `lastCheckedAt`, `lastSyncStatus IN ('never','ok','offline','error')`, `dismissedUpdateVersion`, `dismissedUpdateUntil`, `dismissedAnnouncementIds CHECK (json_valid(dismissedAnnouncementIds))`.
-    - `auth_login_attempts`: `ipAddress PRIMARY KEY`, `failedCount >= 0`, `lockedUntil`, `lastAttemptAt`.
-    - `scrape_logs`: Add `CHECK (status IN ('Success','SoldOut','RateLimited','Paused','Error'))`, `CHECK (durationMs >= 0)`, and composite index `idx_scrape_logs_queried_id ON scrape_logs(queriedAt DESC, id DESC)`. Update `importBackupJson()` from `v0.5.3` so legacy `v0.5.3` JSON backups map `sessionTtlDays` → `auth_config.sessionDurationDays` and `updateCheckEnabled` → `settings.githubSyncEnabled`.
-
-- **Proxy SSRF Validation, `TRUST_PROXY` Gate, SQLite Login Rate Limits, CSRF & WebAuthn Fixes**
-  - *Problem:*
-    1. `isValidProxyUrl()` in `src/utils/validation.ts` allows `http://127.0.0.1:...`, `localhost`, `[::1]`, and cloud metadata IPs (`169.254.169.254`, `100.100.100.200`, `fd00:ec2::254`).
-    2. `getClientIp()` (`src/utils/auth.ts`) and `resolveWebAuthnContext()` (`src/utils/webauthn.ts`) unconditionally trust `X-Forwarded-For`, `X-Real-IP`, `X-Forwarded-Host`, and `X-Forwarded-Proto`, letting direct clients spoof IPs to bypass login rate limits or spoof WebAuthn RP IDs.
-    3. `loginAttempts` in `src/utils/auth.ts` is an in-memory `Map` wiped on restart and not enforced on password-change attempts in `/api/admin/settings`.
-    4. `/api/admin/*` state-changing routes (`POST`/`PUT`/`PATCH`/`DELETE`) lack `Origin`/`Referer`/`Sec-Fetch-Site` and `Content-Type: application/json` validation, and lack `Cache-Control: no-store` headers.
-    5. `passkeys/register/verify` and `passkeys/login/verify` pass `requireUserVerification: false` instead of `true`, and `webauthn_challenges` has no row cap.
-    6. `.github/announcements.json` has `"active": true` on 5 example banners (displaying fake security warnings on live instances!), and `next.config.js` is missing `Content-Security-Policy` and uses `Referrer-Policy: same-origin` + deprecated `swcMinify: true`.
-  - *Proposed Solution:*
-    1. Create `src/utils/ssrfValidation.ts` blocking loopback, unspecified (`0.0.0.0`/`::`), link-local (`169.254.0.0/16`, `fe80::/10`), IPv4-mapped IPv6 (`::ffff:...`), and cloud metadata hosts in `proxyUrl` validation while permitting private LAN and Docker container proxy hostnames.
-    2. Gate all `X-Forwarded-*` / `X-Real-IP` header reads behind `TRUST_PROXY=true` (`src/services/auth/proxyHeaders.ts`).
-    3. Replace the in-memory `loginAttempts` `Map` with SQLite `auth_login_attempts` (4 free attempts, exponential lockout from 30s to 15m, 7-day auto-pruning) across login, passkey verify, and credential updates. Return `403` or `400` JSON on wrong `currentPassword` in `/api/admin/settings` so `AdminCredentialsCard.tsx` can delete its `content-type` header inspection hack.
-    4. Add a shared `requireAdminAuth(req)` guard enforcing `Origin`/`Referer`/`Sec-Fetch-Site` same-origin checks + `Content-Type: application/json` on mutations, and attach `Cache-Control: no-store` to all `/api/admin/*` and `/api/v1/*` responses.
-    5. Set `requireUserVerification: true` in WebAuthn registration/login verification and cap `webauthn_challenges` to the 25 newest rows.
-    6. Set `"active": false` on all example entries in `.github/announcements.json`, remove `swcMinify` in `next.config.js`, add `Content-Security-Policy: "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"`, and set `Referrer-Policy: 'strict-origin-when-cross-origin'`.
-
-- **Atomic Log Pruning & Graceful Playwright/SQLite Shutdown**
-  - *Problem:* `insertScrapeLog()` runs 3 separate SQL statements outside a transaction and prunes via `WHERE id NOT IN (SELECT id ...)` subquery; `SIGTERM`/`SIGINT` kills Chromium and SQLite abruptly without checkpointing WAL.
-  - *Proposed Solution:* Wrap `insertScrapeLog()` + `api_keys.totalRequests` increment + `OFFSET 500` indexed `(queriedAt, id)` threshold delete inside `db.transaction()`. Add `closeBrowserContext()` in `browserManager.ts`, `closeDb()` (`PRAGMA wal_checkpoint(TRUNCATE)`) in `src/db/index.ts`, and `src/instrumentation.ts` (`experimental.instrumentationHook = true`) to close Chromium and SQLite cleanly on `SIGTERM`/`SIGINT`.
-
-- **Strictly Necessary FlightSentry Reference Files (2):**
-  - `src/utils/ssrfValidation.ts` (for exact IPv4/IPv6/mapped-IPv6 loopback & cloud metadata block rules)
-  - `src/services/auth/apiGuard.ts` (specifically `validateInternalMutationRequest` for exact `Origin`/`Referer`/`Sec-Fetch-Site` CSRF behavior)
 
 ### Release v0.5.5: Zero-Flash SSR Hydration & 1:1 Sister-App UI/UX Alignment
 *Eliminates every React mount/tab/clock/modal flash and aligns all visual chrome, typography, inputs, and touch targets to `DESIGN_GUIDE.md` v1.5.*
@@ -181,5 +145,3 @@ This roadmap brings **OpenFareScraper** to architectural, security, database, an
 
 ### Release v0.7.0
 - Monolithic breakups
-- Docker builds
-- Docker tests
