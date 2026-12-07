@@ -1,5 +1,22 @@
 'use client';
 
+const HEALTH_RESPONSE_FIELDS = [
+  { field: 'status', type: 'string', nullable: 'No', desc: 'Service health indicator: "ok", "rate_limited", "cooldown", or "paused".' },
+  { field: 'state', type: 'string', nullable: 'No', desc: 'Operational state: "ready", "rate_limited", "cooldown", or "paused".' },
+  { field: 'version', type: 'string', nullable: 'No', desc: 'Running semantic version from package.json.' },
+  { field: 'apiVersion', type: 'string', nullable: 'No', desc: 'REST API major version identifier ("v1").' },
+  { field: 'latestVersion', type: 'string | null', nullable: 'Yes', desc: 'Latest release version synced from GitHub every 24 hours, or null if not yet checked.' },
+  { field: 'updateAvailable', type: 'boolean', nullable: 'No', desc: 'true when latestVersion is newer than running version.' },
+  { field: 'announcements', type: 'AnnouncementItem[]', nullable: 'No', desc: 'Active, non-expired info/warning notices matching current version (id, severity, title, message, linkUrl, linkText, maxVersion, expiresAt).' },
+  { field: 'paused', type: 'boolean', nullable: 'No', desc: 'true when Global Pause is enabled by an administrator.' },
+  { field: 'circuitBreakerActive', type: 'boolean', nullable: 'No', desc: 'true when anti-bot cooldown is active.' },
+  { field: 'rateLimited', type: 'boolean', nullable: 'No', desc: 'true when rolling hourly or daily quota is exhausted.' },
+  { field: 'statusReason', type: 'string | null', nullable: 'Yes', desc: 'Diagnostic reason when paused, rate_limited, or cooldown; null when ready.' },
+  { field: 'retryAfter', type: 'string | null', nullable: 'Yes', desc: 'ISO 8601 UTC timestamp when cooldown or rate limit resets, or null.' },
+  { field: 'queueDepth', type: 'integer', nullable: 'No', desc: 'Number of scrape jobs waiting or executing in the serial FIFO queue.' },
+  { field: 'usage', type: 'UsageQuotaStats', nullable: 'No', desc: 'Rolling 1h/24h quota counters (hourlyUsed, hourlyLimit, dailyUsed, dailyLimit).' },
+];
+
 const SCRAPE_RESPONSE_FIELDS = [
   { field: 'status', type: 'string', nullable: 'No', desc: 'Execution outcome enum: "Success", "SoldOut", "RateLimited", "Paused", or "Error".' },
   { field: 'price', type: 'number | null', nullable: 'Yes', desc: 'Lowest price among sorted itineraries, or null when empty.' },
@@ -81,6 +98,40 @@ export default function SchemaReferenceSection() {
                   </td>
                   <td className="px-3 py-2 text-slate-300">{row.condition}</td>
                   <td className="px-3 py-2 text-gunmetal-muted">{row.action}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div className="bg-gunmetal-card border border-gunmetal-border rounded-xl p-4 sm:p-5 space-y-3">
+        <h3 className="text-sm font-bold text-slate-100">
+          Response Schema: <code className="text-sky-300">HealthResponse</code>
+        </h3>
+        <div className="border border-gunmetal-border rounded-lg overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="bg-gunmetal-canvas/80 text-[11px] font-bold uppercase tracking-wider text-slate-400 border-b border-gunmetal-border">
+              <tr>
+                <th className="px-3 py-2">Field</th>
+                <th className="px-3 py-2">Type</th>
+                <th className="px-3 py-2">Nullable</th>
+                <th className="px-3 py-2">Description</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gunmetal-border">
+              {HEALTH_RESPONSE_FIELDS.map((row) => (
+                <tr key={row.field}>
+                  <td className="px-3 py-2 font-mono text-slate-100 whitespace-nowrap">
+                    {row.field}
+                  </td>
+                  <td className="px-3 py-2 font-mono text-sky-300 whitespace-nowrap">
+                    {row.type}
+                  </td>
+                  <td className="px-3 py-2 text-gunmetal-muted whitespace-nowrap">
+                    {row.nullable}
+                  </td>
+                  <td className="px-3 py-2 text-slate-300">{row.desc}</td>
                 </tr>
               ))}
             </tbody>

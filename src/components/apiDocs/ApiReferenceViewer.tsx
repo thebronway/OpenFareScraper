@@ -18,9 +18,10 @@ const ENDPOINTS: ApiEndpointDoc[] = [
     tag: 'System',
     method: 'GET',
     path: '/api/v1/health',
-    summary: 'Get engine liveness, queue depth & rolling quota telemetry',
+    summary:
+      'Get engine liveness, update/announcement notices, queue depth & rolling quota telemetry',
     description:
-      'Returns service liveness, version metadata, global pause and circuit-breaker state, current serial FIFO queue depth, and rolling 1-hour / 24-hour quota usage. Poll this endpoint before dispatching scrapes to route traffic or fail over to a metered provider.',
+      'Returns service liveness, version metadata, GitHub update availability (latestVersion, updateAvailable), active security/release announcements (announcements[]), global pause and circuit-breaker state, current serial FIFO queue depth, and rolling 1-hour / 24-hour quota usage. Poll this endpoint before dispatching scrapes to route traffic or fail over to a metered provider.',
     parameters: [],
     responseCodes: [
       { status: 200, description: 'Telemetry returned' },
