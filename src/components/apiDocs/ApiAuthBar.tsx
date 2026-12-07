@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { Check, Copy, Eye, EyeOff, FileJson, KeyRound } from 'lucide-react';
+import SettingsSelect from '@/components/settings/shared/SettingsSelect';
 
 interface Props {
   apiKey: string;
@@ -92,17 +93,18 @@ export default function ApiAuthBar({
           </button>
         </div>
 
-        <select
+        <SettingsSelect
+          compactDesktop
           value={authHeaderMode}
           onChange={(e) =>
             onAuthHeaderModeChange(e.target.value as 'bearer' | 'x-api-key')
           }
           aria-label="Authentication header format"
-          className="min-h-[44px] sm:min-h-[38px] px-3 py-2 rounded-md bg-gunmetal-canvas border border-gunmetal-border text-sm sm:text-xs font-semibold text-slate-200 focus:outline-none focus:border-slate-500 cursor-pointer"
+          className="sm:text-xs font-semibold"
         >
           <option value="bearer">Authorization: Bearer &lt;key&gt;</option>
           <option value="x-api-key">X-API-Key: &lt;key&gt;</option>
-        </select>
+        </SettingsSelect>
       </div>
     </div>
   );

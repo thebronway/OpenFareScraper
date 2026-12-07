@@ -8,12 +8,14 @@ interface Props {
   values: GuardrailValues;
   disabled: boolean;
   onChange: (key: keyof GuardrailValues, value: number) => void;
+  onCommit: (key: keyof GuardrailValues) => void;
 }
 
 export default function CircuitLifecycleCard({
   values,
   disabled,
   onChange,
+  onCommit,
 }: Props) {
   return (
     <SettingsCard className="space-y-4">
@@ -54,6 +56,10 @@ export default function CircuitLifecycleCard({
               onChange={(e) =>
                 onChange('cooldownMinutes', Number(e.target.value))
               }
+              onBlur={() => onCommit('cooldownMinutes')}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') e.currentTarget.blur();
+              }}
               className="w-full min-h-[44px] sm:min-h-[38px] px-3 py-2 rounded-md bg-gunmetal-canvas border border-gunmetal-border text-slate-100 text-sm font-mono focus:outline-none focus:border-slate-500 disabled:opacity-50"
             />
           </div>
@@ -86,6 +92,10 @@ export default function CircuitLifecycleCard({
               onChange={(e) =>
                 onChange('browserRecycleScrapes', Number(e.target.value))
               }
+              onBlur={() => onCommit('browserRecycleScrapes')}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') e.currentTarget.blur();
+              }}
               className="w-full min-h-[44px] sm:min-h-[38px] px-3 py-2 rounded-md bg-gunmetal-canvas border border-gunmetal-border text-slate-100 text-sm font-mono focus:outline-none focus:border-slate-500 disabled:opacity-50"
             />
           </div>

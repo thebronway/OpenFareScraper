@@ -1,45 +1,10 @@
 # OpenFareScraper Roadmap
 
 *Last updated: 2026-12-07*  
-*Current Version: v0.5.5*
+*Current Version: v0.5.6*
 
 ## Overview
 This roadmap brings **OpenFareScraper** to architectural, security, database, and UI/UX parity with **FlightSentry** and `DESIGN_GUIDE.md` v1.5. Releases are sequenced so portable Backup & Restore lands *before* the greenfield SQLite schema cutover, followed by security hardening, zero-flash SSR/UI alignment, the Guided Onboarding Wizard, live diagnostics, modular breakups, in-app documentation, and multi-arch CI/CD.
-
-### Release v0.5.6: Zero-Flash SSR Hydration & 1:1 Sister-App UI/UX Alignment
-*Eliminates every React mount/tab/clock/modal flash and aligns all visual chrome, typography, inputs, and touch targets to `DESIGN_GUIDE.md` v1.5.*
-
-- **Eliminate React Mount Flashes in RootLayout, Navbar, SystemBanners, Clock & Settings Tabs**
-  - *Problem:*
-    1. `src/app/layout.tsx` wraps children in `next-themes` `<ThemeProvider>` and renders `<Navbar />` and `<SystemBanners />` with zero server-preloaded props. On every page load or refresh, `Navbar` mounts blank (`authenticated = false`, `settings = null`) and pops in links/status badges after `/api/admin/auth` resolves; `SystemBanners` pops in after `/api/admin/updates` (which also awaits `syncUpdatesFromGitHub(false)` synchronously on `GET`, stalling up to 5s!).
-    2. `SystemTimezoneCard.tsx` initializes `currentTime` to `''` and renders `"Resolving clock..."` on SSR before `useEffect` runs, flashing text on mount and ticking every 1s even behind open modals.
-    3. `/settings/[tab]/page.tsx` has no `settings/layout.tsx`, and `SettingsForm.tsx` calls `router.push('/settings/' + nextTab)` on tab clicks—triggering a full server RSC fetch and card flash on every tab switch.
-    4. `CreateApiKeyModal.tsx` uses `SettingsModalPortal.tsx`'s two-pass `mounted` state (`useState(false)` → `useEffect`), lacks `scrollbar-gutter: stable` + `paddingRight` compensation (causing horizontal layout jump when scrollbars hide), and uses a deprecated `document.execCommand('copy')` textarea hack.
-  - *Proposed Solution:*
-    1. Uninstall `next-themes`, remove `<ThemeProvider>` from `src/app/layout.tsx`, and add `html { scrollbar-gutter: stable; }` and `html, body { overflow-x: clip; }` to `src/app/globals.css`.
-    2. Preload `initialAuth` (`authenticated`, `settings`, `usage`) and `initialUpdateStatus` (`buildUpdateBannerStatus()`) directly in `RootLayout` (`src/app/layout.tsx`) and pass them into `<Navbar />`, `<SystemBanners />`, and `<Footer />` so initial HTML renders complete with zero client pop-in. Change `GET /api/admin/updates` to fire `void syncUpdatesFromGitHub(false)` non-blockingly and replace `JSON.stringify` comparison in `SystemBanners.tsx` with a shallow equality helper.
-    3. Move `SettingsForm` into `src/app/settings/layout.tsx` backed by server-side `preloadSettingsData()`, make `src/app/settings/[tab]/page.tsx` validate the tab param and return `null`, and switch `SettingsForm` tab clicks to `window.history.pushState(null, '', '/settings/' + nextTab)` with a `popstate` listener for zero-latency tab switching.
-    4. Initialize `SystemTimezoneCard` state synchronously (`useState(() => formatConfiguredClock(timezone))`) with `suppressHydrationWarning`, and subscribe to `subscribeModalState()` to pause the 1s timer while any modal is open.
-    5. Migrate `CreateApiKeyModal.tsx` onto `ModalShell` (`tier="tier2"`), delete `SettingsModalPortal.tsx`, and use `navigator.clipboard.writeText` cleanly.
-
-- **Sister-App Component & Auto-Save Parity (`DESIGN_GUIDE.md` v1.5)**
-  - *Problem:*
-    1. `GuardrailsTab` and `OutboundProxyCard` require manual form submission buttons (and a "Remove configured proxy on save" checkbox) instead of FlightSentry's instant blur/toggle `PATCH` auto-save + `FloatingToast`.
-    2. `ActiveSessionsCard`, `ApiAuthBar`, and `LiveTestScrapeCard` use raw `<select>` tags instead of `SettingsSelect`; `Footer`, `AppVersionSupportCard`, and `SystemBanners` use ad-hoc version spans instead of `VersionPill`; `Navbar` inactive links lack border hover transitions; and `LoginForm` uses `text-xl` instead of `text-2xl`, raw `<img>` tags instead of `next/image`, and lacks HTTP/raw-IP WebAuthn passkey guidance (`PasskeyLoginButton`).
-    3. `DESIGN_GUIDE.md` is stuck on v1.1 (with `{BT}` artifacts and `placeholder-zinc-500`), `public/favicon/site.webmanifest` has blank `""` names, `#ffffff` colors, and broken icon paths, and `< sm` icon buttons in `LoginForm`, `AdminCredentialsCard`, and `PasskeysCard` are smaller than `44x44px`.
-  - *Proposed Solution:*
-    1. Update `DESIGN_GUIDE.md` to v1.5 and fix `public/favicon/site.webmanifest` (`"name": "OpenFareScraper"`, `"short_name": "OpenFareScraper"`, `"theme_color": "#0f0f11"`, `"background_color": "#1c1c1e"`, `/favicon/android-chrome-...` paths).
-    2. Port `FloatingToast.tsx` + `useToast.ts`, `SettingsSelect.tsx`, `MaskedSecretInput.tsx`, and `VersionPill.tsx`.
-    3. Add `PATCH /api/admin/settings` for partial updates (`diffSettingsPatch`), converting `OutboundProxyCard` (using `MaskedSecretInput` with 1-click `X` clear) and `GuardrailsTab` inputs to commit on blur/Enter (plus 1-click **Restore Defaults**) with `FloatingToast` confirmation.
-    4. Align `Navbar.tsx`, `Footer.tsx` (`VersionPill` linking to `/settings/general` + right-aligned links), and `LoginForm.tsx` (`next/image`, `text-2xl` `h1`, extracted `PasskeyLoginButton.tsx` with HTTP/IP notices), replace all `placeholder-zinc-500` with `placeholder-slate-500`, and enforce `min-h-[44px] min-w-[44px]` on all `< sm` buttons.
-
-- **Strictly Necessary FlightSentry Reference Files (6):**
-  - `DESIGN_GUIDE.md` (v1.5)
-  - `src/components/common/FloatingToast.tsx` & `src/hooks/useToast.ts`
-  - `src/components/common/VersionPill.tsx`
-  - `src/components/settings/shared/MaskedSecretInput.tsx` & `src/components/settings/shared/SettingsSelect.tsx`
-  - `src/components/layout/Navbar.tsx` & `src/components/layout/Footer.tsx`
-  - `src/components/auth/PasskeyLoginButton.tsx`
 
 ### Release v0.5.7: Guided Onboarding Wizard (`/dashboard/onboarding`)
 *Delivers the sister-app Guided Setup Wizard for first-run instances and on-demand launches from Settings.*
@@ -143,5 +108,13 @@ This roadmap brings **OpenFareScraper** to architectural, security, database, an
   - *Problem:* Live multi-day testing of the refactored scraper alongside FlightSentry across multi-stop scrapes, proxy rotation, remote pause/cooldown failover (`429`/`503`), reverse-proxy passkeys, and mobile viewports can surface subtle edge cases.
   - *Proposed Solution:* Buffer release for field-test remediations, updating `OPENFARESCRAPER_MIN_VERSION` / `OPENFARESCRAPER_RECOMMENDED_VERSION` in FlightSentry, and finalizing `README.md` screenshots and documentation.
 
-### Release v0.7.0
+### Notes and Future Plans
+
+### Notes
+- 
+
+### Future Plans
+- NPM CI
 - Monolithic breakups
+- Max Memory Docker env
+- API example reponose?

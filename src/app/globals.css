@@ -5,6 +5,12 @@
 @layer base {
   html {
     color-scheme: dark;
+    scrollbar-gutter: stable;
+  }
+
+  html,
+  body {
+    overflow-x: clip;
   }
 
   body {

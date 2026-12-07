@@ -3,7 +3,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { AlertTriangle, ArrowUpCircle, BookOpen, Clock, Container, ExternalLink, Info, X } from 'lucide-react';
+import { isAnyModalOpen } from '@/components/common/modalState';
 import type { UpdateBannerStatus } from '@/types';
+import { getVersionUpdateSeverity } from '@/utils/semver';
 import SafeRichText from './common/SafeRichText';
 
 export const UPDATES_CHANGED_EVENT = 'openfarescraper:updates-changed';
@@ -22,10 +24,47 @@ function isSafeHttpUrl(rawUrl?: string | null): rawUrl is string {
   }
 }
 
-export default function SystemBanners() {
+function areUpdateStatusesEqual(
+  a: UpdateBannerStatus | null,
+  b: UpdateBannerStatus
+): boolean {
+  if (!a) return false;
+  if (
+    a.currentVersion !== b.currentVersion ||
+    a.latestVersion !== b.latestVersion ||
+    a.updateAvailable !== b.updateAvailable ||
+    a.showUpdateBanner !== b.showUpdateBanner ||
+    a.updateCheckEnabled !== b.updateCheckEnabled ||
+    a.lastCheckedAt !== b.lastCheckedAt ||
+    a.announcements.length !== b.announcements.length
+  ) {
+    return false;
+  }
+  for (let i = 0; i < a.announcements.length; i++) {
+    const x = a.announcements[i];
+    const y = b.announcements[i];
+    if (
+      x.id !== y.id ||
+      x.severity !== y.severity ||
+      x.title !== y.title ||
+      x.message !== y.message ||
+      x.linkUrl !== y.linkUrl ||
+      x.linkText !== y.linkText
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+interface SystemBannersProps {
+  initialStatus?: UpdateBannerStatus | null;
+}
+
+export default function SystemBanners({ initialStatus = null }: SystemBannersProps) {
   const pathname = usePathname();
   const isLoginPage = pathname === '/login';
-  const [status, setStatus] = useState<UpdateBannerStatus | null>(null);
+  const [status, setStatus] = useState<UpdateBannerStatus | null>(initialStatus);
   const [busyAction, setBusyAction] = useState<string | null>(null);
 
   const loadStatus = useCallback(async () => {
@@ -34,9 +73,7 @@ export default function SystemBanners() {
       const res = await fetch('/api/admin/updates', { cache: 'no-store' });
       if (res.ok) {
         const data: UpdateBannerStatus = await res.json();
-        setStatus((prev) =>
-          JSON.stringify(prev) === JSON.stringify(data) ? prev : data
-        );
+        setStatus((prev) => (areUpdateStatusesEqual(prev, data) ? prev : data));
       }
     } catch {
       // Silent fallback when offline or restarting
@@ -45,10 +82,18 @@ export default function SystemBanners() {
 
   useEffect(() => {
     if (isLoginPage) return;
-    void loadStatus();
+    if (!initialStatus) {
+      void loadStatus();
+    }
 
     const handleVisibility = () => {
-      if (document.visibilityState === 'visible') {
+      if (document.visibilityState === 'visible' && !isAnyModalOpen()) {
+        void loadStatus();
+      }
+    };
+
+    const handleFocusSync = () => {
+      if (!isAnyModalOpen()) {
         void loadStatus();
       }
     };
@@ -57,7 +102,7 @@ export default function SystemBanners() {
       void loadStatus();
     };
 
-    window.addEventListener('focus', handleExternalUpdate);
+    window.addEventListener('focus', handleFocusSync);
     document.addEventListener('visibilitychange', handleVisibility);
     window.addEventListener(UPDATES_CHANGED_EVENT, handleExternalUpdate);
 
@@ -65,19 +110,20 @@ export default function SystemBanners() {
     const pollInterval = setInterval(() => {
       if (
         typeof document !== 'undefined' &&
-        document.visibilityState === 'visible'
+        document.visibilityState === 'visible' &&
+        !isAnyModalOpen()
       ) {
         void loadStatus();
       }
     }, 5 * 60 * 1000);
 
     return () => {
-      window.removeEventListener('focus', handleExternalUpdate);
+      window.removeEventListener('focus', handleFocusSync);
       document.removeEventListener('visibilitychange', handleVisibility);
       window.removeEventListener(UPDATES_CHANGED_EVENT, handleExternalUpdate);
       clearInterval(pollInterval);
     };
-  }, [isLoginPage, loadStatus]);
+  }, [isLoginPage, initialStatus, loadStatus]);
 
   if (isLoginPage) return null;
 
@@ -149,7 +195,13 @@ export default function SystemBanners() {
                 <span className="font-bold text-emerald-50">
                   Update Available: OpenFareScraper v{status.latestVersion}
                 </span>
-                <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-emerald-900/60 border border-emerald-700/60 text-emerald-200">
+                <span
+                  className={`inline-flex items-center px-2.5 py-0.5 rounded-full border font-mono text-xs font-semibold ${
+                    getVersionUpdateSeverity(status.currentVersion, status.latestVersion) === 'major'
+                      ? 'bg-rose-950/60 border-rose-800/60 text-rose-300'
+                      : 'bg-amber-950/60 border-amber-800/60 text-amber-300'
+                  }`}
+                >
                   Current: v{status.currentVersion}
                 </span>
               </div>

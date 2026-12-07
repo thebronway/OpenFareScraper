@@ -1,9 +1,10 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { useParams, useRouter } from 'next/navigation';
-import { AlertCircle, CheckCircle2 } from 'lucide-react';
+import { useParams } from 'next/navigation';
+import FloatingToast from '@/components/common/FloatingToast';
 import { SETTINGS_UPDATED_EVENT } from '@/components/Navbar';
+import { useToast } from '@/hooks/useToast';
 import type { AdminPasskeyRecord, AdminSessionRecord, ApiKeyRecord, PublicScraperSettings } from '@/types';
 import DataTab from './DataTab';
 import GeneralTab from './GeneralTab';
@@ -28,7 +29,6 @@ export default function SettingsForm({
   initialPasskeys,
   timezone,
 }: SettingsFormProps) {
-  const router = useRouter();
   const params = useParams<{ tab?: string }>();
   const resolvedTab = normalizeSettingsTab(params?.tab) ?? initialTab;
 
@@ -37,29 +37,36 @@ export default function SettingsForm({
   const [sessions, setSessions] = useState<AdminSessionRecord[]>(initialSessions);
   const [passkeys, setPasskeys] = useState<AdminPasskeyRecord[]>(initialPasskeys);
   const [activeTab, setActiveTab] = useState<SettingsTabId>(resolvedTab);
-  const [toast, setToast] = useState<{
-    message: string;
-    type: 'success' | 'error';
-  } | null>(null);
+  const {
+    toast,
+    showToast,
+    dismissToast,
+    pauseToastTimer,
+    resumeToastTimer,
+  } = useToast();
 
   useEffect(() => {
     setActiveTab(resolvedTab);
   }, [resolvedTab]);
 
-  const showToast = useCallback(
-    (message: string, type: 'success' | 'error' = 'success') => {
-      setToast({ message, type });
-      setTimeout(() => {
-        setToast((prev) => (prev?.message === message ? null : prev));
-      }, 3500);
-    },
-    []
-  );
+  useEffect(() => {
+    const handlePopState = () => {
+      const segments = window.location.pathname.split('/').filter(Boolean);
+      const tabSegment = segments[0] === 'settings' ? segments[1] : null;
+      const next = normalizeSettingsTab(tabSegment) ?? DEFAULT_SETTINGS_TAB;
+      setActiveTab(next);
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
 
   const handleTabChange = (nextTab: SettingsTabId) => {
     if (nextTab === activeTab) return;
     setActiveTab(nextTab);
-    router.push(`/settings/${nextTab}`);
+    if (typeof window !== 'undefined') {
+      window.history.pushState(null, '', `/settings/${nextTab}`);
+    }
   };
 
   const handleSettingsUpdated = useCallback(
@@ -182,24 +189,12 @@ export default function SettingsForm({
         )}
       </div>
 
-      {toast && (
-        <div className="fixed bottom-4 left-4 right-4 sm:left-auto sm:bottom-5 sm:right-5 z-50">
-          <div
-            className={`flex items-center gap-3 px-4 py-3 rounded-xl border shadow-2xl shadow-black/80 backdrop-blur-md text-sm font-semibold max-w-full sm:max-w-md ${
-              toast.type === 'success'
-                ? 'bg-gunmetal-card/95 border-emerald-500/80 text-slate-100 ring-1 ring-emerald-500/40'
-                : 'bg-gunmetal-card/95 border-rose-500/80 text-slate-100 ring-1 ring-rose-500/40'
-            }`}
-          >
-            {toast.type === 'success' ? (
-              <CheckCircle2 className="w-5 h-5 text-emerald-400 flex-shrink-0" />
-            ) : (
-              <AlertCircle className="w-5 h-5 text-rose-400 flex-shrink-0" />
-            )}
-            <span>{toast.message}</span>
-          </div>
-        </div>
-      )}
+      <FloatingToast
+        toast={toast}
+        onDismiss={dismissToast}
+        onPause={pauseToastTimer}
+        onResume={resumeToastTimer}
+      />
     </div>
   );
 }

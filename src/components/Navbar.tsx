@@ -1,20 +1,32 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { AlertOctagon, LayoutDashboard, LogOut, PauseCircle, Settings, ShieldAlert, ShieldCheck } from 'lucide-react';
+import { isAnyModalOpen } from '@/components/common/modalState';
 import type { PublicScraperSettings, UsageQuotaStats } from '@/types';
 
 export const SETTINGS_UPDATED_EVENT = 'ofs:settings-updated';
 
-export function Navbar() {
+interface NavbarProps {
+  initialAuthenticated?: boolean;
+  initialSettings?: PublicScraperSettings | null;
+  initialUsage?: UsageQuotaStats | null;
+}
+
+export function Navbar({
+  initialAuthenticated = false,
+  initialSettings = null,
+  initialUsage = null,
+}: NavbarProps) {
   const pathname = usePathname();
   const isLoginPage = pathname === '/login';
 
-  const [authenticated, setAuthenticated] = useState(false);
-  const [settings, setSettings] = useState<PublicScraperSettings | null>(null);
-  const [usage, setUsage] = useState<UsageQuotaStats | null>(null);
+  const [authenticated, setAuthenticated] = useState(initialAuthenticated);
+  const [settings, setSettings] = useState<PublicScraperSettings | null>(initialSettings);
+  const [usage, setUsage] = useState<UsageQuotaStats | null>(initialUsage);
   const [signingOut, setSigningOut] = useState(false);
 
   const fetchSessionStatus = useCallback(async () => {
@@ -33,26 +45,37 @@ export function Navbar() {
 
   useEffect(() => {
     if (isLoginPage) return;
-    void fetchSessionStatus();
+    if (!initialAuthenticated) {
+      void fetchSessionStatus();
+    }
 
     const handleSettingsUpdated = () => {
       void fetchSessionStatus();
     };
 
+    const handleFocusSync = () => {
+      if (isAnyModalOpen()) return;
+      void fetchSessionStatus();
+    };
+
     window.addEventListener(SETTINGS_UPDATED_EVENT, handleSettingsUpdated);
-    window.addEventListener('focus', handleSettingsUpdated);
+    window.addEventListener('focus', handleFocusSync);
     const interval = setInterval(() => {
-      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+      if (
+        typeof document !== 'undefined' &&
+        document.visibilityState === 'visible' &&
+        !isAnyModalOpen()
+      ) {
         void fetchSessionStatus();
       }
     }, 30000);
 
     return () => {
       window.removeEventListener(SETTINGS_UPDATED_EVENT, handleSettingsUpdated);
-      window.removeEventListener('focus', handleSettingsUpdated);
+      window.removeEventListener('focus', handleFocusSync);
       clearInterval(interval);
     };
-  }, [isLoginPage, pathname, fetchSessionStatus]);
+  }, [isLoginPage, initialAuthenticated, fetchSessionStatus]);
 
   const handleSignOut = async () => {
     if (signingOut) return;
@@ -87,10 +110,11 @@ export function Navbar() {
     <nav className="bg-gunmetal-nav shadow-sm border-b border-gunmetal-border sticky top-0 z-30 transition-colors">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2">
         <Link href="/dashboard" className="flex items-center space-x-3 text-white min-w-0">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
+          <Image
             src="/OpenFareScraper-icon-sm.png"
             alt="OpenFareScraper Logo"
+            width={160}
+            height={40}
             className="h-[42px] w-auto object-contain rounded flex-shrink-0"
           />
           <span className="font-bold text-xl tracking-tight truncate">
@@ -142,7 +166,7 @@ export function Navbar() {
               className={`min-h-[44px] min-w-[44px] sm:min-h-[38px] sm:min-w-0 flex items-center justify-center space-x-1.5 px-3 py-2 rounded-md text-sm font-medium transition-colors ${
                 pathname.startsWith('/dashboard')
                   ? 'bg-gunmetal-border border border-slate-500 text-slate-100 shadow-sm'
-                  : 'text-gunmetal-muted hover:bg-gunmetal-card hover:text-slate-200'
+                  : 'text-gunmetal-muted hover:text-slate-100 hover:bg-gunmetal-border/60 border border-transparent hover:border-slate-600/70'
               }`}
             >
               <LayoutDashboard className="w-4 h-4" />
@@ -155,7 +179,7 @@ export function Navbar() {
               className={`min-h-[44px] min-w-[44px] sm:min-h-[38px] sm:min-w-0 flex items-center justify-center space-x-1.5 px-3 py-2 rounded-md text-sm font-medium transition-colors ${
                 pathname.startsWith('/settings')
                   ? 'bg-gunmetal-border border border-slate-500 text-slate-100 shadow-sm'
-                  : 'text-gunmetal-muted hover:bg-gunmetal-card hover:text-slate-200'
+                  : 'text-gunmetal-muted hover:text-slate-100 hover:bg-gunmetal-border/60 border border-transparent hover:border-slate-600/70'
               }`}
             >
               <Settings className="w-4 h-4" />

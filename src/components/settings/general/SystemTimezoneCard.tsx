@@ -2,39 +2,70 @@
 
 import { useEffect, useState } from 'react';
 import { Clock } from 'lucide-react';
+import { isAnyModalOpen, subscribeModalState } from '@/components/common/modalState';
 import SettingsCard from '../shared/SettingsCard';
 
 interface Props {
   timezone: string;
+  pauseWhenModalOpen?: boolean;
 }
 
-export default function SystemTimezoneCard({ timezone }: Props) {
-  const [currentTime, setCurrentTime] = useState<string>('');
+function formatConfiguredClock(timezone: string): string {
+  try {
+    return new Intl.DateTimeFormat('en-US', {
+      timeZone: timezone,
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: true,
+    }).format(new Date());
+  } catch {
+    return new Date().toUTCString();
+  }
+}
+
+export default function SystemTimezoneCard({
+  timezone,
+  pauseWhenModalOpen = true,
+}: Props) {
+  const [currentTime, setCurrentTime] = useState<string>(() =>
+    formatConfiguredClock(timezone)
+  );
 
   useEffect(() => {
-    const updateClock = () => {
-      try {
-        const formatted = new Intl.DateTimeFormat('en-US', {
-          timeZone: timezone,
-          weekday: 'short',
-          month: 'short',
-          day: 'numeric',
-          year: 'numeric',
-          hour: 'numeric',
-          minute: '2-digit',
-          second: '2-digit',
-          hour12: true,
-        }).format(new Date());
-        setCurrentTime(formatted);
-      } catch {
-        setCurrentTime(new Date().toUTCString());
+    let interval: ReturnType<typeof setInterval> | null = null;
+
+    const tick = () => {
+      setCurrentTime(formatConfiguredClock(timezone));
+    };
+
+    const syncTimer = (modalOpen: boolean) => {
+      if (pauseWhenModalOpen && modalOpen) {
+        if (interval) {
+          clearInterval(interval);
+          interval = null;
+        }
+        return;
+      }
+
+      tick();
+      if (!interval) {
+        interval = setInterval(tick, 1000);
       }
     };
 
-    updateClock();
-    const interval = setInterval(updateClock, 1000);
-    return () => clearInterval(interval);
-  }, [timezone]);
+    syncTimer(isAnyModalOpen());
+    const unsubscribe = subscribeModalState(syncTimer);
+
+    return () => {
+      unsubscribe();
+      if (interval) clearInterval(interval);
+    };
+  }, [timezone, pauseWhenModalOpen]);
 
   return (
     <SettingsCard className="space-y-3">
@@ -59,8 +90,11 @@ export default function SystemTimezoneCard({ timezone }: Props) {
           <span className="text-[11px] font-semibold text-gunmetal-muted block uppercase tracking-wider">
             Current Configured Time
           </span>
-          <span className="text-sm font-bold text-sky-400 font-mono mt-0.5 block">
-            {currentTime || 'Resolving clock...'}
+          <span
+            suppressHydrationWarning
+            className="text-sm font-bold text-sky-400 font-mono mt-0.5 block"
+          >
+            {currentTime}
           </span>
           <span className="text-[10px] text-gunmetal-muted block mt-1">
             Synchronized reference time used for Chromium browser context and logs.

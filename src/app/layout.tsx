@@ -1,9 +1,15 @@
 import type { Metadata } from 'next';
-import { ThemeProvider } from 'next-themes';
+import { cookies } from 'next/headers';
 import { Footer } from '@/components/Footer';
 import { Navbar } from '@/components/Navbar';
 import SystemBanners from '@/components/SystemBanners';
+import { getPublicSettings } from '@/db/settings';
+import { getUsageStats } from '@/scraper/rateLimiter';
+import { ADMIN_COOKIE_NAME, isAdminSessionValid } from '@/utils/auth';
+import { buildUpdateBannerStatus } from '@/utils/updateChecker';
 import './globals.css';
+
+export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
   title: 'OpenFareScraper',
@@ -25,17 +31,25 @@ export default function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
+  const token = cookies().get(ADMIN_COOKIE_NAME)?.value;
+  const initialAuthenticated = isAdminSessionValid(token);
+  const initialSettings = initialAuthenticated ? getPublicSettings() : null;
+  const initialUsage = initialAuthenticated ? getUsageStats() : null;
+  const initialUpdateStatus = initialAuthenticated ? buildUpdateBannerStatus() : null;
+
   return (
-    <html lang="en" className="dark" suppressHydrationWarning>
+    <html lang="en" className="dark">
       <body className="bg-gunmetal-canvas text-gunmetal-muted antialiased min-h-screen flex flex-col font-sans">
-        <ThemeProvider attribute="class" forcedTheme="dark">
-          <Navbar />
-          <SystemBanners />
-          <main className="flex-grow w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-            {children}
-          </main>
-          <Footer />
-        </ThemeProvider>
+        <Navbar
+          initialAuthenticated={initialAuthenticated}
+          initialSettings={initialSettings}
+          initialUsage={initialUsage}
+        />
+        <SystemBanners initialStatus={initialUpdateStatus} />
+        <main className="flex-grow w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+          {children}
+        </main>
+        <Footer initialLatestVersion={initialUpdateStatus?.latestVersion ?? null} />
       </body>
     </html>
   );

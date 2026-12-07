@@ -1,9 +1,16 @@
 # OpenFareScraper Changelog
 
 *Last updated: 2026-12-07*  
-*Current Version: v0.5.5*
+*Current Version: v0.5.6*
 
 ## Changelog
+
+### Release v0.5.6
+- Removed `next-themes`, added `scrollbar-gutter: stable` and `overflow-x: clip` in `globals.css`, and fixed `public/favicon/site.webmanifest` names, theme colors, and icon paths.
+- Preloaded auth, settings, usage, and update banner status server-side in `RootLayout` (`Navbar`, `SystemBanners`, `Footer`), made `GET /api/admin/updates` non-blocking, and added shallow equality + modal-aware polling in `SystemBanners` and `Navbar`.
+- Moved `SettingsForm` into `src/app/settings/layout.tsx` with `window.history.pushState` tab switching, initialized `SystemTimezoneCard` synchronously with modal-aware ticking, and migrated `CreateApiKeyModal` to `ModalShell` (deleting `SettingsModalPortal.tsx`).
+- Added `PATCH /api/admin/settings` and ported `FloatingToast`, `useToast`, `VersionPill`, `SettingsSelect`, and `MaskedSecretInput` for instant blur/Enter auto-save on `OutboundProxyCard` and `GuardrailsTab` with per-setting toast confirmations.
+- Extracted `PasskeyLoginButton` with HTTP/raw-IP WebAuthn guidance, aligned `LoginForm`, `Footer`, `AppVersionSupportCard`, and `<select>` controls to `DESIGN_GUIDE.md` v1.5, normalized `placeholder-slate-500`, and enforced `44x44px` mobile touch targets.
 
 ### Release v0.5.5
 - Aligned headless Chromium `User-Agent` and `Sec-CH-UA` Client Hints via CDP `Emulation.setUserAgentOverride` (`browserManager.ts`), replacing detectable `navigator.plugins` prototype overrides.

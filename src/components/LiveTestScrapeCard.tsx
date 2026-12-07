@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { Plane, Play } from 'lucide-react';
+import SettingsSelect from '@/components/settings/shared/SettingsSelect';
 import type { CabinClass, FareTier, ScrapeResponse } from '@/types';
 
 interface LiveTestScrapeCardProps {
@@ -89,7 +90,7 @@ export function LiveTestScrapeCard({
               value={origin}
               onChange={(e) => setOrigin(e.target.value.toUpperCase())}
               placeholder="DCA"
-              className="w-full min-h-[44px] sm:min-h-[38px] px-3 py-2 rounded-md bg-gunmetal-canvas border border-gunmetal-border text-slate-100 placeholder-zinc-500 text-sm uppercase focus:outline-none focus:border-slate-500"
+              className="w-full min-h-[44px] sm:min-h-[38px] px-3 py-2 rounded-md bg-gunmetal-canvas border border-gunmetal-border text-slate-100 placeholder-slate-500 text-sm uppercase focus:outline-none focus:border-slate-500"
             />
           </div>
 
@@ -103,7 +104,7 @@ export function LiveTestScrapeCard({
               value={destination}
               onChange={(e) => setDestination(e.target.value.toUpperCase())}
               placeholder="LAX"
-              className="w-full min-h-[44px] sm:min-h-[38px] px-3 py-2 rounded-md bg-gunmetal-canvas border border-gunmetal-border text-slate-100 placeholder-zinc-500 text-sm uppercase focus:outline-none focus:border-slate-500"
+              className="w-full min-h-[44px] sm:min-h-[38px] px-3 py-2 rounded-md bg-gunmetal-canvas border border-gunmetal-border text-slate-100 placeholder-slate-500 text-sm uppercase focus:outline-none focus:border-slate-500"
             />
           </div>
 
@@ -124,30 +125,30 @@ export function LiveTestScrapeCard({
             <label className="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">
               Cabin
             </label>
-            <select
+            <SettingsSelect
+              compactDesktop
               value={cabinClass}
               onChange={(e) => setCabinClass(e.target.value as CabinClass)}
-              className="w-full min-h-[44px] sm:min-h-[38px] px-3 py-2 rounded-md bg-gunmetal-canvas border border-gunmetal-border text-slate-200 text-sm focus:outline-none focus:border-slate-500 cursor-pointer"
             >
               <option value="economy">Economy</option>
               <option value="premium_economy">Premium Econ</option>
               <option value="business">Business</option>
               <option value="first">First</option>
-            </select>
+            </SettingsSelect>
           </div>
 
           <div>
             <label className="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">
               Fare Tier
             </label>
-            <select
+            <SettingsSelect
+              compactDesktop
               value={fareTier}
               onChange={(e) => setFareTier(e.target.value as FareTier)}
-              className="w-full min-h-[44px] sm:min-h-[38px] px-3 py-2 rounded-md bg-gunmetal-canvas border border-gunmetal-border text-slate-200 text-sm focus:outline-none focus:border-slate-500 cursor-pointer"
             >
               <option value="Standard">Standard</option>
               <option value="Basic">Basic</option>
-            </select>
+            </SettingsSelect>
           </div>
 
           <div>
@@ -160,7 +161,7 @@ export function LiveTestScrapeCard({
               required
               value={currency}
               onChange={(e) => setCurrency(e.target.value.toUpperCase())}
-              className="w-full min-h-[44px] sm:min-h-[38px] px-3 py-2 rounded-md bg-gunmetal-canvas border border-gunmetal-border text-slate-100 placeholder-zinc-500 text-sm uppercase focus:outline-none focus:border-slate-500"
+              className="w-full min-h-[44px] sm:min-h-[38px] px-3 py-2 rounded-md bg-gunmetal-canvas border border-gunmetal-border text-slate-100 placeholder-slate-500 text-sm uppercase focus:outline-none focus:border-slate-500"
             />
           </div>
         </div>

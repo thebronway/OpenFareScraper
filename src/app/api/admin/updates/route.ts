@@ -8,7 +8,7 @@ export async function GET(req: NextRequest) {
   const guard = requireAdminAuth(req);
   if (guard.error) return guard.error;
 
-  await syncUpdatesFromGitHub(false);
+  void syncUpdatesFromGitHub(false).catch(() => null);
   return noStoreJson(buildUpdateBannerStatus());
 }
 

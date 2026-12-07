@@ -129,3 +129,7 @@ export async function PUT(req: NextRequest) {
     browserStats: getBrowserSessionStats(),
   });
 }
+
+export async function PATCH(req: NextRequest) {
+  return PUT(req);
+}

@@ -1,9 +1,10 @@
 'use client';
 
 import { useState } from 'react';
-import { ChevronDown, Clock, Laptop, LogOut } from 'lucide-react';
+import { Clock, Laptop, LogOut } from 'lucide-react';
 import type { AdminSessionRecord, PublicScraperSettings } from '@/types';
 import SettingsCard from '../shared/SettingsCard';
+import SettingsSelect from '../shared/SettingsSelect';
 
 interface Props {
   sessions: AdminSessionRecord[];
@@ -170,22 +171,21 @@ export default function ActiveSessionsCard({
           </p>
         </div>
 
-        <div className="relative sm:w-52 flex-shrink-0">
-          <select
-            value={sessionTtlDays}
-            disabled={updatingTtl}
-            aria-label="Session lifetime"
-            onChange={(e) => void handleTtlChange(Number(e.target.value))}
-            className="w-full appearance-none min-h-[44px] sm:min-h-[38px] pl-3 pr-9 py-2 rounded-md bg-gunmetal-canvas border border-gunmetal-border text-sm sm:text-xs font-semibold text-slate-200 focus:outline-none focus:border-slate-500 disabled:opacity-50 cursor-pointer"
-          >
-            {SESSION_LIFETIME_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
-          <ChevronDown className="w-4 h-4 text-gunmetal-muted pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" />
-        </div>
+        <SettingsSelect
+          compactDesktop
+          wrapperClassName="sm:w-52 flex-shrink-0"
+          value={sessionTtlDays}
+          disabled={updatingTtl}
+          aria-label="Session lifetime"
+          onChange={(e) => void handleTtlChange(Number(e.target.value))}
+          className="sm:text-xs font-semibold"
+        >
+          {SESSION_LIFETIME_OPTIONS.map((opt) => (
+            <option key={opt.value} value={opt.value}>
+              {opt.label}
+            </option>
+          ))}
+        </SettingsSelect>
       </div>
 
       <div className="divide-y divide-gunmetal-border border border-gunmetal-border rounded-lg bg-gunmetal-card/90 overflow-hidden">

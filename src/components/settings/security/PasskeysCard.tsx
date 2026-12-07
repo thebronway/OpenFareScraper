@@ -206,7 +206,7 @@ export default function PasskeysCard({
           value={deviceName}
           onChange={(e) => setDeviceName(e.target.value)}
           placeholder="Device name (e.g. MacBook Touch ID, iPhone, YubiKey)"
-          className="flex-1 min-h-[44px] sm:min-h-[38px] px-3 py-2 rounded-md bg-gunmetal-canvas border border-gunmetal-border text-slate-100 placeholder-zinc-500 text-sm focus:outline-none focus:border-slate-500 disabled:opacity-50"
+          className="flex-1 min-h-[44px] sm:min-h-[38px] px-3 py-2 rounded-md bg-gunmetal-canvas border border-gunmetal-border text-slate-100 placeholder-slate-500 text-sm focus:outline-none focus:border-slate-500 disabled:opacity-50"
         />
         <button
           type="submit"
@@ -247,13 +247,13 @@ export default function PasskeysCard({
                             setEditingId(null);
                           }
                         }}
-                        className="w-full max-w-xs min-h-[36px] px-2.5 py-1 rounded-md bg-gunmetal-canvas border border-slate-500 text-slate-100 text-xs focus:outline-none"
+                        className="w-full max-w-xs min-h-[44px] sm:min-h-[36px] px-2.5 py-1 rounded-md bg-gunmetal-canvas border border-slate-500 text-slate-100 text-sm sm:text-xs focus:outline-none"
                       />
                       <button
                         type="button"
                         disabled={savingRenameId === item.id || !editingName.trim()}
                         onClick={() => void handleSaveRename(item.id)}
-                        className="min-h-[36px] px-2.5 py-1 rounded-md bg-emerald-950/60 hover:bg-emerald-900/75 border border-emerald-700/80 text-emerald-200 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-45"
+                        className="min-h-[44px] sm:min-h-[36px] px-3 sm:px-2.5 py-1 rounded-md bg-emerald-950/60 hover:bg-emerald-900/75 border border-emerald-700/80 text-emerald-200 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-45"
                       >
                         <Check className="w-3.5 h-3.5" />
                         <span>Save</span>
@@ -261,7 +261,8 @@ export default function PasskeysCard({
                       <button
                         type="button"
                         onClick={() => setEditingId(null)}
-                        className="min-h-[36px] px-2 py-1 rounded-md bg-gunmetal-canvas hover:bg-gunmetal-border border border-gunmetal-border text-slate-300 text-xs cursor-pointer"
+                        aria-label="Cancel rename"
+                        className="min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] inline-flex items-center justify-center rounded-md bg-gunmetal-canvas hover:bg-gunmetal-border border border-gunmetal-border text-slate-300 text-xs cursor-pointer"
                       >
                         <X className="w-3.5 h-3.5" />
                       </button>

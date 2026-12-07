@@ -1,39 +1,15 @@
 'use client';
 
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { AlertTriangle, Check, Copy, KeyRound, Loader2, ShieldCheck, X } from 'lucide-react';
+import ModalShell from '@/components/common/ModalShell';
 import type { ApiKeyRecord } from '@/types';
-import SettingsModalPortal from '../shared/SettingsModalPortal';
 
 interface Props {
   isOpen: boolean;
   onClose: () => void;
   onCreated: () => Promise<void>;
   onError: (message: string) => void;
-}
-
-function fallbackCopyText(text: string): boolean {
-  const textarea = document.createElement('textarea');
-  textarea.value = text;
-  textarea.setAttribute('readonly', '');
-  textarea.style.position = 'fixed';
-  textarea.style.top = '0';
-  textarea.style.left = '0';
-  textarea.style.opacity = '0';
-  document.body.appendChild(textarea);
-  textarea.focus();
-  textarea.select();
-  textarea.setSelectionRange(0, text.length);
-
-  let succeeded = false;
-  try {
-    succeeded = document.execCommand('copy');
-  } catch {
-    succeeded = false;
-  } finally {
-    document.body.removeChild(textarea);
-  }
-  return succeeded;
 }
 
 export default function CreateApiKeyModal({
@@ -47,11 +23,6 @@ export default function CreateApiKeyModal({
   const [createdRawKey, setCreatedRawKey] = useState<string | null>(null);
   const [createdRecord, setCreatedRecord] = useState<ApiKeyRecord | null>(null);
   const [copied, setCopied] = useState(false);
-  const onCloseRef = useRef(onClose);
-
-  useEffect(() => {
-    onCloseRef.current = onClose;
-  }, [onClose]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -60,15 +31,6 @@ export default function CreateApiKeyModal({
     setCreatedRawKey(null);
     setCreatedRecord(null);
     setCopied(false);
-  }, [isOpen]);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onCloseRef.current();
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen]);
 
   if (!isOpen) return null;
@@ -109,38 +71,17 @@ export default function CreateApiKeyModal({
 
   const handleCopyToken = async () => {
     if (!createdRawKey) return;
-    let ok = false;
-    if (
-      typeof navigator !== 'undefined' &&
-      navigator.clipboard &&
-      window.isSecureContext
-    ) {
-      try {
-        await navigator.clipboard.writeText(createdRawKey);
-        ok = true;
-      } catch {
-        ok = fallbackCopyText(createdRawKey);
-      }
-    } else {
-      ok = fallbackCopyText(createdRawKey);
-    }
-
-    if (ok) {
+    try {
+      await navigator.clipboard.writeText(createdRawKey);
       setCopied(true);
       setTimeout(() => setCopied(false), 2500);
-    } else {
+    } catch {
       onError('Clipboard access blocked — select the key and copy manually.');
     }
   };
 
   return (
-    <SettingsModalPortal>
-      <div
-        role="dialog"
-        aria-modal="true"
-        className="fixed inset-0 !mt-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-0 sm:p-4"
-      >
-        <div className="bg-gunmetal-card border-0 sm:border border-gunmetal-border rounded-none sm:rounded-2xl shadow-2xl max-w-2xl w-full h-full sm:h-auto sm:max-h-[90vh] overflow-hidden flex flex-col">
+    <ModalShell isOpen={isOpen} onClose={onClose} tier="tier2" disableEscape={submitting}>
           <div className="px-4 sm:px-6 py-4 border-b border-gunmetal-border flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="p-2 rounded-lg bg-sky-950/60 border border-sky-800/60 flex-shrink-0">
@@ -256,7 +197,7 @@ export default function CreateApiKeyModal({
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="e.g. FlightSentry Prod, Custom Tracker, Home Lab"
-                  className="w-full min-h-[44px] sm:min-h-[38px] px-3 py-2 rounded-md bg-gunmetal-canvas border border-gunmetal-border text-slate-100 placeholder-zinc-500 text-sm focus:outline-none focus:border-slate-500 disabled:opacity-50"
+                  className="w-full min-h-[44px] sm:min-h-[38px] px-3 py-2 rounded-md bg-gunmetal-canvas border border-gunmetal-border text-slate-100 placeholder-slate-500 text-sm focus:outline-none focus:border-slate-500 disabled:opacity-50"
                 />
                 <p className="text-[11px] text-gunmetal-muted mt-1.5 leading-relaxed">
                   Give this key a descriptive client label so per-key rolling request volume (<code className="text-slate-300">1h</code> / <code className="text-slate-300">24h</code> / <code className="text-slate-300">Total</code>) is easy to audit.
@@ -283,8 +224,6 @@ export default function CreateApiKeyModal({
               </div>
             </form>
           )}
-        </div>
-      </div>
-    </SettingsModalPortal>
+    </ModalShell>
   );
 }

@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { BookOpen, Coffee, Container, ExternalLink, Github, Globe, Loader2, RefreshCw } from 'lucide-react';
+import VersionPill from '@/components/common/VersionPill';
 import { UPDATES_CHANGED_EVENT } from '@/components/SystemBanners';
 import type { PublicScraperSettings } from '@/types';
 import packageInfo from '../../../../package.json';
@@ -95,9 +96,12 @@ export default function AppVersionSupportCard({
             Application Version
           </h4>
           <div className="flex flex-wrap items-center gap-2.5">
-            <span className="text-base font-bold text-slate-100 font-mono">
-              OpenFareScraper v{packageInfo.version}
-            </span>
+            <VersionPill
+              prefix="OpenFareScraper"
+              version={packageInfo.version}
+              latestVersion={settings.latestVersion}
+              size="md"
+            />
             <span className="inline-flex items-center px-2.5 py-0.5 rounded border text-xs font-semibold bg-sky-950/60 text-sky-300 border-sky-800/60">
               REST API v1
             </span>

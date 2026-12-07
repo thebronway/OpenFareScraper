@@ -8,12 +8,14 @@ interface Props {
   values: GuardrailValues;
   disabled: boolean;
   onChange: (key: keyof GuardrailValues, value: number) => void;
+  onCommit: (key: keyof GuardrailValues) => void;
 }
 
 export default function PacingDelaysCard({
   values,
   disabled,
   onChange,
+  onCommit,
 }: Props) {
   return (
     <SettingsCard className="space-y-4">
@@ -65,6 +67,10 @@ export default function PacingDelaysCard({
               disabled={disabled}
               value={values.minJitterMs}
               onChange={(e) => onChange('minJitterMs', Number(e.target.value))}
+              onBlur={() => onCommit('minJitterMs')}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') e.currentTarget.blur();
+              }}
               className="w-full min-h-[44px] sm:min-h-[38px] px-3 py-2 rounded-md bg-gunmetal-canvas border border-gunmetal-border text-slate-100 text-sm font-mono focus:outline-none focus:border-slate-500 disabled:opacity-50"
             />
           </div>
@@ -95,6 +101,10 @@ export default function PacingDelaysCard({
               disabled={disabled}
               value={values.maxJitterMs}
               onChange={(e) => onChange('maxJitterMs', Number(e.target.value))}
+              onBlur={() => onCommit('maxJitterMs')}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') e.currentTarget.blur();
+              }}
               className="w-full min-h-[44px] sm:min-h-[38px] px-3 py-2 rounded-md bg-gunmetal-canvas border border-gunmetal-border text-slate-100 text-sm font-mono focus:outline-none focus:border-slate-500 disabled:opacity-50"
             />
           </div>
@@ -125,6 +135,10 @@ export default function PacingDelaysCard({
               disabled={disabled}
               value={values.settleDelayMs}
               onChange={(e) => onChange('settleDelayMs', Number(e.target.value))}
+              onBlur={() => onCommit('settleDelayMs')}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') e.currentTarget.blur();
+              }}
               className="w-full min-h-[44px] sm:min-h-[38px] px-3 py-2 rounded-md bg-gunmetal-canvas border border-gunmetal-border text-slate-100 text-sm font-mono focus:outline-none focus:border-slate-500 disabled:opacity-50"
             />
           </div>
