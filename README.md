@@ -1,7 +1,7 @@
 # OpenFareScraper
 
 ![License](https://img.shields.io/badge/license-MIT-blue.svg)
-![Version](https://img.shields.io/badge/version-v0.5.2-green.svg)
+![Version](https://img.shields.io/badge/version-v0.5.3-green.svg)
 ![Docker](https://img.shields.io/docker/pulls/thebronway/openfarescraper?logo=docker)
 
 ### A Self-hosted headless Chromium Google Flights scraper microservice with a REST API. Built for [FlightSentry](https://github.com/thebronway/FlightSentry), compatible flight trackers, and custom API integrations.
@@ -22,7 +22,7 @@ Originally built to power [FlightSentry](https://github.com/thebronway/FlightSen
 - **Headless Chromium Engine:** Persistent stealth browser context with Google consent handling, `ds:1` hydration extraction, DOM fallback, and automatic browser recycling.
 - **Anti-Bot Guardrails:** Serial FIFO queue (`concurrency = 1`), randomized jitter delays, rolling hourly/daily request caps, global pause (`HTTP 503`), and automatic CAPTCHA/429/403 circuit breaker with manual reset.
 - **Defense-in-Depth Security:** First-run `scrypt` admin password setup, HMAC-SHA256 `HttpOnly` session cookies (`ofs_admin_session`), login rate limiting, SHA-256 hashed `ofs_...` API keys, Zod validation, strict Google-domain `page.route()` isolation, and non-root execution.
-- **Admin Console:** Web UI on port `4001` featuring `/dashboard` telemetry and live test scrapes, `/settings` (`general`, `guardrails`, `security`), and an interactive `/api-docs` reference.
+- **Admin Console:** Web UI on port `4001` featuring `/dashboard` telemetry and live test scrapes, `/settings` (`general`, `guardrails`, `security`, `data`), and an interactive `/api-docs` reference.
 
 ## Data Sources
 OpenFareScraper queries Google Flights directly via headless Chromium and exposes `/api/v1/health` and `/api/v1/scrape` for [FlightSentry](https://github.com/thebronway/FlightSentry) and any REST API client.

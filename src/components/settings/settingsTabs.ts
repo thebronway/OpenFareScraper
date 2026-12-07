@@ -1,4 +1,4 @@
-export type SettingsTabId = 'general' | 'guardrails' | 'security';
+export type SettingsTabId = 'general' | 'guardrails' | 'security' | 'data';
 
 export interface SettingsTabDefinition {
   id: SettingsTabId;
@@ -11,6 +11,7 @@ export const SETTINGS_TABS: SettingsTabDefinition[] = [
   { id: 'general', label: 'General' },
   { id: 'guardrails', label: 'Guardrails' },
   { id: 'security', label: 'Security' },
+  { id: 'data', label: 'Backup & Data' },
 ];
 
 export function isValidSettingsTab(value?: string | null): value is SettingsTabId {

@@ -1,33 +1,10 @@
 # OpenFareScraper Roadmap
 
 *Last updated: 2026-12-06*  
-*Current Version: v0.5.2*
+*Current Version: v0.5.3*
 
 ## Overview
 This roadmap brings **OpenFareScraper** to architectural, security, database, and UI/UX parity with **FlightSentry** and `DESIGN_GUIDE.md` v1.5. Releases are sequenced so portable Backup & Restore lands *before* the greenfield SQLite schema cutover, followed by security hardening, zero-flash SSR/UI alignment, the Guided Onboarding Wizard, live diagnostics, modular breakups, in-app documentation, and multi-arch CI/CD.
-
-### Release v0.5.3: Portable Backup, Restore & SQLite Snapshots (Pre-Migration Safety Net)
-*Sequenced first so existing guardrail settings, outbound proxy URLs, and SHA-256 API key hashes (`ofs_...`) can be exported before the v0.5.4 greenfield schema reset, then imported cleanly without breaking connected FlightSentry instances.*
-
-- **AES-256-GCM Secret Encryption Utility & Proxy Encryption Support**
-  - *Problem:* `src/db/settings.ts` stores `settings.proxyUrl` (which frequently contains `http://username:password@host:port` credentials) in plaintext in SQLite, and OpenFareScraper has no encryption utility or key-mismatch detection.
-  - *Proposed Solution:* Create `src/services/crypto.ts` implementing AES-256-GCM (`v1:<24-hex-iv>:<32-hex-authTag>:<hex-ciphertext>`) keyed via `crypto.scryptSync` from `process.env.ENCRYPTION_SECRET` (>= 16 chars) or an auto-generated `0600` `/app/data/.encryption_key` file, plus `encryptIfPlaintext()`, `decryptIfEncrypted()`, and `hasEncryptionKeyMismatch()`. Centralize `/app/data` and `DATABASE_PATH` resolution in `src/utils/dataDir.ts`.
-
-- **Portable JSON Backup Export, Schema-Tolerant Import & Binary `.db` Snapshots**
-  - *Problem:* OpenFareScraper has no backup/restore endpoints or UI (`Settings` only has `general`, `guardrails`, and `security` in `src/components/settings/settingsTabs.ts`), making it impossible to migrate settings and active `api_keys` across schema resets or container hosts without manually copying raw WAL files or re-minting FlightSentry API keys.
-  - *Proposed Solution:*
-    1. Create `src/services/backup/` (`types.ts`, `exportBackup.ts`, `importBackup.ts`) supporting `format: 'openfarescraper-backup'` (`schemaVersion: 1`) with selectable scopes:
-       - `settings`: Guardrail numbers (`minJitterMs`, `maxJitterMs`, `settleDelayMs`, `maxRequestsPerHour`, `maxRequestsPerDay`, `cooldownMinutes`, `browserRecycleScrapes`), `sessionTtlDays`, and `updateCheckEnabled`.
-       - `secrets`: Decrypted `proxyUrl` (with a plaintext credential warning modal before download).
-       - `apiKeys` & `logs`: Active/revoked `api_keys` rows (`name`, `keyPrefix`, `keyHash`, `createdAt`, `lastUsedAt`, `revokedAt`, `totalRequests`—preserving SHA-256 hashes so FlightSentry stays connected!) and optional `scrape_logs`.
-    2. Build `importBackupJson()` inside a single `db.transaction()` that inspects `PRAGMA table_info(...)` dynamically, strips retired/unknown legacy columns, applies schema defaults for missing columns, re-encrypts `proxyUrl` with the active key, and upserts `api_keys` by `keyHash` without touching admin passwords or passkeys.
-    3. Add `createSqliteSnapshotFile()` using `VACUUM INTO` to a temp file for consistent live WAL binary backups.
-    4. Expose `GET /api/admin/backup`, `POST /api/admin/backup` (10 MB cap), and `GET /api/admin/backup/sqlite`, and add a 4th Settings tab (`Backup & Data` at `/settings/data`) with `JsonExportCard`, `JsonImportCard`, `PlaintextSecretWarningModal`, and `SqliteSnapshotCard`.
-
-- **Strictly Necessary FlightSentry Reference Files (3):**
-  - `src/services/crypto.ts` (for identical `v1:` AES-256-GCM payload format and `.encryption_key` handling)
-  - `src/components/common/ModalShell.tsx` & `src/components/common/modalState.ts` (needed to render `PlaintextSecretWarningModal` cleanly without `SettingsModalPortal`)
-  - `src/components/settings/data/JsonExportCard.tsx` & `src/components/settings/data/JsonImportCard.tsx` (for exact card layout, scope checkboxes, and import preview badges)
 
 ### Release v0.5.4: Greenfield SQLite Schema Reset & Security Boundary Hardening
 *With v0.5.3 backups available, remove all legacy `ALTER TABLE` technical debt, split the overloaded `settings` table, and close SSRF, CSRF, proxy-spoofing, and WebAuthn gaps.*
@@ -204,3 +181,5 @@ This roadmap brings **OpenFareScraper** to architectural, security, database, an
 
 ### Release v0.7.0
 - Monolithic breakups
+- Docker builds
+- Docker tests

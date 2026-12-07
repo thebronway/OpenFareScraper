@@ -1,28 +1,14 @@
-import fs from 'fs';
-import path from 'path';
 import Database from 'better-sqlite3';
+import { ensureParentDir, resolveDatabasePath } from '@/utils/dataDir';
 import { initializeDatabase } from './init';
 
 let instance: Database.Database | null = null;
 let initialized = false;
 
-function resolveDatabasePath(): string {
-  if (process.env.DATABASE_PATH) {
-    return process.env.DATABASE_PATH;
-  }
-  if (process.env.NODE_ENV === 'production' || fs.existsSync('/app/data')) {
-    return '/app/data/openfarescraper.db';
-  }
-  return path.join(process.cwd(), 'data', 'openfarescraper.db');
-}
-
 function getConnection(): Database.Database {
   if (!instance) {
     const dbPath = resolveDatabasePath();
-    const parentDir = path.dirname(dbPath);
-    if (!fs.existsSync(parentDir)) {
-      fs.mkdirSync(parentDir, { recursive: true });
-    }
+    ensureParentDir(dbPath);
 
     const connection = new Database(dbPath);
     connection.pragma('journal_mode = WAL');

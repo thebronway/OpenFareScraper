@@ -1,9 +1,15 @@
 # OpenFareScraper Changelog
 
 *Last updated: 2026-11-29*  
-*Current Version: v0.5.2*
+*Current Version: v0.5.3*
 
 ## Changelog
+
+### Release v0.5.3
+- Added `src/utils/dataDir.ts` and AES-256-GCM secret encryption (`src/services/crypto.ts`) using `ENCRYPTION_SECRET` or `/app/data/.encryption_key` (`0600`) to encrypt `settings.proxyUrl` at rest.
+- Added portable JSON backup export, schema-tolerant transactional import (preserving `api_keys` SHA-256 hashes), and live `VACUUM INTO` SQLite snapshots under `src/services/backup/`.
+- Added admin endpoints `GET/POST /api/admin/backup` (10 MB cap) and `GET /api/admin/backup/sqlite`.
+- Added `ModalShell` (`src/components/common/ModalShell.tsx`, `modalState.ts`) and the `Backup & Data` Settings tab (`/settings/data`) with `JsonExportCard`, `JsonImportCard`, `PlaintextSecretWarningModal`, and `SqliteSnapshotCard`.
 
 ### Release v0.5.2
 - Added `SafeRichText` and `SystemBanners` for update and `info`/`warning` announcement banners with 24-hour/permanent dismissal and `.github/announcements.json` filtering (`active`, `expiresAt`, `maxVersion`).

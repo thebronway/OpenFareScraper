@@ -1,4 +1,5 @@
 import { db } from './index';
+import { decryptIfEncrypted, encryptIfPlaintext } from '@/services/crypto';
 import type { PublicScraperSettings, ScraperSettings } from '@/types';
 
 export interface UpdateGuardrailsInput {
@@ -29,19 +30,25 @@ export function getSettings(): ScraperSettings {
     .prepare('SELECT * FROM settings WHERE id = 1')
     .get() as ScraperSettings;
 
+  const decryptedProxyUrl = decryptIfEncrypted(row.proxyUrl);
+
   if (row.circuitBreakerUntil) {
     const expiresAt = Date.parse(row.circuitBreakerUntil);
     if (!Number.isNaN(expiresAt) && Date.now() >= expiresAt) {
       resetCircuitBreaker();
       return {
         ...row,
+        proxyUrl: decryptedProxyUrl,
         circuitBreakerUntil: null,
         circuitBreakerReason: null,
       };
     }
   }
 
-  return row;
+  return {
+    ...row,
+    proxyUrl: decryptedProxyUrl,
+  };
 }
 
 export function getPublicSettings(): PublicScraperSettings {
@@ -139,6 +146,7 @@ export function updateGuardrails(input: UpdateGuardrailsInput): ScraperSettings 
       : input.proxyUrl === ''
         ? null
         : input.proxyUrl;
+  const encryptedProxy = encryptIfPlaintext(nextProxy);
 
   const now = new Date().toISOString();
   db.prepare(
@@ -161,7 +169,7 @@ export function updateGuardrails(input: UpdateGuardrailsInput): ScraperSettings 
     input.maxRequestsPerDay,
     input.cooldownMinutes,
     input.browserRecycleScrapes,
-    nextProxy,
+    encryptedProxy,
     now
   );
 

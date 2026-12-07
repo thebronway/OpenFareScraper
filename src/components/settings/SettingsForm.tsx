@@ -5,15 +5,11 @@ import { useParams, useRouter } from 'next/navigation';
 import { AlertCircle, CheckCircle2 } from 'lucide-react';
 import { SETTINGS_UPDATED_EVENT } from '@/components/Navbar';
 import type { AdminPasskeyRecord, AdminSessionRecord, ApiKeyRecord, PublicScraperSettings } from '@/types';
+import DataTab from './DataTab';
 import GeneralTab from './GeneralTab';
 import GuardrailsTab from './GuardrailsTab';
 import SecurityTab from './SecurityTab';
-import {
-  DEFAULT_SETTINGS_TAB,
-  normalizeSettingsTab,
-  SETTINGS_TABS,
-  type SettingsTabId,
-} from './settingsTabs';
+import { DEFAULT_SETTINGS_TAB, normalizeSettingsTab, SETTINGS_TABS, type SettingsTabId } from './settingsTabs';
 
 interface SettingsFormProps {
   initialTab?: SettingsTabId;
@@ -171,6 +167,16 @@ export default function SettingsForm({
             onSessionsUpdated={setSessions}
             onPasskeysUpdated={setPasskeys}
             onSettingsUpdated={handleSettingsUpdated}
+            onNotify={showToast}
+          />
+        )}
+
+        {activeTab === 'data' && (
+          <DataTab
+            onImported={(updatedSettings) => {
+              handleSettingsUpdated(updatedSettings);
+              void refreshKeys();
+            }}
             onNotify={showToast}
           />
         )}

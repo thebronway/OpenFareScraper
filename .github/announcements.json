@@ -1,7 +1,7 @@
 [
   {
     "id": "example-security-outdated-warning",
-    "active": true,
+    "active": false,
     "severity": "warning",
     "title": "Security Advisory: Your OpenFareScraper Version Is Out of Date",
     "message": "You are running an outdated release of OpenFareScraper. Please pull the latest container image (`docker compose pull && docker compose up -d`) as soon as possible to receive **critical security patches** and stability fixes.",
@@ -11,7 +11,7 @@
   },
   {
     "id": "example-upstream-advisory-warning",
-    "active": true,
+    "active": false,
     "severity": "warning",
     "title": "Temporary Upstream Changes Affecting Google Flights Scraping",
     "message": "Recent upstream changes may cause intermittent rate limits or CAPTCHA challenges. If you experience frequent cooldowns, increase your jitter delays or configure an outbound proxy under **Settings → Guardrails** and **Settings → General**.",
@@ -21,7 +21,7 @@
   },
   {
     "id": "example-minimal-warning",
-    "active": true,
+    "active": false,
     "severity": "warning",
     "title": "Backup Your SQLite Database Before Major Upgrades",
     "message": "Before upgrading across minor releases, back up your `./data/openfarescraper.db` volume to preserve your API keys, passkeys, and guardrail settings."
@@ -47,7 +47,7 @@
   },
   {
     "id": "example-expiring-community-info",
-    "active": true,
+    "active": false,
     "severity": "info",
     "title": "Share Feedback or Request Features for Upcoming Releases",
     "message": "Have an idea for upcoming releases? Open a feature request or upvote existing proposals on GitHub before this notice automatically expires.",
@@ -56,7 +56,7 @@
   },
   {
     "id": "example-minimal-info",
-    "active": true,
+    "active": false,
     "severity": "info",
     "title": "Enjoying OpenFareScraper?",
     "message": "Check out the [Project Roadmap](https://github.com/thebronway/OpenFareScraper/blob/main/ROADMAP.md) to see what is planned next, or star the repository on GitHub."
