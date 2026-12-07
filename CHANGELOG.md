@@ -1,9 +1,17 @@
 # OpenFareScraper Changelog
 
 *Last updated: 2026-12-07*  
-*Current Version: v0.5.7*
+*Current Version: v0.5.8*
 
 ## Changelog
+
+### Release v0.5.8
+- Added shallow telemetry comparators (`src/utils/telemetryDiff.ts`) and modal-aware `focus` / `visibilitychange` sync in `DashboardClient` and `Navbar`.
+- Made `src/scraper/urlBuilder.ts` isomorphic (`Uint8Array` / `TextEncoder`) for client-side Google Flights deep linking.
+- Expanded `LiveTestScrapeCard` with multi-airport IATA lists (1–8 codes), optional `Max Stops`, `Carrier`, and `Flight #` filters, an `Include Raw Payload (50 KB)` toggle, a **Verify on Google Flights** button, `ScrapeProgressToast`, and an inline `RawPayloadAccordion`.
+- Truncated single-line `Result` previews in `ScrapeLogsCard` and added a clickable Tier-2 `ScrapeLogDetailModal` to inspect full route metadata and error messages.
+- Added a persistent 12-hour / 24-hour `timeFormat` setting across SQLite, `/api/admin/settings`, JSON backup export/import, `SystemTimezoneCard`, Onboarding, and scrape log timestamps.
+- Included the app version in JSON backup and SQLite snapshot download filenames, and restored the FlightSentry and `/api/v1` footer lines.
 
 ### Release v0.5.7
 - Added `onboardingCompleted` persistence to `src/db/settings.ts`, `updateSettingsSchema`, and `PUT`/`PATCH /api/admin/settings`.

@@ -1,7 +1,8 @@
 'use client';
 
+import { useState } from 'react';
 import { Sparkles } from 'lucide-react';
-import type { PublicScraperSettings } from '@/types';
+import type { PublicScraperSettings, TimeFormat } from '@/types';
 import AppVersionSupportCard from './general/AppVersionSupportCard';
 import OutboundProxyCard from './general/OutboundProxyCard';
 import SystemTimezoneCard from './general/SystemTimezoneCard';
@@ -23,6 +24,38 @@ export default function GeneralTab({
   onLaunchSetupWizard,
   onNotify,
 }: Props) {
+  const [savingTimeFormat, setSavingTimeFormat] = useState(false);
+
+  const handleTimeFormatChange = async (nextFormat: TimeFormat) => {
+    if (savingTimeFormat || nextFormat === settings.timeFormat) return;
+    setSavingTimeFormat(true);
+    try {
+      const res = await fetch('/api/admin/settings', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ timeFormat: nextFormat }),
+      });
+      if (res.status === 401) {
+        window.location.assign('/login?next=/settings/general');
+        return;
+      }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        onNotify(data.error || 'Failed to update time display format.', 'error');
+        return;
+      }
+      onSettingsUpdated(data.settings);
+      onNotify(
+        `Time display format set to ${nextFormat === '24h' ? '24-Hour' : '12-Hour (AM/PM)'}`,
+        'success'
+      );
+    } catch {
+      onNotify('Network error updating time display format.', 'error');
+    } finally {
+      setSavingTimeFormat(false);
+    }
+  };
+
   return (
     <div className="space-y-6 pt-2">
       <SettingsIntroBanner
@@ -36,7 +69,12 @@ export default function GeneralTab({
         onNotify={onNotify}
       />
 
-      <SystemTimezoneCard timezone={timezone} />
+      <SystemTimezoneCard
+        timezone={timezone}
+        timeFormat={settings.timeFormat}
+        timeFormatDisabled={savingTimeFormat}
+        onTimeFormatChange={(next) => void handleTimeFormatChange(next)}
+      />
 
       <OutboundProxyCard
         settings={settings}

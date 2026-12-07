@@ -33,6 +33,7 @@ export function exportBackupJson(
       browserRecycleScrapes: settings.browserRecycleScrapes,
       sessionDurationDays: authConfig.sessionDurationDays,
       githubSyncEnabled: Boolean(settings.githubSyncEnabled),
+      timeFormat: settings.timeFormat === '24h' ? '24h' : '12h',
     };
   }
 

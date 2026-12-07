@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS settings (
     proxyUrl TEXT,
     githubSyncEnabled INTEGER NOT NULL DEFAULT 1 CHECK (githubSyncEnabled IN (0, 1)),
     onboardingCompleted INTEGER NOT NULL DEFAULT 0 CHECK (onboardingCompleted IN (0, 1)),
+    timeFormat TEXT NOT NULL DEFAULT '12h' CHECK (timeFormat IN ('12h', '24h')),
     updatedAt TEXT NOT NULL
 );
 

@@ -34,8 +34,9 @@ export function initializeDatabase(database: Database.Database): void {
         proxyUrl,
         githubSyncEnabled,
         onboardingCompleted,
+        timeFormat,
         updatedAt
-      ) VALUES (1, 4000, 9000, 2500, 20, 150, 60, 100, NULL, NULL, 0, NULL, NULL, 1, 0, ?)`
+      ) VALUES (1, 4000, 9000, 2500, 20, 150, 60, 100, NULL, NULL, 0, NULL, NULL, 1, 0, '12h', ?)`
     )
     .run(now);
 

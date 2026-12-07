@@ -146,6 +146,7 @@ export const updateSettingsSchema = z
       .optional(),
     updateCheckEnabled: z.boolean().optional(),
     onboardingCompleted: z.boolean().optional(),
+    timeFormat: z.enum(['12h', '24h']).optional(),
     currentPassword: z.string().max(128).optional(),
     newPassword: strongPasswordSchema.optional(),
     confirmNewPassword: z.string().max(128).optional(),

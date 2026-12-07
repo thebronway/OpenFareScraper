@@ -39,7 +39,7 @@ export function Footer({ initialLatestVersion = null }: FooterProps) {
   return (
     <footer className="mt-auto py-6 border-t border-gunmetal-border bg-gunmetal-nav transition-colors">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row items-center justify-between text-sm text-gunmetal-muted">
-        <div className="mb-4 md:mb-0">
+        <div className="mb-4 md:mb-0 flex flex-col items-center md:items-start gap-1">
           <VersionPill
             prefix="OpenFareScraper"
             version={packageInfo.version}
@@ -47,6 +47,23 @@ export function Footer({ initialLatestVersion = null }: FooterProps) {
             href="/settings/general"
             size="sm"
           />
+          <span className="text-xs text-gunmetal-muted">
+            Headless Chromium Engine · Built for{' '}
+            <a
+              href="https://github.com/thebronway/FlightSentry"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hover:text-white transition-colors underline decoration-gunmetal-border hover:decoration-slate-400"
+            >
+              FlightSentry
+            </a>
+          </span>
+          <span className="text-xs text-gunmetal-muted">
+            Google Flights REST Bridge{' '}
+            <code className="px-1.5 py-0.5 rounded bg-gunmetal-canvas border border-gunmetal-border text-slate-300">
+              /api/v1
+            </code>
+          </span>
         </div>
 
         <div className="flex flex-wrap justify-center md:justify-end items-center gap-x-6 gap-y-2">

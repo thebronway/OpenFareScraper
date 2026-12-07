@@ -2,6 +2,8 @@ export type CabinClass = 'economy' | 'premium_economy' | 'business' | 'first';
 
 export type FareTier = 'Basic' | 'Standard';
 
+export type TimeFormat = '12h' | '24h';
+
 export type ScrapeStatus = 'Success' | 'SoldOut' | 'RateLimited' | 'Paused' | 'Error';
 export interface ScrapeLegInput {
   airline: string;
@@ -88,6 +90,7 @@ export interface ScraperSettings {
   proxyUrl: string | null;
   githubSyncEnabled: number;
   onboardingCompleted: number;
+  timeFormat: TimeFormat;
   updatedAt: string;
 }
 
@@ -111,6 +114,7 @@ export interface PublicScraperSettings {
   maskedProxyUrl: string | null;
   updateCheckEnabled: boolean;
   onboardingCompleted: boolean;
+  timeFormat: TimeFormat;
   lastUpdateCheckAt: string | null;
   latestVersion: string | null;
   updatedAt: string;

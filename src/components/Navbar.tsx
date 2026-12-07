@@ -7,6 +7,7 @@ import { usePathname } from 'next/navigation';
 import { AlertOctagon, LayoutDashboard, LogOut, PauseCircle, Settings, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { isAnyModalOpen } from '@/components/common/modalState';
 import type { PublicScraperSettings, UsageQuotaStats } from '@/types';
+import { arePublicSettingsEqual, areUsageQuotaEqual } from '@/utils/telemetryDiff';
 
 export const SETTINGS_UPDATED_EVENT = 'ofs:settings-updated';
 
@@ -35,9 +36,16 @@ export function Navbar({
       const res = await fetch('/api/admin/auth', { cache: 'no-store' });
       if (!res.ok) return;
       const data = await res.json();
-      setAuthenticated(Boolean(data.authenticated));
-      setSettings(data.settings ?? null);
-      setUsage(data.usage ?? null);
+      const nextAuth = Boolean(data.authenticated);
+      const nextSettings: PublicScraperSettings | null = data.settings ?? null;
+      const nextUsage: UsageQuotaStats | null = data.usage ?? null;
+      setAuthenticated((prev) => (prev === nextAuth ? prev : nextAuth));
+      setSettings((prev) =>
+        arePublicSettingsEqual(prev, nextSettings) ? prev : nextSettings
+      );
+      setUsage((prev) =>
+        areUsageQuotaEqual(prev, nextUsage) ? prev : nextUsage
+      );
     } catch {
       // Ignore transient network errors
     }
@@ -53,14 +61,7 @@ export function Navbar({
       void fetchSessionStatus();
     };
 
-    const handleFocusSync = () => {
-      if (isAnyModalOpen()) return;
-      void fetchSessionStatus();
-    };
-
-    window.addEventListener(SETTINGS_UPDATED_EVENT, handleSettingsUpdated);
-    window.addEventListener('focus', handleFocusSync);
-    const interval = setInterval(() => {
+    const syncIfActive = () => {
       if (
         typeof document !== 'undefined' &&
         document.visibilityState === 'visible' &&
@@ -68,11 +69,17 @@ export function Navbar({
       ) {
         void fetchSessionStatus();
       }
-    }, 30000);
+    };
+
+    window.addEventListener(SETTINGS_UPDATED_EVENT, handleSettingsUpdated);
+    window.addEventListener('focus', syncIfActive);
+    document.addEventListener('visibilitychange', syncIfActive);
+    const interval = setInterval(syncIfActive, 30000);
 
     return () => {
       window.removeEventListener(SETTINGS_UPDATED_EVENT, handleSettingsUpdated);
-      window.removeEventListener('focus', handleFocusSync);
+      window.removeEventListener('focus', syncIfActive);
+      document.removeEventListener('visibilitychange', syncIfActive);
       clearInterval(interval);
     };
   }, [isLoginPage, initialAuthenticated, fetchSessionStatus]);

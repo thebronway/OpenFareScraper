@@ -34,7 +34,7 @@ export async function GET(req: NextRequest) {
 
   const payload = exportBackupJson(scopes);
   const dateStamp = new Date().toISOString().slice(0, 10);
-  const fileName = `openfarescraper-backup-${dateStamp}.json`;
+  const fileName = `openfarescraper-backup-v${payload.appVersion}-${dateStamp}.json`;
 
   return new NextResponse(JSON.stringify(payload, null, 2), {
     status: 200,

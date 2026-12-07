@@ -1,10 +1,13 @@
 'use client';
 
+import { useState } from 'react';
 import { RefreshCw, Terminal } from 'lucide-react';
-import type { ScrapeLogEntry, ScrapeStatus } from '@/types';
+import ScrapeLogDetailModal from '@/components/dashboard/ScrapeLogDetailModal';
+import type { ScrapeLogEntry, ScrapeStatus, TimeFormat } from '@/types';
 
 interface ScrapeLogsCardProps {
   logs: ScrapeLogEntry[];
+  timeFormat?: TimeFormat;
   onRefresh: () => Promise<void>;
 }
 
@@ -23,7 +26,13 @@ function badgeStyle(status: ScrapeStatus): string {
   }
 }
 
-export function ScrapeLogsCard({ logs, onRefresh }: ScrapeLogsCardProps) {
+export function ScrapeLogsCard({
+  logs,
+  timeFormat = '12h',
+  onRefresh,
+}: ScrapeLogsCardProps) {
+  const [selectedLog, setSelectedLog] = useState<ScrapeLogEntry | null>(null);
+
   return (
     <section className="bg-gunmetal-card border border-gunmetal-border rounded-lg shadow-sm p-4 sm:p-5 transition-colors">
       <div className="flex items-center justify-between mb-4">
@@ -62,41 +71,67 @@ export function ScrapeLogsCard({ logs, onRefresh }: ScrapeLogsCardProps) {
               </tr>
             </thead>
             <tbody className="divide-y divide-gunmetal-border/60">
-              {logs.map((log) => (
-                <tr key={log.id} className="hover:bg-gunmetal-canvas/60">
-                  <td className="py-2 px-3 text-gunmetal-muted whitespace-nowrap">
-                    {new Date(log.queriedAt).toLocaleTimeString()}
-                  </td>
-                  <td className="py-2 px-3 font-medium text-slate-100 whitespace-nowrap">
-                    {log.route}
-                    {log.flightNumber ? ` (${log.flightNumber})` : ''}
-                  </td>
-                  <td className="py-2 px-3 text-gunmetal-muted whitespace-nowrap">
-                    {log.departureDate} • {log.cabinClass} ({log.fareTier})
-                  </td>
-                  <td className="py-2 px-3 whitespace-nowrap">
-                    <span
-                      className={`inline-block px-2 py-0.5 rounded border text-[11px] font-medium ${badgeStyle(
-                        log.status
-                      )}`}
-                    >
-                      {log.status}
-                    </span>
-                  </td>
-                  <td className="py-2 px-3 text-slate-300">
-                    {log.status === 'Success' && log.lowestPrice !== null
-                      ? `${log.currency ?? ''} ${log.lowestPrice} (${log.itineraryCount} flights)`
-                      : log.errorMessage || `${log.itineraryCount} flights`}
-                  </td>
-                  <td className="py-2 px-3 text-right text-gunmetal-muted whitespace-nowrap">
-                    {log.durationMs}ms
-                  </td>
-                </tr>
-              ))}
+              {logs.map((log) => {
+                const resultPreview =
+                  log.status === 'Success' && log.lowestPrice !== null
+                    ? `${log.currency ?? ''} ${log.lowestPrice} (${log.itineraryCount} flights)`
+                    : log.errorMessage || `${log.itineraryCount} flights`;
+
+                return (
+                  <tr
+                    key={log.id}
+                    tabIndex={0}
+                    role="button"
+                    onClick={() => setSelectedLog(log)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setSelectedLog(log);
+                      }
+                    }}
+                    title="Click to inspect full scrape log details"
+                    className="hover:bg-gunmetal-canvas/60 focus-visible:bg-gunmetal-canvas/80 focus-visible:outline-none cursor-pointer transition-colors"
+                  >
+                    <td className="py-2 px-3 text-gunmetal-muted whitespace-nowrap">
+                      {new Date(log.queriedAt).toLocaleTimeString(undefined, {
+                        hour12: timeFormat !== '24h',
+                      })}
+                    </td>
+                    <td className="py-2 px-3 font-medium text-slate-100 whitespace-nowrap">
+                      {log.route}
+                      {log.flightNumber ? ` (${log.flightNumber})` : ''}
+                    </td>
+                    <td className="py-2 px-3 text-gunmetal-muted whitespace-nowrap">
+                      {log.departureDate} • {log.cabinClass} ({log.fareTier})
+                    </td>
+                    <td className="py-2 px-3 whitespace-nowrap">
+                      <span
+                        className={`inline-block px-2 py-0.5 rounded border text-[11px] font-medium ${badgeStyle(
+                          log.status
+                        )}`}
+                      >
+                        {log.status}
+                      </span>
+                    </td>
+                    <td className="py-2 px-3 text-slate-300 max-w-[220px] sm:max-w-sm">
+                      <div className="truncate">{resultPreview}</div>
+                    </td>
+                    <td className="py-2 px-3 text-right text-gunmetal-muted whitespace-nowrap">
+                      {log.durationMs}ms
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
       )}
+
+      <ScrapeLogDetailModal
+        log={selectedLog}
+        timeFormat={timeFormat}
+        onClose={() => setSelectedLog(null)}
+      />
     </section>
   );
 }

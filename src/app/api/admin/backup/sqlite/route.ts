@@ -2,6 +2,7 @@ import fs from 'fs';
 import { NextRequest, NextResponse } from 'next/server';
 import { createSqliteSnapshotFile } from '@/services/backup/exportBackup';
 import { requireAdminAuth } from '@/services/auth/apiGuard';
+import packageInfo from '../../../../../../package.json';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,7 +15,7 @@ export async function GET(req: NextRequest) {
     snapshot = createSqliteSnapshotFile();
     const buffer = fs.readFileSync(snapshot.filePath);
     const dateStamp = new Date().toISOString().slice(0, 10);
-    const fileName = `openfarescraper-snapshot-${dateStamp}.db`;
+    const fileName = `openfarescraper-snapshot-v${packageInfo.version}-${dateStamp}.db`;
 
     return new NextResponse(buffer, {
       status: 200,

@@ -1,27 +1,10 @@
 # OpenFareScraper Roadmap
 
 *Last updated: 2026-12-07*  
-*Current Version: v0.5.7*
+*Current Version: v0.5.8*
 
 ## Overview
 This roadmap brings **OpenFareScraper** to architectural, security, database, and UI/UX parity with **FlightSentry** and `DESIGN_GUIDE.md` v1.5. Releases are sequenced so portable Backup & Restore lands *before* the greenfield SQLite schema cutover, followed by security hardening, zero-flash SSR/UI alignment, the Guided Onboarding Wizard, live diagnostics, modular breakups, in-app documentation, and multi-arch CI/CD.
-
-### Release v0.5.8: Smart Polling Discipline & Live Raw Scrape Diagnostics
-*Eliminates unnecessary background poll re-renders and upgrades Live Test Scrape into a full diagnostic workspace.*
-
-- **Modal-Aware Focus/Visibility Sync & Shallow Telemetry Diffing**
-  - *Problem:* `DashboardClient.tsx` polls every 15s using unconditional `setSettings`, `setLogs`, and `setOverallUsage` calls (causing React re-renders even when idle), lacks immediate `focus` and `visibilitychange` sync when returning to an open tab, and keeps polling in the background while modals or the Onboarding Wizard are open.
-  - *Proposed Solution:* Add shallow comparators for `PublicScraperSettings`, `OverallApiKeyUsage`, and `ScrapeLogEntry[]` (checking length, latest `id`, and `queriedAt`), register `window` `focus` and `document` `visibilitychange` listeners for immediate sync when visible, and skip all background/focus polls in `DashboardClient`, `Navbar`, and `SystemBanners` whenever `isAnyModalOpen()` is true.
-
-- **Enhanced Live Test Scrape Controls, Google Flights Deep Link & Raw Payload Viewer**
-  - *Problem:* `LiveTestScrapeCard.tsx` only accepts single 3-letter airports and basic cabin/tier fields—it cannot test multi-airport comma lists (`DCA, IAD, BWI`), `maxStops`, `airline`/`flightNumber`, or `includeRaw: true` (`meta.rawPayload`), nor inspect full error details on historical `ScrapeLogsCard` rows.
-  - *Proposed Solution:*
-    1. Expand `LiveTestScrapeCard` to support comma-separated multi-airport Origin/Destination inputs (1–8 IATA codes), optional `Max Stops` (`SettingsSelect`), optional `Carrier` / `Flight #` inputs, an `Include Raw Payload (50 KB)` toggle, and a **Verify on Google Flights** button (`urlBuilder.ts` + Google brand hover `hover:text-[#4285F4] hover:bg-[#4285F4]/15`).
-    2. Show a floating bottom-right progress/completion toast (`SearchProgressPopup` / `FloatingToast` per `DESIGN_GUIDE.md`) while a Live Test Scrape is queued and executing, while keeping the full itinerary breakdown and collapsible `RawPayloadViewer` accordion (with byte size and 1-click Clipboard copy) inline inside `LiveTestScrapeCard`.
-    3. Truncate single-line `Result` / `errorMessage` previews in `ScrapeLogsCard` so verbose errors do not stretch table rows, and make rows clickable to open a Tier-2 `ModalShell` log detail dialog displaying full route/segment parameters, HTTP status, duration, timestamp, and complete `errorMessage`.
-
-- **Strictly Necessary FlightSentry Reference Files (1):**
-  - `src/components/apiTest/RawPayloadViewer.tsx` (for the collapsible raw payload accordion & copy button styling)
 
 ### Release v0.5.9: Monolithic Breakups, Folder Structure & Spec-Driven `/api-docs`
 *Cleans up monolithic scraper/type/validation files, standardizes folder organization, and unifies OpenAPI generation.*

@@ -3,14 +3,18 @@
 import { useEffect, useState } from 'react';
 import { Clock } from 'lucide-react';
 import { isAnyModalOpen, subscribeModalState } from '@/components/common/modalState';
+import type { TimeFormat } from '@/types';
 import SettingsCard from '../shared/SettingsCard';
 
 interface Props {
   timezone: string;
+  timeFormat?: TimeFormat;
+  timeFormatDisabled?: boolean;
+  onTimeFormatChange?: (next: TimeFormat) => void;
   pauseWhenModalOpen?: boolean;
 }
 
-function formatConfiguredClock(timezone: string): string {
+function formatConfiguredClock(timezone: string, timeFormat: TimeFormat): string {
   try {
     return new Intl.DateTimeFormat('en-US', {
       timeZone: timezone,
@@ -21,7 +25,7 @@ function formatConfiguredClock(timezone: string): string {
       hour: 'numeric',
       minute: '2-digit',
       second: '2-digit',
-      hour12: true,
+      hour12: timeFormat !== '24h',
     }).format(new Date());
   } catch {
     return new Date().toUTCString();
@@ -30,17 +34,20 @@ function formatConfiguredClock(timezone: string): string {
 
 export default function SystemTimezoneCard({
   timezone,
+  timeFormat = '12h',
+  timeFormatDisabled = false,
+  onTimeFormatChange,
   pauseWhenModalOpen = true,
 }: Props) {
   const [currentTime, setCurrentTime] = useState<string>(() =>
-    formatConfiguredClock(timezone)
+    formatConfiguredClock(timezone, timeFormat)
   );
 
   useEffect(() => {
     let interval: ReturnType<typeof setInterval> | null = null;
 
     const tick = () => {
-      setCurrentTime(formatConfiguredClock(timezone));
+      setCurrentTime(formatConfiguredClock(timezone, timeFormat));
     };
 
     const syncTimer = (modalOpen: boolean) => {
@@ -65,7 +72,7 @@ export default function SystemTimezoneCard({
       unsubscribe();
       if (interval) clearInterval(interval);
     };
-  }, [timezone, pauseWhenModalOpen]);
+  }, [timezone, timeFormat, pauseWhenModalOpen]);
 
   return (
     <SettingsCard className="space-y-3">
@@ -101,6 +108,50 @@ export default function SystemTimezoneCard({
           </span>
         </div>
       </div>
+
+      {onTimeFormatChange && (
+        <div className="pt-3 border-t border-gunmetal-border/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <p className="text-xs font-semibold text-slate-200">
+              Time Display Format
+            </p>
+            <p className="text-[11px] text-gunmetal-muted mt-0.5">
+              Choose 12-hour (AM/PM) or 24-hour clock format for environment time and scrape logs.
+            </p>
+          </div>
+
+          <div
+            role="group"
+            aria-label="Time display format"
+            className="inline-flex items-center p-0.5 rounded-lg bg-gunmetal-canvas border border-gunmetal-border self-start sm:self-center flex-shrink-0"
+          >
+            {(
+              [
+                { value: '12h', label: '12-Hour (AM/PM)' },
+                { value: '24h', label: '24-Hour' },
+              ] as const
+            ).map((opt) => {
+              const active = timeFormat === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  disabled={timeFormatDisabled}
+                  aria-pressed={active}
+                  onClick={() => onTimeFormatChange(opt.value)}
+                  className={`min-h-[44px] sm:min-h-[34px] px-3 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50 ${
+                    active
+                      ? 'bg-gunmetal-border border border-slate-500 text-slate-100 shadow-sm'
+                      : 'border border-transparent text-gunmetal-muted hover:text-slate-100 hover:bg-gunmetal-canvas/70'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
     </SettingsCard>
   );
 }

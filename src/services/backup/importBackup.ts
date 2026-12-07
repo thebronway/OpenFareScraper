@@ -13,6 +13,7 @@ const ALLOWED_SETTINGS_COLUMNS = new Set([
   'cooldownMinutes',
   'browserRecycleScrapes',
   'githubSyncEnabled',
+  'timeFormat',
 ]);
 
 const ALLOWED_API_KEY_COLUMNS = new Set([
@@ -160,6 +161,9 @@ export function importBackupJson(rawPayload: unknown): BackupImportSummary {
             break;
           case 'githubSyncEnabled':
             updates.githubSyncEnabled = val ? 1 : 0;
+            break;
+          case 'timeFormat':
+            updates.timeFormat = val === '24h' ? '24h' : '12h';
             break;
         }
       }

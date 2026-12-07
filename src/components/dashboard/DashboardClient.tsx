@@ -12,6 +12,7 @@ import OnboardingModal from '@/components/onboarding/OnboardingModal';
 import { normalizeOnboardingStep, type OnboardingStepId } from '@/components/onboarding/types';
 import { ScrapeLogsCard } from '@/components/ScrapeLogsCard';
 import type { AdminPasskeyRecord, ApiKeyRecord, OverallApiKeyUsage, PublicScraperSettings, ScrapeLogEntry, UsageQuotaStats } from '@/types';
+import { areApiKeyListsEqual, areBrowserStatsEqual, areOverallUsageEqual, arePublicSettingsEqual, areScrapeLogsEqual } from '@/utils/telemetryDiff';
 
 interface DashboardClientProps {
   initialSettings: PublicScraperSettings;
@@ -78,8 +79,10 @@ export default function DashboardClient({
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
-  const refreshDashboardData = useCallback(async () => {
-    setRefreshing(true);
+  const refreshDashboardData = useCallback(async (silent = false) => {
+    if (!silent) {
+      setRefreshing(true);
+    }
     try {
       const [settingsRes, keysRes, logsRes] = await Promise.all([
         fetch('/api/admin/settings', { cache: 'no-store' }),
@@ -98,47 +101,85 @@ export default function DashboardClient({
 
       if (settingsRes.ok) {
         const settingsData = await settingsRes.json();
-        setSettings(settingsData.settings);
+        if (settingsData.settings) {
+          setSettings((prev) =>
+            arePublicSettingsEqual(prev, settingsData.settings)
+              ? prev
+              : settingsData.settings
+          );
+        }
         if (settingsData.browserStats) {
-          setBrowserStats(settingsData.browserStats);
+          setBrowserStats((prev) =>
+            areBrowserStatsEqual(prev, settingsData.browserStats)
+              ? prev
+              : settingsData.browserStats
+          );
         }
       }
       if (keysRes.ok) {
         const keysData = await keysRes.json();
         if (Array.isArray(keysData.keys)) {
-          setKeys(keysData.keys);
+          setKeys((prev) =>
+            areApiKeyListsEqual(prev, keysData.keys) ? prev : keysData.keys
+          );
         }
         if (keysData.overallUsage) {
-          setOverallUsage(keysData.overallUsage);
+          setOverallUsage((prev) =>
+            areOverallUsageEqual(prev, keysData.overallUsage)
+              ? prev
+              : keysData.overallUsage
+          );
         }
       }
       if (logsRes.ok) {
         const logsData = await logsRes.json();
-        setLogs(logsData.logs);
+        if (Array.isArray(logsData.logs)) {
+          setLogs((prev) =>
+            areScrapeLogsEqual(prev, logsData.logs) ? prev : logsData.logs
+          );
+        }
         if (logsData.usage) {
-          setUsage((prev) => ({
-            ...prev,
-            hourlyUsed: logsData.usage.hourlyUsed,
-            dailyUsed: logsData.usage.dailyUsed,
-          }));
+          setUsage((prev) =>
+            prev.hourlyUsed === logsData.usage.hourlyUsed &&
+            prev.dailyUsed === logsData.usage.dailyUsed
+              ? prev
+              : {
+                  ...prev,
+                  hourlyUsed: logsData.usage.hourlyUsed,
+                  dailyUsed: logsData.usage.dailyUsed,
+                }
+          );
         }
       }
+    } catch {
+      // Ignore transient background poll errors
     } finally {
-      setRefreshing(false);
+      if (!silent) {
+        setRefreshing(false);
+      }
     }
   }, []);
 
   useEffect(() => {
-    const timer = setInterval(() => {
+    const syncIfActive = () => {
       if (
         typeof document !== 'undefined' &&
         document.visibilityState === 'visible' &&
         !isAnyModalOpen()
       ) {
-        void refreshDashboardData();
+        void refreshDashboardData(true);
       }
-    }, 15000);
-    return () => clearInterval(timer);
+    };
+
+    window.addEventListener('focus', syncIfActive);
+    document.addEventListener('visibilitychange', syncIfActive);
+    const timer = setInterval(syncIfActive, 15000);
+
+    return () => {
+      window.removeEventListener('focus', syncIfActive);
+      document.removeEventListener('visibilitychange', syncIfActive);
+      clearInterval(timer);
+    };
   }, [refreshDashboardData]);
 
   const handleSettingsUpdated = useCallback((nextSettings: PublicScraperSettings) => {
@@ -230,7 +271,11 @@ export default function DashboardClient({
         onScrapeCompleted={refreshDashboardData}
       />
 
-      <ScrapeLogsCard logs={logs} onRefresh={refreshDashboardData} />
+      <ScrapeLogsCard
+        logs={logs}
+        timeFormat={settings.timeFormat}
+        onRefresh={refreshDashboardData}
+      />
 
       <OnboardingModal
         isOpen={onboardingOpen}

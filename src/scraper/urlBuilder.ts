@@ -12,7 +12,43 @@ function normalizeAirportCodes(input: string | string[]): string[] {
   return unique;
 }
 
-function encodeVarint(value: number): Buffer {
+const BASE64URL_ALPHABET =
+  'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+const textEncoder = new TextEncoder();
+
+function concatBytes(parts: Uint8Array[]): Uint8Array {
+  let totalLength = 0;
+  for (const part of parts) {
+    totalLength += part.length;
+  }
+  const merged = new Uint8Array(totalLength);
+  let offset = 0;
+  for (const part of parts) {
+    merged.set(part, offset);
+    offset += part.length;
+  }
+  return merged;
+}
+
+function toBase64Url(bytes: Uint8Array): string {
+  let out = '';
+  for (let i = 0; i < bytes.length; i += 3) {
+    const b0 = bytes[i];
+    const hasB1 = i + 1 < bytes.length;
+    const hasB2 = i + 2 < bytes.length;
+    const b1 = hasB1 ? bytes[i + 1] : 0;
+    const b2 = hasB2 ? bytes[i + 2] : 0;
+
+    const triplet = (b0 << 16) | (b1 << 8) | b2;
+    out += BASE64URL_ALPHABET[(triplet >> 18) & 0x3f];
+    out += BASE64URL_ALPHABET[(triplet >> 12) & 0x3f];
+    if (hasB1) out += BASE64URL_ALPHABET[(triplet >> 6) & 0x3f];
+    if (hasB2) out += BASE64URL_ALPHABET[triplet & 0x3f];
+  }
+  return out;
+}
+
+function encodeVarint(value: number): Uint8Array {
   const bytes: number[] = [];
   let v = value >>> 0;
   while (v > 0x7f) {
@@ -20,26 +56,26 @@ function encodeVarint(value: number): Buffer {
     v >>>= 7;
   }
   bytes.push(v & 0x7f);
-  return Buffer.from(bytes);
+  return new Uint8Array(bytes);
 }
 
-function fieldVarint(fieldNumber: number, value: number): Buffer {
-  return Buffer.concat([
+function fieldVarint(fieldNumber: number, value: number): Uint8Array {
+  return concatBytes([
     encodeVarint((fieldNumber << 3) | 0),
     encodeVarint(value),
   ]);
 }
 
-function fieldBytes(fieldNumber: number, payload: Buffer): Buffer {
-  return Buffer.concat([
+function fieldBytes(fieldNumber: number, payload: Uint8Array): Uint8Array {
+  return concatBytes([
     encodeVarint((fieldNumber << 3) | 2),
     encodeVarint(payload.length),
     payload,
   ]);
 }
 
-function fieldString(fieldNumber: number, text: string): Buffer {
-  return fieldBytes(fieldNumber, Buffer.from(text, 'utf8'));
+function fieldString(fieldNumber: number, text: string): Uint8Array {
+  return fieldBytes(fieldNumber, textEncoder.encode(text));
 }
 
 function encodeCabinEnum(cabin: CabinClass): number {
@@ -70,24 +106,24 @@ export function buildGoogleFlightsUrl(
     options?.excludeBasicEconomy ??
     (req.cabinClass === 'economy' && req.fareTier === 'Standard');
 
-  const flightSliceParts: Buffer[] = [fieldString(2, req.departureDate)];
+  const flightSliceParts: Uint8Array[] = [fieldString(2, req.departureDate)];
 
   for (const originCode of originAirports) {
     flightSliceParts.push(
-      fieldBytes(13, Buffer.concat([fieldVarint(1, 1), fieldString(2, originCode)]))
+      fieldBytes(13, concatBytes([fieldVarint(1, 1), fieldString(2, originCode)]))
     );
   }
 
   for (const destCode of destAirports) {
     flightSliceParts.push(
-      fieldBytes(14, Buffer.concat([fieldVarint(1, 1), fieldString(2, destCode)]))
+      fieldBytes(14, concatBytes([fieldVarint(1, 1), fieldString(2, destCode)]))
     );
   }
 
-  const rootParts: Buffer[] = [
+  const rootParts: Uint8Array[] = [
     fieldVarint(1, 28),
     fieldVarint(2, 2), // One-way trip
-    fieldBytes(3, Buffer.concat(flightSliceParts)),
+    fieldBytes(3, concatBytes(flightSliceParts)),
     fieldVarint(8, 1), // 1 adult passenger
     fieldVarint(9, encodeCabinEnum(req.cabinClass)),
   ];
@@ -99,7 +135,7 @@ export function buildGoogleFlightsUrl(
 
   rootParts.push(fieldVarint(19, 2));
 
-  const tfsToken = Buffer.concat(rootParts).toString('base64url');
+  const tfsToken = toBase64Url(concatBytes(rootParts));
   const url = new URL('https://www.google.com/travel/flights/search');
   url.searchParams.set('tfs', tfsToken);
   if (excludeBasic) {

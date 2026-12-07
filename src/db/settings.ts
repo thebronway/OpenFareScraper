@@ -2,7 +2,7 @@ import { db } from './index';
 import { getAuthConfig } from './authConfig';
 import { getReleaseSyncState } from './releaseSync';
 import { decryptIfEncrypted, encryptIfPlaintext } from '@/services/crypto';
-import type { PublicScraperSettings, ScraperSettings } from '@/types';
+import type { PublicScraperSettings, ScraperSettings, TimeFormat } from '@/types';
 
 export interface UpdateGuardrailsInput {
   minJitterMs: number;
@@ -81,6 +81,7 @@ export function getPublicSettings(): PublicScraperSettings {
     maskedProxyUrl: maskProxyUrl(s.proxyUrl),
     updateCheckEnabled: Boolean(s.githubSyncEnabled),
     onboardingCompleted: Boolean(s.onboardingCompleted),
+    timeFormat: s.timeFormat === '24h' ? '24h' : '12h',
     lastUpdateCheckAt: releaseSync.lastCheckedAt ?? null,
     latestVersion: releaseSync.latestVersion ?? null,
     updatedAt: s.updatedAt,
@@ -181,6 +182,17 @@ export function setOnboardingCompleted(completed: boolean): PublicScraperSetting
      SET onboardingCompleted = ?, updatedAt = ?
      WHERE id = 1`
   ).run(completed ? 1 : 0, now);
+
+  return getPublicSettings();
+}
+
+export function setTimeFormat(timeFormat: TimeFormat): PublicScraperSettings {
+  const now = new Date().toISOString();
+  db.prepare(
+    `UPDATE settings
+     SET timeFormat = ?, updatedAt = ?
+     WHERE id = 1`
+  ).run(timeFormat, now);
 
   return getPublicSettings();
 }

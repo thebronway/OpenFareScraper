@@ -23,7 +23,17 @@ export default function GeneralStep({
 }: Props) {
   return (
     <div className="space-y-5">
-      <SystemTimezoneCard timezone={timezone} pauseWhenModalOpen={false} />
+      <SystemTimezoneCard
+        timezone={timezone}
+        timeFormat={settings.timeFormat}
+        onTimeFormatChange={(next) =>
+          onChange({
+            ...settings,
+            timeFormat: next,
+          })
+        }
+        pauseWhenModalOpen={false}
+      />
 
       <SettingsCard className="space-y-3">
         <div className="flex items-start gap-2.5">

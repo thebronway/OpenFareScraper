@@ -15,6 +15,7 @@ export interface BackupSettingsPayload {
   browserRecycleScrapes?: number;
   sessionTtlDays?: number;
   updateCheckEnabled?: boolean;
+  timeFormat?: '12h' | '24h';
   [key: string]: unknown;
 }
 

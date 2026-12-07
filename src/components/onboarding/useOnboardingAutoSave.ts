@@ -20,6 +20,7 @@ const AUTO_SAVE_KEYS = [
   'browserRecycleScrapes',
   'updateCheckEnabled',
   'onboardingCompleted',
+  'timeFormat',
 ] as const;
 
 type AutoSaveKey = (typeof AUTO_SAVE_KEYS)[number];
