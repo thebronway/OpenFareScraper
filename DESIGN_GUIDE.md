@@ -1,7 +1,7 @@
 # FlightSentry Design System & Brand Guide
 
-*Last updated: 2026-12-05*  
-*Version: 1.5*
+*Last updated: 2026-12-08*  
+*Version: 1.6*
 
 ## 1. Purpose & Brand Philosophy
 
@@ -208,7 +208,7 @@ Every button across the application must use one of **five standardized variants
 
 ### 5.2 Modal System (3 Desktop Width Tiers + Mobile Standard)
 
-All modals render via the shared `ModalShell` (`src/components/common/ModalShell.tsx`) with `document.body` portaling, `role="dialog"`, `aria-modal="true"`, `Escape` key dismissal, and backdrop `fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm`.
+All modals render via the shared `ModalShell` (`src/components/common/ModalShell.tsx`) with `document.body` portaling, `role="dialog"`, `aria-modal="true"`, `Escape` key dismissal, a detached sibling backdrop scrim (`fixed inset-0 bg-black/75 backdrop-blur-sm pointer-events-none`), and `isolate` on the modal panel to prevent Chromium scroll-flashing.
 
 #### Desktop Width Tiers (Content-Driven)
 
