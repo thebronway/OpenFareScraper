@@ -1,9 +1,13 @@
 # OpenFareScraper Changelog
 
 *Last updated: 2026-12-07*  
-*Current Version: v0.5.8*
+*Current Version: v0.5.9*
 
 ## Changelog
+
+### Release v0.5.9
+- Fixed JSON backup and SQLite snapshot download filenames to use the configured local timezone (`TZ`) date via `src/utils/localDate.ts` instead of UTC.
+- Synced `src/utils/airline.ts` carrier mappings and aliases with FlightSentry, adding regional North American, Azores/SATA, and international carriers and removing defunct Silver Airways (`3M`).
 
 ### Release v0.5.8
 - Added shallow telemetry comparators (`src/utils/telemetryDiff.ts`) and modal-aware `focus` / `visibilitychange` sync in `DashboardClient` and `Navbar`.

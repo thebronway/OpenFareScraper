@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Database, Download, Loader2 } from 'lucide-react';
 import { parseContentDispositionFilename } from '@/utils/httpHeaders';
+import { formatLocalDateStamp } from '@/utils/localDate';
 import SettingsCard from '../shared/SettingsCard';
 
 interface Props {
@@ -39,7 +40,7 @@ export default function SqliteSnapshotCard({ onNotify }: Props) {
       const disposition = res.headers.get('Content-Disposition');
       const fileName =
         parseContentDispositionFilename(disposition) ||
-        `openfarescraper-snapshot-${new Date().toISOString().slice(0, 10)}.db`;
+        `openfarescraper-snapshot-${formatLocalDateStamp()}.db`;
 
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');

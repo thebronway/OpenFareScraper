@@ -3,6 +3,7 @@ import { getPublicSettings } from '@/db/settings';
 import { exportBackupJson } from '@/services/backup/exportBackup';
 import { importBackupJson } from '@/services/backup/importBackup';
 import { requireAdminAuth } from '@/services/auth/apiGuard';
+import { formatLocalDateStamp } from '@/utils/localDate';
 
 export const dynamic = 'force-dynamic';
 
@@ -33,7 +34,7 @@ export async function GET(req: NextRequest) {
   }
 
   const payload = exportBackupJson(scopes);
-  const dateStamp = new Date().toISOString().slice(0, 10);
+  const dateStamp = formatLocalDateStamp();
   const fileName = `openfarescraper-backup-v${payload.appVersion}-${dateStamp}.json`;
 
   return new NextResponse(JSON.stringify(payload, null, 2), {

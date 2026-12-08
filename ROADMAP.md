@@ -1,7 +1,7 @@
 # OpenFareScraper Roadmap
 
 *Last updated: 2026-12-07*  
-*Current Version: v0.5.8*
+*Current Version: v0.5.9*
 
 ## Overview
 This roadmap brings **OpenFareScraper** to architectural, security, database, and UI/UX parity with **FlightSentry** and `DESIGN_GUIDE.md` v1.5. Releases are sequenced so portable Backup & Restore lands *before* the greenfield SQLite schema cutover, followed by security hardening, zero-flash SSR/UI alignment, the Guided Onboarding Wizard, live diagnostics, modular breakups, in-app documentation, and multi-arch CI/CD.
@@ -23,7 +23,6 @@ This roadmap brings **OpenFareScraper** to architectural, security, database, an
        - `itineraryFilter.ts` (`deduplicateItineraries` & `applyScrapeFilters` leg/carrier/stop matching)
        - `navigationRunner.ts` (Playwright page response listener, consent dismissal, `"View more flights"` expansion, and retry loop)
        - `googleFlightsScraper.ts` (thin queue entry, pre-scrape allowance check, North America fallback orchestration, and log recording)
-    2. Update `src/utils/airline.ts` to prune defunct regional codes (`3M`, `CP`, `ZW`, `ZK`) and add full IATA ↔ airline name mappings for Azores Airlines (`S4`), SATA (`SP`), regional North American carriers (`OO`, `YX`, `MQ`, `9E`, `OH`, `YV`, `QX`, `G7`, `PT`, `C5`), and European/APAC/Middle East carriers matching FlightSentry's catalog.
 
 - **Spec-Driven `/api-docs` & Clean `tsx` OpenAPI Export**
   - *Problem:* `scripts/export-openapi.mjs` uses `ts.transpileModule` + `vm.runInThisContext` to load `src/utils/openapi.ts`, and `src/components/apiDocs/ApiReferenceViewer.tsx` hardcodes a duplicate `ENDPOINTS` array with a `__FUTURE_DATE__` string-replacement hack instead of reading from the OpenAPI spec.
