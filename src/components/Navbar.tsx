@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { AlertOctagon, LayoutDashboard, LogOut, PauseCircle, Settings, ShieldAlert, ShieldCheck } from 'lucide-react';
+import { AlertOctagon, HelpCircle, LayoutDashboard, LogOut, PauseCircle, Settings, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { isAnyModalOpen } from '@/components/common/modalState';
 import type { PublicScraperSettings, UsageQuotaStats } from '@/types';
 import { arePublicSettingsEqual, areUsageQuotaEqual } from '@/utils/telemetryDiff';
@@ -191,6 +191,19 @@ export function Navbar({
             >
               <Settings className="w-4 h-4" />
               <span className="hidden sm:inline">Settings</span>
+            </Link>
+
+            <Link
+              href="/guide"
+              title="Guide & Help"
+              className={`min-h-[44px] min-w-[44px] sm:min-h-[38px] sm:min-w-0 flex items-center justify-center space-x-1.5 px-3 py-2 rounded-md text-sm font-medium transition-colors ${
+                pathname.startsWith('/guide') || pathname.startsWith('/help')
+                  ? 'bg-gunmetal-border border border-slate-500 text-slate-100 shadow-sm'
+                  : 'text-gunmetal-muted hover:text-slate-100 hover:bg-gunmetal-border/60 border border-transparent hover:border-slate-600/70'
+              }`}
+            >
+              <HelpCircle className="w-4 h-4" />
+              <span className="hidden sm:inline">Guide &amp; Help</span>
             </Link>
 
             <button

@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Coffee, Github, Globe } from 'lucide-react';
+import Link from 'next/link';
+import { BookOpen, Coffee, Globe, HelpCircle, Terminal } from 'lucide-react';
 import packageInfo from '../../package.json';
 import VersionPill from './common/VersionPill';
 import { UPDATES_CHANGED_EVENT } from './SystemBanners';
@@ -66,35 +67,51 @@ export function Footer({ initialLatestVersion = null }: FooterProps) {
           </span>
         </div>
 
-        <div className="flex flex-wrap justify-center md:justify-end items-center gap-x-6 gap-y-2">
-          <a
-            href="https://brian.conway.im/"
-            target="_blank"
-            rel="noopener noreferrer"
-            title="Developer's Website & Projects"
-            className="hover:text-emerald-400 transition-colors flex items-center gap-1.5 font-medium"
-          >
-            <Globe className="w-4 h-4" />
-            <span>Developer&apos;s Website</span>
-          </a>
-          <a
-            href="https://github.com/thebronway/OpenFareScraper/issues"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="hover:text-purple-400 transition-colors flex items-center gap-1.5 font-medium"
-          >
-            <Github className="w-4 h-4" />
-            <span>Report An Issue</span>
-          </a>
-          <a
-            href="https://buymeacoffee.com/brianconway"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="hover:text-amber-400 transition-colors flex items-center gap-1.5 font-medium"
-          >
-            <Coffee className="w-4 h-4" />
-            <span>Support OpenFareScraper</span>
-          </a>
+        <div className="flex flex-col items-center md:items-end gap-2">
+          <div className="flex flex-wrap justify-center md:justify-end items-center gap-x-6 gap-y-2">
+            <Link
+              href="/guide"
+              className="hover:text-sky-400 transition-colors flex items-center gap-1.5 font-medium"
+            >
+              <BookOpen className="w-4 h-4" />
+              <span>Guide</span>
+            </Link>
+            <Link
+              href="/help"
+              className="hover:text-sky-400 transition-colors flex items-center gap-1.5 font-medium"
+            >
+              <HelpCircle className="w-4 h-4" />
+              <span>Help &amp; FAQ</span>
+            </Link>
+            <Link
+              href="/api-docs"
+              className="hover:text-sky-400 transition-colors flex items-center gap-1.5 font-medium"
+            >
+              <Terminal className="w-4 h-4" />
+              <span>API Docs</span>
+            </Link>
+          </div>
+          <div className="flex flex-wrap justify-center md:justify-end items-center gap-x-6 gap-y-2">
+            <a
+              href="https://brian.conway.im/"
+              target="_blank"
+              rel="noopener noreferrer"
+              title="Developer's Website & Projects"
+              className="hover:text-emerald-400 transition-colors flex items-center gap-1.5 font-medium"
+            >
+              <Globe className="w-4 h-4" />
+              <span>Developer&apos;s Website</span>
+            </a>
+            <a
+              href="https://buymeacoffee.com/brianconway"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hover:text-amber-400 transition-colors flex items-center gap-1.5 font-medium"
+            >
+              <Coffee className="w-4 h-4" />
+              <span>Support OpenFareScraper</span>
+            </a>
+          </div>
         </div>
       </div>
     </footer>

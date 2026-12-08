@@ -1,12 +1,12 @@
 # OpenFareScraper Roadmap
 
 *Last updated: 2026-12-07*  
-*Current Version: v0.5.9*
+*Current Version: v0.6.0*
 
 ## Overview
 This roadmap brings **OpenFareScraper** to architectural, security, database, and UI/UX parity with **FlightSentry** and `DESIGN_GUIDE.md` v1.5. Releases are sequenced so portable Backup & Restore lands *before* the greenfield SQLite schema cutover, followed by security hardening, zero-flash SSR/UI alignment, the Guided Onboarding Wizard, live diagnostics, modular breakups, in-app documentation, and multi-arch CI/CD.
 
-### Release v0.5.9: Monolithic Breakups, Folder Structure & Spec-Driven `/api-docs`
+### Release v0.6.1: Monolithic Breakups, Folder Structure & Spec-Driven `/api-docs`
 *Cleans up monolithic scraper/type/validation files, standardizes folder organization, and unifies OpenAPI generation.*
 
 - **Component, Service, Type & Validator Folder Reorganization**
@@ -31,21 +31,7 @@ This roadmap brings **OpenFareScraper** to architectural, security, database, an
 - **Strictly Necessary FlightSentry Reference Files (0 — Self-Contained Refactor):**
   - *(Optional cross-check: `src/utils/airlineThemes.ts` carrier list to ensure 100% carrier code parity between both apps.)*
 
-### Release v0.6.0: In-App Architecture Guide (`/guide`) & Help/FAQ Center (`/help`)
-*Brings OpenFareScraper's navigation bar, footer, and built-in documentation up to 1:1 sister-app parity.*
-
-- **Unified `Guide & Help` Navigation, Setup Guide & Searchable FAQ**
-  - *Problem:* OpenFareScraper lacks in-app documentation (`/guide` and `/help`) and its `Navbar` and `Footer` omit the `Guide & Help` navigation flow present in FlightSentry.
-  - *Proposed Solution:*
-    1. Port `DocsSectionTabs.tsx` (`Architecture & Setup Guide` | `Help & FAQ`), add the `Guide & Help` button to `Navbar.tsx` (highlighted on both `/guide` and `/help`), and add `Guide`, `Help & FAQ`, and `API Docs` links to `Footer.tsx`.
-    2. Create `/guide` (`GuideView.tsx` + `WorkflowStepCard.tsx`) with 5 structured cards: Connecting OpenFareScraper to FlightSentry, How Standard vs. Basic Economy Protobuf Filtering Works, Multi-Airport & Multi-Stop Scraping, Tuning Anti-Bot Guardrails & Pacing, and Outbound Proxies & Docker `shm_size` Best Practices.
-    3. Create `/help` (`HelpCenterView.tsx` + `FaqAccordionItem.tsx`) with instant keyword search, category filter pills (`FlightSentry Integration`, `Scraper & Fare Filtering`, `Guardrails & Quotas`, `Security & Networking`), Expand/Collapse All, and deep-link hash support (`#guardrails-quotas`, `#security-networking`) answering common operational questions (`429` vs `502` vs `503`, `/sorry/index` cooldowns, Chromium recycling, WebAuthn over LAN/IP, `TRUST_PROXY`, and `ENCRYPTION_SECRET`).
-
-- **Strictly Necessary FlightSentry Reference Files (2):**
-  - `src/components/common/DocsSectionTabs.tsx`
-  - `src/components/guide/WorkflowStepCard.tsx` & `src/components/help/HelpCenterView.tsx` (for exact card accent borders, search bar, and accordion styling)
-
-### Release v0.6.1: Multi-Stage Docker Build, Vitest Suite & Multi-Arch CI/CD
+### Release v0.6.2: Multi-Stage Docker Build, Vitest Suite & Multi-Arch CI/CD
 *Hardens container image size/liveness and establishes automated regression testing + multi-arch Docker publishing.*
 
 - **Multi-Stage Production `Dockerfile`, Unauthenticated `/api/health` & `.env.example`**
@@ -66,7 +52,7 @@ This roadmap brings **OpenFareScraper** to architectural, security, database, an
 - **Strictly Necessary FlightSentry Reference Files (1):**
   - `.github/workflows/docker-publish.yml` (for exact multi-arch QEMU/Buildx job structure and container health smoke-test loop)
 
-### Release v0.6.2: Paired Sister-App Field Testing & Final Polish
+### Release v0.6.3: Paired Sister-App Field Testing & Final Polish
 - **End-to-End FlightSentry + OpenFareScraper Homelab Dogfooding**
   - *Problem:* Live multi-day testing of the refactored scraper alongside FlightSentry across multi-stop scrapes, proxy rotation, remote pause/cooldown failover (`429`/`503`), reverse-proxy passkeys, and mobile viewports can surface subtle edge cases.
   - *Proposed Solution:* Buffer release for field-test remediations, updating `OPENFARESCRAPER_MIN_VERSION` / `OPENFARESCRAPER_RECOMMENDED_VERSION` in FlightSentry, and finalizing `README.md` screenshots and documentation.

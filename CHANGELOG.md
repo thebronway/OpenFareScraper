@@ -1,9 +1,14 @@
 # OpenFareScraper Changelog
 
 *Last updated: 2026-12-07*  
-*Current Version: v0.5.9*
+*Current Version: v0.6.0*
 
 ## Changelog
+
+### Release v0.6.0
+- Added `DocsSectionTabs` and `src/utils/docsLinks.ts`, added `Guide & Help` to `Navbar`, aligned `Footer` to FlightSentry's two-row link layout (`Guide`, `Help & FAQ`, `API Docs`), and expanded `AppVersionSupportCard` with a 2×3 documentation and support grid.
+- Added the authenticated Architecture & Setup Guide (`/guide`) with 5 structured workflow cards and jump-to anchors covering FlightSentry integration, protobuf fare filtering, multi-airport/multi-stop scraping, anti-bot guardrails, and outbound proxies / Docker `shm_size`.
+- Added the authenticated Help & FAQ Center (`/help`) with keyword search, category filter pills, Expand/Collapse All, and deep-link hash support (`#flightsentry-integration`, `#scraper-fare-filtering`, `#guardrails-quotas`, `#security-networking`).
 
 ### Release v0.5.9
 - Fixed JSON backup and SQLite snapshot download filenames to use the configured local timezone (`TZ`) date via `src/utils/localDate.ts` instead of UTC.

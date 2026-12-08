@@ -1,7 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { BookOpen, Coffee, Container, ExternalLink, Github, Globe, Loader2, RefreshCw } from 'lucide-react';
+import Link from 'next/link';
+import { BookOpen, Coffee, Container, ExternalLink, FileJson, Github, Globe, HelpCircle, Loader2, RefreshCw } from 'lucide-react';
 import VersionPill from '@/components/common/VersionPill';
 import { UPDATES_CHANGED_EVENT } from '@/components/SystemBanners';
 import type { PublicScraperSettings } from '@/types';
@@ -171,9 +172,33 @@ export default function AppVersionSupportCard({
 
       <div>
         <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-300 mb-2.5">
-          Support &amp; Project Links
+          Documentation, Help &amp; Support
         </h4>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <Link
+            href="/guide"
+            className="min-h-[44px] p-3 rounded-md bg-gunmetal-canvas border border-gunmetal-border hover:border-slate-500 hover:bg-gunmetal-border/40 transition-colors flex items-center gap-2.5 text-xs font-semibold text-slate-200 group"
+          >
+            <BookOpen className="w-4 h-4 text-sky-400 group-hover:scale-110 transition-transform" />
+            <span>Architecture Guide</span>
+          </Link>
+
+          <Link
+            href="/help"
+            className="min-h-[44px] p-3 rounded-md bg-gunmetal-canvas border border-gunmetal-border hover:border-slate-500 hover:bg-gunmetal-border/40 transition-colors flex items-center gap-2.5 text-xs font-semibold text-slate-200 group"
+          >
+            <HelpCircle className="w-4 h-4 text-sky-400 group-hover:scale-110 transition-transform" />
+            <span>Help &amp; FAQ Center</span>
+          </Link>
+
+          <Link
+            href="/api-docs"
+            className="min-h-[44px] p-3 rounded-md bg-gunmetal-canvas border border-gunmetal-border hover:border-slate-500 hover:bg-gunmetal-border/40 transition-colors flex items-center gap-2.5 text-xs font-semibold text-slate-200 group"
+          >
+            <FileJson className="w-4 h-4 text-emerald-400 group-hover:scale-110 transition-transform" />
+            <span>API Reference</span>
+          </Link>
+
           <a
             href="https://brian.conway.im/"
             target="_blank"
