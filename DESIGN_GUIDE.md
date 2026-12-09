@@ -1,7 +1,7 @@
 # FlightSentry Design System & Brand Guide
 
 *Last updated: 2026-12-08*  
-*Version: 1.6*
+*Version: 1.7*
 
 ## 1. Purpose & Brand Philosophy
 
@@ -283,8 +283,105 @@ All modals render via the shared `ModalShell` (`src/components/common/ModalShell
 
 ---
 
-## 7. Code & Import Conventions
+## 7. Code, Folder & Naming Conventions
 
-- **Single-Line Imports:** Keep all named `import` statements on a single line per module (`import { Foo, Bar, Baz } from '...';`) rather than vertically stacked multi-line blocks.
-- **Domain-Driven Component Folders:** Keep modal and settings sub-sections split into single-responsibility components (`Header`, `Card`, `Section`, `Modal`, `types.ts`) rather than monolithic files.
-- **Theme Token Discipline:** Reference `bg-gunmetal-*`, `border-gunmetal-border`, `text-gunmetal-muted`, `slate-*`, and the four semantic palettes (`sky`, `emerald`, `amber`, `rose`)—never raw hex codes or deprecated `gray-*` / `indigo-*` / `blue-*` classes.
+Both **FlightSentry** and **OpenFareScraper** share identical folder organization, file naming, layering, and tooling conventions so working across either codebase feels uniform.
+
+### 7.1 Canonical Repository Directory Structure
+
+| Path | Responsibility |
+| :--- | :--- |
+| `.github/workflows/` | Automated CI/CD (`docker-publish.yml`, `export-openapi.yml`, and `sync-design-guide.yml`). |
+| `.github/announcements.json` | Schema-validated remote advisory banners fetched every 24 hours. |
+| `data/` | Persistent volume mount for SQLite `.db` / `-wal` / `-shm`, `.encryption_key`, `.auth_secret`, and browser profiles. |
+| `docs/openapi.json` | Generated OpenAPI 3.1.0 JSON specification (exported via `scripts/export-openapi.ts`; do not hand-edit). |
+| `public/` | `<AppName>-icon.png`, `<AppName>-icon-sm.png`, and `public/favicon/*` (`site.webmanifest`). |
+| `scripts/` | Docker-only maintenance scripts (`test.sh`, `build.sh`, `sync-lockfile.sh`, `export-openapi.ts`). |
+| `src/app/` | Next.js App Router pages, server-preloaded `layout.tsx` shells, and thin `api/` route controllers. |
+| `src/components/` | Feature-grouped React components (no loose `.tsx` files in the `src/components/` root). |
+| `src/db/` | Lazy-proxied `better-sqlite3` connection (`index.ts`), `init.ts`, greenfield `schema.ts`, and `*Db` modules. |
+| `src/hooks/` | Reusable client hooks (`useToast.ts`, `useWizardUrlState.ts`, feature state hooks). |
+| `src/services/` | Server-side domain logic (`auth/`, `backup/`, `publicApi/`, `crypto.ts`, `githubSync.ts`, and domain engines). |
+| `src/types/` | Domain-split TypeScript interfaces (`auth.ts`, `settings.ts`, `updates.ts`, domain types) + barrel `index.ts`. |
+| `src/utils/` | Pure isomorphic utilities (`semver.ts`, `ssrfValidation.ts`, `httpHeaders.ts`, `dataDir.ts`) and `validation/` schemas. |
+| `src/instrumentation.ts` | Node runtime initialization (`initDb()`, env auth bootstrap, and `SIGTERM`/`SIGINT` shutdown hooks). |
+| `tests/` | Domain-grouped Vitest unit and regression test suites (`tests/<domain>/*.test.ts`). |
+
+### 7.2 Component Folder Organization (`src/components/`)
+
+- **Zero Loose Root Files:** Place every component inside a dedicated domain subfolder:
+  - `layout/` — `Navbar.tsx`, `Footer.tsx`, `SystemBanners.tsx`
+  - `common/` — `ModalShell.tsx`, `modalState.ts`, `FloatingToast.tsx`, `Tooltip.tsx`, `VersionPill.tsx`, `SafeRichText.tsx`, `DocsSectionTabs.tsx`
+  - `auth/` — `LoginForm.tsx`, `PasskeyLoginButton.tsx`
+  - `dashboard/` — `DashboardClient.tsx` and all dashboard cards, toolbars, modals, and dashboard-specific hooks
+  - `settings/` — `SettingsForm.tsx`, `settingsTabs.ts`, `<Domain>Tab.tsx`, `shared/` (`SettingsCard.tsx`, `SettingsIntroBanner.tsx`, `SettingsSelect.tsx`, `MaskedSecretInput.tsx`), and per-tab subfolders (`general/`, `security/`, `data/`, etc.)
+  - `onboarding/` — `OnboardingModal.tsx`, `OnboardingStepperHeader.tsx`, `useOnboardingAutoSave.ts`, `types.ts`, and `steps/*Step.tsx`
+  - `apiDocs/` — `ApiReferenceViewer.tsx`, `ApiAuthBar.tsx`, `EndpointCard.tsx`, `EndpointTryConsole.tsx`, `specToEndpoints.ts`, `types.ts`
+  - `guide/` & `help/` — `GuideView.tsx`, `WorkflowStepCard.tsx`, `guideData.ts`, `HelpCenterView.tsx`, `FaqAccordionItem.tsx`, `faqData.ts`
+- **File Size & Decomposition:** Keep individual component and service files single-responsibility (generally under ~250 lines). Extract complex form/modal state into `use<Feature>State.ts` hooks and UI sub-blocks into `*Header.tsx`, `*Card.tsx`, `*Section.tsx`, or `*Modal.tsx`.
+
+### 7.3 File, Symbol & Event Naming Standards
+
+| Layer | File Name | Exported Symbol / Format | Examples |
+| :--- | :--- | :--- | :--- |
+| **React Components** | `PascalCase.tsx` | `export default function ComponentName` | `ModalShell.tsx`, `EngineStatusCard.tsx`, `GeneralTab.tsx` |
+| **Client Hooks** | `useCamelCase.ts` | Named export `useFeatureName` | `useToast.ts`, `useWizardUrlState.ts`, `useOnboardingAutoSave.ts` |
+| **Database Access (`src/db/`)** | `camelCase.ts` | Named object `<domain>Db` | `settingsDb`, `authDb`, `apiKeysDb`, `logsDb`, `releaseSyncDb` |
+| **Domain Services (`src/services/`)** | `camelCase.ts` | Named verb functions + `*ServiceError` | `exportBackupJson`, `importBackupJson`, `requireApiAuth` |
+| **Zod Validators (`src/utils/validation/`)** | `camelCase.ts` + `index.ts` | `<entity><Action>Schema` | `createApiKeySchema`, `settingsPatchSchema`, `bannerDismissSchema` |
+| **Custom Window Events** | — | `'<appslug>:<kebab-event>'` | `'flightsentry:updates-changed'`, `'openfarescraper:updates-changed'` |
+| **Public API Key Prefixes** | — | `<prefix>_<64-lowercase-hex>` | `fss_live_<64-hex>` (FlightSentry), `ofs_<64-hex>` (OpenFareScraper) |
+
+### 7.4 Import & Theme Token Discipline
+
+- **Single-Line Imports:** Keep all named `import` statements on a single line per module (`import { Foo, Bar, Baz } from '@/types';`) rather than vertically stacked multi-line blocks.
+- **Alias Usage:** Use `@/*` for cross-directory imports inside `src/` and relative `./` paths only for sibling files within the same folder.
+- **Theme Token Discipline:** Reference `bg-gunmetal-*`, `border-gunmetal-border`, `text-gunmetal-muted`, `slate-*`, and the four semantic palettes (`sky`, `emerald`, `amber`, `rose`)—do not use raw hex codes (except third-party brand accents like Google Flights `#4285F4`) or `gray-*` / `indigo-*` / `blue-*` classes.
+
+---
+
+## 8. Backend, Database & Security Architecture
+
+### 8.1 Thin Controllers, Services & `*Db` Separation
+
+1. **API Route Handlers (`src/app/api/**/route.ts`):**
+   - Declare `export const dynamic = 'force-dynamic';` on dynamic routes.
+   - Enforce authentication first (`requireApiAuth` / `requireAdminAuth` on internal routes; `requirePublicApiAuth` / `authenticateApiKey` on `/api/v1/*` routes).
+   - Parse integer path parameters strictly via `parsePositiveIntParam()` and validate request JSON via Zod `.safeParse()` from `@/utils/validation`.
+   - Call `src/services/**` for business logic and attach `NO_STORE_HEADERS` (`Cache-Control: no-store`) to responses.
+2. **Domain Services (`src/services/<domain>/**`):**
+   - Encapsulate multi-step domain workflows, external I/O, secret encryption/redaction, and atomic `db.transaction(() => { ... })` writes.
+   - House specialized runtime engines under `src/services/<engine>/` (e.g., `src/services/scraper/`, `src/services/providers/`, `src/services/emailScanner/`, `src/services/notifications/`, `src/services/backup/`, `src/services/publicApi/`).
+3. **SQLite Data Layer (`src/db/**`):**
+   - `src/db/index.ts`: Export a lazy `Proxy` wrapping `better-sqlite3` (`journal_mode = WAL`, `busy_timeout = 10000`, `foreign_keys = ON`) plus `closeDb()` executing `PRAGMA wal_checkpoint(TRUNCATE)`.
+   - `src/db/schema.ts` & `src/db/init.ts`: Maintain a clean greenfield `CREATE TABLE IF NOT EXISTS` schema with `CHECK` constraints (`IN (0, 1)`, enum lists, numeric bounds, `json_valid()`) and composite indexes. `initDb(targetDb?)` seeds singleton rows (`settings`, `auth_config`, `release_sync_state`) via `INSERT OR IGNORE` and accepts an optional `Database` argument so Vitest can run against `:memory:` databases. Handle legacy schema differences inside `importBackupJson()` rather than startup `ALTER TABLE` chains.
+   - Wrap log insertion and `OFFSET` threshold pruning in a single `db.transaction()`.
+
+### 8.2 Authentication, Secrets & Network Hardening
+
+- **Server Component Auth Guard:** Protected pages (`/dashboard`, `/settings`, `/api-docs`, `/guide`, `/help`) call a shared `requireServerAuth('/path')` helper in `src/services/auth/serverSession.ts`.
+- **Internal vs. Public API Isolation:**
+  - Internal `/api/*` (or `/api/admin/*`) routes authenticate exclusively via `HttpOnly`, `SameSite=Lax` session cookies backed by SQLite session rows and validate same-origin CSRF headers (`Origin` / `Referer` / `Sec-Fetch-Site` + `Content-Type: application/json`) on mutating methods.
+  - Public `/api/v1/*` routes authenticate exclusively via `Authorization: Bearer <key>` or `X-API-Key` against SHA-256 hashes in `api_keys` using `crypto.timingSafeEqual`.
+- **WebAuthn Parity:** Request `userVerification: 'required'` consistently during both passkey option generation and verification, cap stored challenges to 25 rows, and surface clear guidance on raw IP or non-HTTPS origins.
+- **Encryption at Rest & Masking:** Encrypt stored secrets/webhooks/proxies via `src/services/crypto.ts` (AES-256-GCM `v1:...` using `ENCRYPTION_SECRET` >= 16 chars or `0600` `/app/data/.encryption_key`). Strip raw secrets before client/RSC serialization (`has*` booleans + `masked*` previews) and surface `hasEncryptionKeyMismatch()` in `SystemBanners.tsx`.
+- **SSRF & Reverse Proxy Guards:** Validate user-supplied URLs, hosts, and proxies through `src/utils/ssrfValidation.ts` and gate `X-Forwarded-*` / `X-Real-IP` headers behind `TRUST_PROXY=true` in `src/services/auth/proxyHeaders.ts`.
+
+### 8.3 Spec-Driven OpenAPI 3.1 & Zero-Flicker Client State
+
+- **Single-Source OpenAPI:** Build OpenAPI 3.1 specs modularly under `src/services/publicApi/spec/` and derive `/api-docs` (`ApiReferenceViewer.tsx`) directly from `buildOpenApiSpec()` via `specToEndpoints.ts`. Export `docs/openapi.json` via `tsx scripts/export-openapi.ts` on `prebuild`, `pretest`, and `version`.
+- **SSR Preloading & URL State:** Preload initial state in `layout.tsx` files (`initial*` props), route Settings tabs via `/settings/[tab]` with `window.history.pushState`, route the Guided Setup Wizard via `?wizard=<step>` (`useWizardUrlState.ts`) across `/dashboard` and `/settings/[tab]`, and pause background polling while `isAnyModalOpen()` is true.
+
+---
+
+## 9. Docker, Testing & Multi-Arch CI/CD Standards
+
+1. **Lockfile & Docker Maintenance Workflow (`MAINTENANCE.md` & `scripts/`):**
+   - Commit `package-lock.json` and enforce `npm ci` across all `Dockerfile` stages and GitHub Actions workflows.
+   - Standardize local developer scripts inside Docker: `./scripts/sync-lockfile.sh`, `./scripts/test.sh` (`npm ci --dry-run && npx tsc --noEmit --incremental false && npm test`), and `./scripts/build.sh`.
+2. **Multi-Stage Non-Root `Dockerfile` & Liveness Probe:**
+   - Use a 3-stage `Dockerfile` (`deps` -> `builder` -> `runner`) so compilers (`python3`, `make`, `g++`) never ship in the production image.
+   - Expose an unauthenticated `GET /api/health` SQLite liveness endpoint (`{ status: 'ok', version }`) wired to a `Dockerfile` `HEALTHCHECK`, drop privileges to `node:node` in `docker-entrypoint.sh`, and handle `SIGTERM`/`SIGINT` graceful shutdowns.
+3. **Vitest & Multi-Arch Publishing (`docker-publish.yml`):**
+   - Maintain Vitest suites (`tests/**/*.test.ts`, excluded in `.dockerignore`) covering schema constraints, crypto/SSRF, backup export/import, auth/API keys, `docs/openapi.json` parity, and core domain parsers/engines.
+   - Publish `linux/amd64` and `linux/arm64` images on `v*.*.*` tags via a 3-job GitHub Actions pipeline: `test` (`npm ci`, `npm test`, `npm run build`) -> `smoke-test` (boot container & verify `GET /api/health` returns `200`) -> `publish` (QEMU/Buildx multi-arch push).
