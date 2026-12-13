@@ -1,13 +1,17 @@
 {
   "name": "openfarescraper",
-  "version": "0.6.1",
+  "version": "0.6.2",
   "private": true,
   "scripts": {
     "dev": "next dev -p 4001",
+    "prebuild": "npm run openapi:export",
     "build": "next build",
     "start": "node .next/standalone/server.js",
-    "typecheck": "tsc --noEmit",
-    "openapi:export": "node scripts/export-openapi.mjs"
+    "typecheck": "tsc --noEmit --incremental false",
+    "pretest": "npm run openapi:export",
+    "test": "vitest run",
+    "openapi:export": "tsx scripts/export-openapi.ts",
+    "version": "npm run openapi:export && git add docs/openapi.json"
   },
   "dependencies": {
     "@simplewebauthn/browser": "^11.0.0",
@@ -28,6 +32,8 @@
     "autoprefixer": "^10.4.20",
     "postcss": "^8.4.47",
     "tailwindcss": "^3.4.14",
-    "typescript": "^5.6.3"
+    "tsx": "^4.19.2",
+    "typescript": "^5.6.3",
+    "vitest": "^2.1.8"
   }
 }

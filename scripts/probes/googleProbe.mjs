@@ -1,5 +1,6 @@
 import { inspectPageBlockState } from './browserHarness.mjs';
 import { buildResearchGoogleUrl, inspectAndEnsureGoogleCapabilities } from './googleUrlAndBags.mjs';
+import { summarizeItinerariesByDate } from './kayakUrlHelper.mjs';
 
 function pad2(n) {
   return String(n).padStart(2, '0');
@@ -129,6 +130,8 @@ function walkGoogleFlightNodes(node, fallbackDate, adults, out) {
       // when adults > 1. We record both rawReportedPrice and perPersonPrice so CLI verification is crystal clear.
       const perPersonPrice =
         adults > 1 ? Math.round((rawReportedPrice / adults) * 100) / 100 : rawReportedPrice;
+      const departureTime = formatTupleTimestamp(summary[4], summary[5], fallbackDate);
+      const arrivalTime = formatTupleTimestamp(summary[7], summary[8], fallbackDate);
 
       out.push({
         source: 'google',
@@ -137,8 +140,9 @@ function walkGoogleFlightNodes(node, fallbackDate, adults, out) {
         flightDesignator: legDesignators.join('/'),
         origin,
         destination,
-        departureTime: formatTupleTimestamp(summary[4], summary[5], fallbackDate),
-        arrivalTime: formatTupleTimestamp(summary[7], summary[8], fallbackDate),
+        departureDate: departureTime.slice(0, 10),
+        departureTime,
+        arrivalTime,
         duration: formatDuration(durationMinutes),
         durationMinutes,
         stops,
@@ -198,6 +202,7 @@ function parseGooglePayloads(rawChunks, opts) {
 
   for (const item of items) {
     if (!allowedOrigins.has(item.origin) || !allowedDests.has(item.destination)) continue;
+    if (item.departureDate !== opts.departureDate) continue;
     if (opts.maxStops !== undefined && item.stops > opts.maxStops) continue;
     const key = `${item.flightDesignator}|${item.departureTime}|${item.rawReportedPrice}`;
     if (!seen.has(key)) {
@@ -209,9 +214,9 @@ function parseGooglePayloads(rawChunks, opts) {
   return deduped.sort((a, b) => a.perPersonPrice - b.perPersonPrice);
 }
 
-export async function runGoogleResearchProbe(session, opts) {
+async function runSingleDateGoogleProbe(session, singleDateOpts) {
   const startedAt = Date.now();
-  const url = buildResearchGoogleUrl(opts);
+  const url = buildResearchGoogleUrl(singleDateOpts);
   const page = await session.openGooglePage();
   const shoppingPayloads = [];
 
@@ -241,13 +246,13 @@ export async function runGoogleResearchProbe(session, opts) {
       )
       .catch(() => null);
 
-    await page.waitForTimeout(opts.settleMs);
+    await page.waitForTimeout(singleDateOpts.settleMs);
 
-    const capabilities = await inspectAndEnsureGoogleCapabilities(page, opts);
+    const capabilities = await inspectAndEnsureGoogleCapabilities(page, singleDateOpts);
     if (capabilities.triggeredUiBagUpdate) {
       // Capture fresh XHR after clicking UI bag steppers
       shoppingPayloads.length = 0;
-      await page.waitForTimeout(opts.settleMs);
+      await page.waitForTimeout(singleDateOpts.settleMs);
     }
 
     const html = await page.content();
@@ -257,7 +262,7 @@ export async function runGoogleResearchProbe(session, opts) {
       candidatePayloads.push(ds1);
     }
 
-    const itineraries = parseGooglePayloads(candidatePayloads, opts);
+    const itineraries = parseGooglePayloads(candidatePayloads, singleDateOpts);
     const blockState = await inspectPageBlockState(
       page,
       'google',
@@ -266,7 +271,7 @@ export async function runGoogleResearchProbe(session, opts) {
     );
 
     return {
-      provider: 'google',
+      departureDate: singleDateOpts.departureDate,
       url,
       httpStatus,
       durationMs: Date.now() - startedAt,
@@ -274,8 +279,9 @@ export async function runGoogleResearchProbe(session, opts) {
       blockReason: blockState.reason,
       capabilities,
       itineraries,
-      rawDump: opts.dumpRaw
+      rawDump: singleDateOpts.dumpRaw
         ? {
+            departureDate: singleDateOpts.departureDate,
             url,
             httpStatus,
             capabilities,
@@ -289,4 +295,76 @@ export async function runGoogleResearchProbe(session, opts) {
     page.off('response', onResponse);
     await page.close().catch(() => null);
   }
+}
+
+export async function runGoogleResearchProbe(session, opts) {
+  const overallStartedAt = Date.now();
+  const requestedDates =
+    Array.isArray(opts.departureDates) && opts.departureDates.length > 0
+      ? opts.departureDates
+      : [opts.departureDate];
+
+  const runs = [];
+  for (let i = 0; i < requestedDates.length; i++) {
+    const targetDate = requestedDates[i];
+    if (i > 0) {
+      const jitterMs = 3500 + Math.floor(Math.random() * 2500);
+      console.log(
+        `  [Google Multi-Date ${i + 1}/${requestedDates.length}] Waiting ${jitterMs}ms jitter before ${targetDate}...`
+      );
+      await new Promise((r) => setTimeout(r, jitterMs));
+    }
+
+    const singleRun = await runSingleDateGoogleProbe(session, {
+      ...opts,
+      departureDate: targetDate,
+    });
+    runs.push(singleRun);
+
+    // Fast-exit remaining dates if upstream blocked or if auto-failback already detected missing route capability
+    if (
+      singleRun.blocked ||
+      (opts.engine === 'auto-failback' && singleRun.capabilities?.requiresFailback)
+    ) {
+      break;
+    }
+  }
+
+  const mergedItineraries = runs
+    .flatMap((r) => r.itineraries)
+    .sort((a, b) => a.perPersonPrice - b.perPersonPrice);
+
+  const firstRun = runs[0];
+  const lastRun = runs[runs.length - 1];
+  const blockedRun = runs.find((r) => r.blocked);
+  const allFailbackReasons = Array.from(
+    new Set(runs.flatMap((r) => r.capabilities?.failbackReasons || []))
+  );
+
+  const combinedCapabilities = {
+    ...firstRun.capabilities,
+    requiresFailback: runs.some((r) => r.capabilities?.requiresFailback),
+    failbackReasons: allFailbackReasons,
+  };
+
+  return {
+    provider: 'google',
+    url: firstRun.url,
+    urls: runs.map((r) => r.url),
+    navigationsRun: runs.length,
+    httpStatus: lastRun.httpStatus,
+    durationMs: Date.now() - overallStartedAt,
+    blocked: Boolean(blockedRun),
+    blockReason: blockedRun?.blockReason ?? null,
+    capabilities: combinedCapabilities,
+    itineraries: mergedItineraries,
+    perDateSummary: summarizeItinerariesByDate(requestedDates, mergedItineraries),
+    rawDump: opts.dumpRaw
+      ? {
+          navigationsRun: runs.length,
+          requestedDates,
+          runs: runs.map((r) => r.rawDump),
+        }
+      : null,
+  };
 }

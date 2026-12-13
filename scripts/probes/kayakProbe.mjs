@@ -1,4 +1,7 @@
 import { inspectPageBlockState } from './browserHarness.mjs';
+import { buildKayakDatePlans, buildResearchKayakUrl, summarizeItinerariesByDate } from './kayakUrlHelper.mjs';
+
+export { buildResearchKayakUrl };
 
 const MAJOR_OTA_PATTERNS = [
   /\bexpedia\b/i,
@@ -11,54 +14,6 @@ const MAJOR_OTA_PATTERNS = [
   /\bchase\b/i,
   /\bcapital\s*one\b/i,
 ];
-
-function mapKayakCabinSegment(cabin) {
-  switch (cabin) {
-    case 'premium_economy':
-      return 'premium';
-    case 'business':
-      return 'business';
-    case 'first':
-      return 'first';
-    case 'economy':
-    default:
-      return 'economy';
-  }
-}
-
-export function buildResearchKayakUrl(opts) {
-  const originPart = opts.origin.join(',');
-  const destPart = opts.destination.join(',');
-  const cabinSeg = mapKayakCabinSegment(opts.cabinClass);
-  const adultSeg = `${opts.adults}adults`;
-
-  const fsTokens = [];
-  if (opts.carryOnBags > 0) {
-    fsTokens.push(`cfc=${opts.carryOnBags}`);
-  }
-  if (opts.checkedBags > 0) {
-    fsTokens.push(`bfc=${opts.checkedBags}`);
-  }
-  if (opts.maxStops === 0) {
-    fsTokens.push('stops=~0');
-  } else if (opts.maxStops === 1) {
-    fsTokens.push('stops=~0,1');
-  } else if (opts.maxStops === 2) {
-    fsTokens.push('stops=~0,1,2');
-  }
-
-  const url = new URL(
-    `https://www.kayak.com/flights/${originPart}-${destPart}/${opts.departureDate}/${cabinSeg}/${adultSeg}`
-  );
-  url.searchParams.set('sort', 'price_a');
-  if (fsTokens.length > 0) {
-    url.searchParams.set('fs', fsTokens.join(';'));
-  }
-  if (opts.currency && opts.currency !== 'USD') {
-    url.searchParams.set('curr', opts.currency);
-  }
-  return url.toString();
-}
 
 function formatDuration(minutes) {
   const m = Math.max(0, Math.round(Number(minutes) || 0));
@@ -127,7 +82,7 @@ function extractPriceNumber(priceObj) {
   return null;
 }
 
-function parseKayakPollPayloads(pollObjects, opts) {
+function parseKayakPollPayloads(pollObjects, opts, allowedDatesSet = null) {
   const legsById = new Map();
   const segmentsById = new Map();
   const airlinesMap = new Map();
@@ -328,6 +283,13 @@ function parseKayakPollPayloads(pollObjects, opts) {
     const arrivalTime = String(
       legObj.arrival || legObj.arrivalTime || lastSeg.arrival || ''
     ).replace('T', ' ').slice(0, 16);
+    const departureDate = /^\d{4}-\d{2}-\d{2}/.test(departureTime)
+      ? departureTime.slice(0, 10)
+      : '';
+
+    if (allowedDatesSet && (!departureDate || !allowedDatesSet.has(departureDate))) {
+      continue;
+    }
 
     itineraries.push({
       source: 'kayak',
@@ -338,6 +300,7 @@ function parseKayakPollPayloads(pollObjects, opts) {
       layoverAirports,
       origin,
       destination,
+      departureDate,
       departureTime,
       arrivalTime,
       duration: formatDuration(durationMinutes),
@@ -473,9 +436,10 @@ async function parseKayakDomFallback(page, opts) {
   return parsed.sort((a, b) => a.perPersonPrice - b.perPersonPrice);
 }
 
-export async function runKayakResearchProbe(session, opts) {
+async function runSingleKayakPlan(session, opts, plan) {
   const startedAt = Date.now();
-  const url = buildResearchKayakUrl(opts);
+  const url = buildResearchKayakUrl(opts, plan.dateSegment);
+  const allowedDatesSet = new Set(plan.targetDates);
   const page = await session.openKayakPage();
   const pollPayloads = [];
   const observedApiUrls = [];
@@ -542,10 +506,13 @@ export async function runKayakResearchProbe(session, opts) {
 
     await page.waitForTimeout(Math.min(opts.settleMs, 1500));
 
-    let itineraries = parseKayakPollPayloads(pollPayloads, opts);
+    let itineraries = parseKayakPollPayloads(pollPayloads, opts, allowedDatesSet);
     let usedDomFallback = false;
-    if (itineraries.length === 0) {
-      itineraries = await parseKayakDomFallback(page, opts);
+    if (itineraries.length === 0 && plan.targetDates.length === 1) {
+      itineraries = await parseKayakDomFallback(
+        page,
+        { ...opts, departureDate: plan.targetDates[0] }
+      );
       usedDomFallback = itineraries.length > 0;
     }
 
@@ -560,7 +527,7 @@ export async function runKayakResearchProbe(session, opts) {
     const topLevelPollKeys = lastPoll ? Object.keys(lastPoll) : [];
 
     return {
-      provider: 'kayak',
+      plan,
       url,
       finalUrl: page.url(),
       httpStatus,
@@ -576,6 +543,7 @@ export async function runKayakResearchProbe(session, opts) {
       itineraries,
       rawDump: opts.dumpRaw
         ? {
+            plan,
             url,
             finalUrl: page.url(),
             httpStatus,
@@ -591,4 +559,66 @@ export async function runKayakResearchProbe(session, opts) {
     page.off('response', onResponse);
     await page.close().catch(() => null);
   }
+}
+
+export async function runKayakResearchProbe(session, opts) {
+  const overallStartedAt = Date.now();
+  const requestedDates =
+    Array.isArray(opts.departureDates) && opts.departureDates.length > 0
+      ? opts.departureDates
+      : [opts.departureDate];
+  const datePlans = buildKayakDatePlans(requestedDates, opts.kayakDateMode || 'auto');
+  const planRuns = [];
+
+  for (let i = 0; i < datePlans.length; i++) {
+    if (i > 0) {
+      const jitterMs = 3500 + Math.floor(Math.random() * 2500);
+      console.log(
+        `  [KAYAK Multi-Window ${i + 1}/${datePlans.length}] Waiting ${jitterMs}ms jitter before ${datePlans[i].dateSegment}...`
+      );
+      await new Promise((r) => setTimeout(r, jitterMs));
+    }
+    const runResult = await runSingleKayakPlan(session, opts, datePlans[i]);
+    planRuns.push(runResult);
+    if (runResult.blocked) {
+      break;
+    }
+  }
+
+  const mergedItineraries = planRuns
+    .flatMap((r) => r.itineraries)
+    .sort((a, b) => a.perPersonPrice - b.perPersonPrice || (a.tierRank ?? 9) - (b.tierRank ?? 9));
+
+  const firstRun = planRuns[0];
+  const lastRun = planRuns[planRuns.length - 1];
+  const blockedRun = planRuns.find((r) => r.blocked);
+
+  return {
+    provider: 'kayak',
+    url: firstRun.url,
+    urls: planRuns.map((r) => r.url),
+    finalUrl: lastRun.finalUrl,
+    finalUrls: planRuns.map((r) => r.finalUrl),
+    navigationsRun: planRuns.length,
+    dateStrategy: datePlans.map((p) => p.strategy).join(' + '),
+    httpStatus: lastRun.httpStatus,
+    durationMs: Date.now() - overallStartedAt,
+    blocked: Boolean(blockedRun),
+    blockReason: blockedRun?.blockReason ?? null,
+    pollCount: planRuns.reduce((sum, r) => sum + r.pollCount, 0),
+    pollCompleteSeen: planRuns.every((r) => r.pollCompleteSeen),
+    lastPollStatus: lastRun.lastPollStatus,
+    rawPreDedupeCount: planRuns.reduce((sum, r) => sum + r.rawPreDedupeCount, 0),
+    topLevelPollKeys: lastRun.topLevelPollKeys,
+    usedDomFallback: planRuns.some((r) => r.usedDomFallback),
+    itineraries: mergedItineraries,
+    perDateSummary: summarizeItinerariesByDate(requestedDates, mergedItineraries),
+    rawDump: opts.dumpRaw
+      ? {
+          navigationsRun: planRuns.length,
+          datePlans,
+          runs: planRuns.map((r) => r.rawDump),
+        }
+      : null,
+  };
 }

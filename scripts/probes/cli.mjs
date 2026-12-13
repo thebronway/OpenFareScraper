@@ -4,11 +4,28 @@ import { createResearchBrowserSession } from './browserHarness.mjs';
 import { parseCliArgs, printCliHelp } from './cliArgs.mjs';
 import { runGoogleResearchProbe } from './googleProbe.mjs';
 import { runKayakResearchProbe } from './kayakProbe.mjs';
+import { formatArrivalWithDayOffset } from './kayakUrlHelper.mjs';
 
 function printDivider(title) {
   console.log(`\n================================================================================`);
   console.log(` ${title}`);
   console.log(`================================================================================`);
+}
+
+function printPerDateSummaryTable(label, currency, perDateSummary) {
+  if (!Array.isArray(perDateSummary) || perDateSummary.length <= 1) return;
+  console.log(`\n--- ${label}: Per-Date Lowest Fare Comparison ---`);
+  const rows = perDateSummary.map((entry) => ({
+    Date: entry.date,
+    MatchingFlights: entry.count,
+    LowestPerPerson:
+      entry.lowestPerPerson !== null ? `${currency} ${entry.lowestPerPerson}` : 'None',
+    LowestGroupTotal:
+      entry.lowestTotalGroup !== null ? `${currency} ${entry.lowestTotalGroup}` : 'None',
+    LeadingFlight: entry.leadingFlight ?? '—',
+    Provider: entry.leadingProvider ?? '—',
+  }));
+  console.table(rows);
 }
 
 function printItineraryTable(label, currency, adults, itineraries) {
@@ -34,6 +51,7 @@ function printItineraryTable(label, currency, adults, itineraries) {
       Flights: flightLabel,
       Route: `${it.origin}->${it.destination}`,
       Depart: it.departureTime,
+      Arrive: formatArrivalWithDayOffset(it.departureTime, it.arrivalTime),
       Duration: it.duration,
       Stops:
         it.stops === 0
@@ -73,7 +91,8 @@ async function main() {
   console.log({
     engine: opts.engine,
     route: `${opts.origin.join(',')} -> ${opts.destination.join(',')}`,
-    departureDate: opts.departureDate,
+    departureDates: opts.departureDates.join(', '),
+    kayakDateMode: opts.kayakDateMode,
     cabinClass: opts.cabinClass,
     fareTier: opts.fareTier,
     adults: opts.adults,
@@ -94,11 +113,15 @@ async function main() {
     if (opts.engine === 'google' || opts.engine === 'both' || opts.engine === 'auto-failback') {
       printDivider('Running Google Flights Probe...');
       googleRes = await runGoogleResearchProbe(session, opts);
-      console.log(`Verify URL:   ${googleRes.url}`);
+      console.log(`Navigations:  ${googleRes.navigationsRun} individual Google query(s)`);
+      for (const u of googleRes.urls) {
+        console.log(`Verify URL:   ${u}`);
+      }
       console.log(`HTTP Status:  ${googleRes.httpStatus} (${googleRes.durationMs} ms)`);
       console.log(`Blocked:      ${googleRes.blocked}${googleRes.blockReason ? ` — ${googleRes.blockReason}` : ''}`);
       console.log(`Capabilities:`, googleRes.capabilities);
 
+      printPerDateSummaryTable('Google Flights', opts.currency, googleRes.perDateSummary);
       printItineraryTable('Google Flights Results', opts.currency, opts.adults, googleRes.itineraries);
 
       if (opts.dumpRaw && googleRes.rawDump) {
@@ -143,7 +166,12 @@ async function main() {
     if (shouldRunKayak) {
       printDivider('Running KAYAK Probe...');
       kayakRes = await runKayakResearchProbe(session, opts);
-      console.log(`Verify URL:     ${kayakRes.url}`);
+      console.log(
+        `Navigations:    ${kayakRes.navigationsRun} KAYAK query(s) [strategy: ${kayakRes.dateStrategy}]`
+      );
+      for (const u of kayakRes.urls) {
+        console.log(`Verify URL:     ${u}`);
+      }
       if (kayakRes.finalUrl !== kayakRes.url) {
         console.log(`Final Redirect: ${kayakRes.finalUrl}`);
       }
@@ -159,6 +187,7 @@ async function main() {
         console.log(`Poll JSON Keys: ${kayakRes.topLevelPollKeys.join(', ')}`);
       }
 
+      printPerDateSummaryTable('KAYAK', opts.currency, kayakRes.perDateSummary);
       printItineraryTable('KAYAK Results', opts.currency, opts.adults, kayakRes.itineraries);
 
       if (opts.dumpRaw && kayakRes.rawDump) {

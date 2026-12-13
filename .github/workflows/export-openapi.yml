@@ -7,8 +7,9 @@ on:
     paths:
       - 'src/app/api/**'
       - 'src/utils/openapi.ts'
-      - 'scripts/export-openapi.mjs'
+      - 'scripts/export-openapi.ts'
       - 'package.json'
+      - 'package-lock.json'
   workflow_dispatch:
 
 permissions:
@@ -25,9 +26,10 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '20'
+          cache: 'npm'
 
       - name: Install dependencies
-        run: npm install
+        run: npm ci
 
       - name: Export OpenAPI specification
         run: npm run openapi:export

@@ -5,6 +5,7 @@ const VALID_ENGINES = new Set(['google', 'kayak', 'both', 'auto-failback']);
 const VALID_CABINS = new Set(['economy', 'premium_economy', 'business', 'first']);
 const VALID_TIERS = new Set(['Standard', 'Basic']);
 const VALID_KAYAK_TIERS = new Set(['airlines', 'major_otas', 'other_otas']);
+const VALID_KAYAK_DATE_MODES = new Set(['auto', 'flexible', 'after', 'sequential']);
 const ALLOWED_PROXY_PROTOCOLS = new Set(['http:', 'https:', 'socks5:']);
 
 function defaultFutureDate(daysAhead = 45) {
@@ -30,6 +31,35 @@ function parseAirportCodes(raw, flagName) {
     }
   }
   return codes;
+}
+
+function parseCalendarDates(raw, flagName) {
+  const tokens = Array.from(
+    new Set(
+      String(raw || '')
+        .split(',')
+        .map((d) => d.trim())
+        .filter(Boolean)
+    )
+  );
+  if (tokens.length === 0 || tokens.length > 7) {
+    throw new Error(`${flagName} requires 1 to 7 comma-separated YYYY-MM-DD dates.`);
+  }
+  for (const token of tokens) {
+    if (!DATE_REGEX.test(token)) {
+      throw new Error(`Invalid date "${token}" in ${flagName} (expected YYYY-MM-DD).`);
+    }
+    const [y, m, d] = token.split('-').map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d));
+    if (
+      dt.getUTCFullYear() !== y ||
+      dt.getUTCMonth() !== m - 1 ||
+      dt.getUTCDate() !== d
+    ) {
+      throw new Error(`Invalid calendar date "${token}" in ${flagName}.`);
+    }
+  }
+  return tokens.sort();
 }
 
 function parseBoundedInt(raw, flagName, min, max) {
@@ -68,34 +98,38 @@ export function printCliHelp() {
 OpenFareScraper Research & Diagnostic CLI (Google Flights + KAYAK)
 
 Usage:
-  node scripts/research/cli.mjs [options]
+  node scripts/probes/cli.mjs [options]
 
 Options:
-  --engine <mode>         google | kayak | both | auto-failback (default: auto-failback)
-  --origin <IATA,...>     1-8 origin IATA codes (default: JFK)
-  --dest <IATA,...>       1-8 destination IATA codes (default: LHR)
-  --date <YYYY-MM-DD>     Departure date (default: +45 days from today)
-  --cabin <class>         economy | premium_economy | business | first (default: economy)
-  --tier <tier>           Standard | Basic (default: Standard)
-  --adults <1-9>          Adult passenger count (default: 1)
-  --carry-on <0-1>        Carry-on bags per passenger (default: 0)
-  --checked <0-2>         Checked bags per passenger (default: 0)
-  --currency <ISO>        3-letter ISO currency code (default: USD)
-  --max-stops <0-3>       Optional maximum stops filter (0 = nonstop)
-  --kayak-tiers <list>    Comma list: airlines,major_otas,other_otas (default: airlines,major_otas)
-  --settle-ms <ms>        Extra settle wait in ms (default: 3500)
-  --proxy <url>           Optional outbound proxy URL
-  --dump-raw              Save raw JSON/HTML diagnostics to /app/data/research/
-  --help                  Show this help message
+  --engine <mode>           google | kayak | both | auto-failback (default: auto-failback)
+  --origin <IATA,...>       1-8 origin IATA codes (default: JFK)
+  --dest <IATA,...>         1-8 destination IATA codes (default: LHR)
+  --date <YYYY-MM-DD,...>   1-7 comma-separated departure dates (default: +45 days from today)
+  --kayak-date-mode <mode>  auto | flexible | after | sequential (default: auto)
+  --cabin <class>           economy | premium_economy | business | first (default: economy)
+  --tier <tier>             Standard | Basic (default: Standard)
+  --adults <1-9>            Adult passenger count (default: 1)
+  --carry-on <0-1>          Carry-on bags per passenger (default: 0)
+  --checked <0-2>           Checked bags per passenger (default: 0)
+  --currency <ISO>          3-letter ISO currency code (default: USD)
+  --max-stops <0-3>         Optional maximum stops filter (0 = nonstop)
+  --kayak-tiers <list>      Comma list: airlines,major_otas,other_otas (default: airlines,major_otas)
+  --settle-ms <ms>          Extra settle wait in ms (default: 3500)
+  --proxy <url>             Optional outbound proxy URL
+  --dump-raw                Save raw JSON/HTML diagnostics to /app/data/research/
+  --help                    Show this help message
 `);
 }
 
 export function parseCliArgs(argv) {
+  const initialDate = defaultFutureDate(45);
   const opts = {
     engine: 'auto-failback',
     origin: ['JFK'],
     destination: ['LHR'],
-    departureDate: defaultFutureDate(45),
+    departureDate: initialDate,
+    departureDates: [initialDate],
+    kayakDateMode: 'auto',
     cabinClass: 'economy',
     fareTier: 'Standard',
     adults: 1,
@@ -140,11 +174,19 @@ export function parseCliArgs(argv) {
       case '--dest':
         opts.destination = parseAirportCodes(next, '--dest');
         break;
-      case '--date':
-        if (!DATE_REGEX.test(next) || Number.isNaN(Date.parse(`${next}T00:00:00Z`))) {
-          throw new Error('--date must be a valid YYYY-MM-DD calendar date.');
+      case '--date': {
+        const dates = parseCalendarDates(next, '--date');
+        opts.departureDates = dates;
+        opts.departureDate = dates[0];
+        break;
+      }
+      case '--kayak-date-mode':
+        if (!VALID_KAYAK_DATE_MODES.has(next)) {
+          throw new Error(
+            `--kayak-date-mode must be one of: ${Array.from(VALID_KAYAK_DATE_MODES).join(', ')}`
+          );
         }
-        opts.departureDate = next;
+        opts.kayakDateMode = next;
         break;
       case '--cabin':
         if (!VALID_CABINS.has(next)) {

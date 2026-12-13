@@ -36,7 +36,7 @@ function isBlockedIpv4(ip: string): boolean {
 }
 
 function expandIpv6(raw: string): string | null {
-  const ip = raw.toLowerCase().replace(/^[|]$/g, '');
+  const ip = raw.toLowerCase().replace(/^\[|\]$/g, '');
   const zoneIdx = ip.indexOf('%');
   const cleaned = zoneIdx >= 0 ? ip.slice(0, zoneIdx) : ip;
 
@@ -93,8 +93,11 @@ function isBlockedIpv6(raw: string): boolean {
   // Link-local fe80::/10
   if ((firstGroup & 0xffc0) === 0xfe80) return true;
 
-  // IPv4-mapped IPv6 ::ffff:0:0/96
-  if (expanded.startsWith('0000:0000:0000:0000:0000:ffff:')) {
+  // IPv4-mapped (::ffff:0:0/96) and IPv4-compatible (::/96) embedded IPv4 addresses
+  if (
+    expanded.startsWith('0000:0000:0000:0000:0000:ffff:') ||
+    expanded.startsWith('0000:0000:0000:0000:0000:0000:')
+  ) {
     const hi = parseInt(expanded.slice(30, 34), 16);
     const lo = parseInt(expanded.slice(35, 39), 16);
     const ipv4 = `${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`;
@@ -127,7 +130,7 @@ export function validateProxyUrl(raw: string): {
     return { valid: false, reason: 'Proxy URL must include a hostname.' };
   }
 
-  const unbracketed = rawHost.replace(/^[|]$/g, '');
+  const unbracketed = rawHost.replace(/^\[|\]$/g, '');
   if (
     BLOCKED_HOSTNAMES.has(unbracketed) ||
     unbracketed.endsWith('.localhost')
@@ -139,6 +142,12 @@ export function validateProxyUrl(raw: string): {
   }
 
   const ipVersion = net.isIP(unbracketed);
+  if ((rawHost.startsWith('[') || rawHost.endsWith(']')) && ipVersion !== 6) {
+    return {
+      valid: false,
+      reason: 'Proxy URL contains an invalid IPv6 host literal.',
+    };
+  }
   if (ipVersion === 4 && isBlockedIpv4(unbracketed)) {
     return {
       valid: false,

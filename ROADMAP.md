@@ -1,29 +1,20 @@
 # OpenFareScraper Roadmap
 
 *Last updated: 2026-12-13*  
-*Current Version: v0.6.1*
+*Current Version: v0.6.2*
 
 ## Overview
 Tracks planned features, improvements, and technical debt for OpenFareScraper.
 
-### Release v0.6.2-v0.6.9
-
-Work was stopped midway through. Let's plan out how to do this correctly. Over multiple releases. I also wanna account for multi-day itineraries, so we need to create tests for those two and see how they work. Kayak natively supports multi-day itineraries, but Google Flights individual queries will need to be made.
-
-I want it broken up into multiple releases. It doesn't need to use all the available releases in v0.6.X, but I want at least two releases, maybe more. I want this to be bite size and chunkable. Plus we still needed to do research on multi-day.
-
-# OpenFareScraper — KAYAK Integration, Multi-Passenger & Baggage Implementation Plan
-
-**Completed:** Phase 1 & 1B (`scripts/probes/` CLI harness for Google Flights & KAYAK verified live).  More are needed for multiday.
-
-## Locked-In Architectural Rules
+## Locked-In Architectural Rules (`v0.6.3–v0.6.5`)
 
 - **Routing Modes (`scraperRoutingMode`):**
   - `us_ca_google_else_kayak` *(Default)*: Uses Google Flights on US, US-territory, and Canada routes where Google natively supports `"Exclude Basic Economy"` (`supportsBasicEconomyExclusion`); routes all other origins/destinations to KAYAK.
   - `google_only`, `kayak_only`, `both` (sequential FIFO execution with jitter + merged deduplicated itineraries).
 - **Unified Capability Failback (`googleFailbackToKayak`, default `true`):** Automatically fails back to KAYAK whenever Google Flights cannot enforce requested `"Exclude Basic Economy"`, cannot apply requested carry-on/checked bags, or is in circuit-breaker cooldown while KAYAK is healthy.
-- **Pricing & Passengers:** `passengers` (`1–9` adults, default `1`). `price` on `ScrapeResponse` and `RouteItinerary` is always normalized **per person**, with `totalPrice` (`perPerson × passengers`) also exposed.
-- **Baggage (Per Person):** `carryOnBags` (`0–1`, default `0`) and `checkedBags` (`0–2`, default `0`).
+- **Pricing, Passengers & Baggage:** `passengers` (`1–9` adults, default `1`), `carryOnBags` (`0–1` per person, default `0`), and `checkedBags` (`0–2` per person, default `0`). `price` on `ScrapeResponse` and `RouteItinerary` is always normalized **per person**, with `totalPrice` (`perPerson × passengers`) also exposed.
+- **Multi-Date Departure Queries:** Supports comparing multiple requested departure calendar dates (`departureDate` or `departureDates[]`, 1–7 dates) in one request—using KAYAK's native flexible date URLs in a single navigation where supported and sequential per-date Google Flights queries with jitter.
+- **API Jitter & Pacing Telemetry:** Expose configured per-engine pacing/jitter values on `GET /api/v1/health` and actual `jitterMs` waited + `navigationsRun` in `POST /api/v1/scrape` `meta` so companion apps (such as FlightSentry) know when OpenFareScraper is waiting between multi-date or failback searches.
 - **KAYAK Booking Providers:**
   - **Airlines Direct:** Always ON (locked `true`).
   - **Major OTAs:** Optional toggle (default `false`).
@@ -33,79 +24,35 @@ I want it broken up into multiple releases. It doesn't need to use all the avail
   - Layer 2 (across codeshares/OTAs): Collapse identical physical flights (same route, timestamps, stops, layovers) while preserving `codeshares[]` so specific flight-number tracking still matches.
 - **Independent Guardrails:** Separate rate caps, jitter, and circuit breakers for Google Flights vs. KAYAK.
 
----
+### Release v0.6.3: Unified SQLite Schema, Multi-Passenger, Baggage & Google Flights Multi-Day Engine
+- **Types, Greenfield Schema, Backup/Restore & Zod Validation:**
+  - Split/expand `src/types/` (`scrape.ts`, `settings.ts`, `auth.ts`, `updates.ts`, `index.ts`) with single-line imports.
+  - Update `src/db/schema.ts`, `src/db/init.ts`, `src/db/settings.ts`, and `src/db/logs.ts` with `scraperRoutingMode`, `googleFailbackToKayak`, `kayakAllowMajorOtas`, `kayakAllowOtherOtas`, independent KAYAK pacing/hourly/daily/cooldown/circuit-breaker fields, and `provider`, `passengers`, `carryOnBags`, `checkedBags` columns on `scrape_logs`.
+  - Update `src/services/backup/{exportBackup,importBackup,types}.ts` and `src/utils/validation.ts` (`updateSettingsSchema`, `scrapeRequestSchema` including `passengers`, `carryOnBags`, `checkedBags`, and `departureDates[]` / `departureDate`).
+  - **One-Time DB Migration Cutover:** Export Portable JSON Backup from Settings → Backup & Data, reset SQLite `.db` for greenfield schema, and re-import JSON backup.
+- **Google Flights Multi-Passenger, Domestic Bag Stepper, Capability Guard & Multi-Day Runner:**
+  - Update isomorphic `src/scraper/urlBuilder.ts` for `1–9` adult passengers (`repeated field 8 = 1`) and `field 13` bag hints.
+  - Create `src/scraper/googleBaggageGuard.ts` to inspect/click Google's hydrated `"Bags"` popover on US/Canada routes and emit deterministic capability/failback flags.
+  - Update `src/scraper/flightParser.ts` and `src/scraper/itineraryValidator.ts` for per-person `price` normalization (`rawGroupPrice / passengers`), `totalPrice`, and requested-date validation.
+  - Add sequential multi-date Google Flights execution with jitter and per-date aggregation.
 
-## Phase 2: Vitest Test Infrastructure, Docker Maintenance Scripts & `tsx` OpenAPI Export
+### Release v0.6.4: KAYAK Production Scraper, Multi-Provider Orchestrator & Public REST API (`/api/v1/*`)
+- **KAYAK Production Scraper (`src/scraper/kayak/`):**
+  - Add `openIsolatedKayakPage()` in `src/scraper/browserManager.ts` allowing KAYAK/R9CDN/anti-bot assets while blocking ad/tracker domains.
+  - Add `kayakUrlBuilder.ts` (using `-after` for 2/4-day spans and symmetric `flexible` windows for 3/5–7-day spans per `v0.6.2` probe findings, plus `cfc`/`bfc` bag filters and `1–9` adults), `kayakProviderClassifier.ts`, `kayakPollParser.ts` (2-layer deduplication preserving `codeshares[]`, strict requested-date filtering, `maxLayoverMinutes`), `kayakDomParser.ts`, and `kayakScraper.ts` (waiting past `'first-phase'` and tripping `kayakCircuitBreaker` on 429/403/`/sitecaptcha`/Akamai/PerimeterX blocks).
+- **Independent Guardrails, Failback Orchestrator & `/api/v1/*`:**
+  - Update `src/scraper/rateLimiter.ts` and `POST /api/admin/circuit-breaker` for separate Google vs. KAYAK rolling quotas and cooldown resets.
+  - Create `src/scraper/itineraryMerger.ts` and `src/scraper/scrapeOrchestrator.ts` for all 4 routing modes, `googleFailbackToKayak`, and multi-day execution.
+  - Update `POST /api/v1/scrape`, `POST /api/admin/test-scrape`, `GET /api/v1/health`, and `src/utils/openapi.ts` (`docs/openapi.json`), including per-engine pacing settings on `/api/v1/health` and `jitterMs` + `navigationsRun` in `/api/v1/scrape` `meta`.
 
-- Add `vitest` and `tsx` to `devDependencies` in `package.json`; add `prebuild`, `pretest`, `test`, and `tsx`-driven `openapi:export` scripts.
-- Replace `scripts/export-openapi.mjs` with `scripts/export-openapi.ts` and add `vitest.config.ts`.
-- Add Docker-only scripts using `node:20-bookworm-slim` (matching `Dockerfile`'s Debian `glibc` runtime for `better-sqlite3`):
-  - `scripts/sync-lockfile.sh` (`npm install --package-lock-only`)
-  - `scripts/test.sh` (`npm ci --dry-run`, lockfile-hash-checked cached `node_modules` volume, `tsc --noEmit --incremental false`, `npm test`)
-  - `scripts/build.sh` (`./scripts/test.sh` then `docker compose up -d --build`)
-- Update `Dockerfile` to copy `package-lock.json` and enforce `npm ci`; update `.dockerignore` to exclude `tests`, `vitest.config.ts`, `data/research`, and `*.tsbuildinfo`.
-- Add baseline unit test suite (`tests/BaselineParity.test.ts`).
-- **Validation:** `./scripts/sync-lockfile.sh`, `./scripts/test.sh`, `./scripts/build.sh`.
-
----
-
-## Phase 3: Database Schema, Settings, Backup/Restore & Zod Validation
-
-- Split/expand `src/types/` cleanly to add routing mode, failback flag, KAYAK provider toggles, KAYAK guardrails/circuit breaker fields, `passengers`, `carryOnBags`, `checkedBags`, and provider attribution fields.
-- Update `src/db/schema.ts`, `src/db/init.ts`, `src/db/settings.ts`, and `src/db/logs.ts`:
-  - Add `scraperRoutingMode`, `googleFailbackToKayak`, `kayakAllowMajorOtas`, `kayakAllowOtherOtas` (Airlines always ON), KAYAK pacing/hourly/daily caps, and `kayakCircuitBreakerUntil` / `kayakCircuitBreakerReason`.
-  - Add `provider`, `passengers`, `carryOnBags`, `checkedBags` columns to `scrape_logs` for per-engine rolling quota tracking.
-- Update `src/services/backup/{exportBackup,importBackup,types}.ts` and `src/utils/validation.ts` (`updateSettingsSchema`, `scrapeRequestSchema`).
-- **DB Migration Step:** Export Portable JSON Backup from Settings → Backup & Data, reset SQLite `.db` for greenfield schema, and re-import JSON backup.
-- **Validation:** Vitest unit tests for SQLite `CHECK` constraints, settings updates, JSON backup round-trip, and Zod schemas via `./scripts/test.sh`.
-
----
-
-## Phase 4: Google Flights Multi-Passenger, Domestic Bag Stepper & Capability Inspector
-
-- Update `src/scraper/urlBuilder.ts` (isomorphic) to encode `1–9` adult passengers (`repeated field 8 = 1`) and `field 13` bag hints.
-- Create `src/scraper/googleBaggageGuard.ts` to inspect Google's hydrated `"Bags"` popover, click Carry-On / Checked Bag steppers when available on US/Canada routes, capture post-bag `GetShoppingResults` XHR, and emit deterministic capability flags (`basicExclusionActive`, `carryOnApplied`, `checkedBagApplied`, `requiresFailback`, `failbackReasons`).
-- Update `src/scraper/flightParser.ts` to normalize `price` to **per person** (`rawGroupPrice / passengers`) and populate `totalPrice`.
-- **Validation:** Unit tests for `buildGoogleFlightsUrl` (1–9 passengers, bags, exclude-basic) and per-person parser math via `./scripts/test.sh`.
-
----
-
-## Phase 5: KAYAK Production Scraper Modules (`src/scraper/kayak/`)
-
-- Add `openIsolatedKayakPage()` in `src/scraper/browserManager.ts` with KAYAK/R9CDN domain allowlisting and ad/tracker blocking.
-- Create modular single-responsibility files under `src/scraper/kayak/`:
-  - `kayakUrlBuilder.ts` (isomorphic URL builder for Playwright + UI `"Verify on KAYAK"` links)
-  - `kayakProviderClassifier.ts` (Airlines always ON + optional Major OTAs / Other OTAs + Layer 1 tie-breaker)
-  - `kayakPollParser.ts` (`/flights/poll` JSON parser, `{ id }` segment resolution, `RouteSegment[]` legs, `maxLayoverMinutes`, Layer 2 physical-metal deduplication, `codeshares[]` preservation)
-  - `kayakDomParser.ts` (scoped DOM fallback)
-  - `kayakScraper.ts` (Playwright runner, poll-completion waiter past `'first-phase'`, Akamai/`/sitecaptcha` detector tripping `kayakCircuitBreaker`)
-- **Validation:** Unit tests against real KAYAK poll JSON fixtures (`inlineAd` rejection, `{ id }` segments, codeshares, bag fees, 3-tier filtering) via `./scripts/test.sh`.
-
----
-
-## Phase 6: Multi-Provider Router, Failback Orchestrator & Public REST API (`/api/v1/*`)
-
-- Create `src/scraper/scrapeOrchestrator.ts` and `src/scraper/itineraryMerger.ts` to handle all 4 routing modes, automatic capability/cooldown failback from Google to KAYAK, and dual-engine itinerary merging.
-- Update `src/scraper/rateLimiter.ts` and `/api/admin/circuit-breaker` for independent Google vs. KAYAK quotas and cooldown resets.
-- Update `POST /api/v1/scrape`, `GET /api/v1/health` (per-engine readiness/quotas/cooldowns), and `src/utils/openapi.ts` (`docs/openapi.json`).
-- **Validation:** Orchestrator routing/failback unit tests via `./scripts/test.sh` + live Docker API verification.
-
----
-
-## Phase 7: Admin UI Updates (`DESIGN_GUIDE.md` v1.9 & `44px` Mobile Targets)
-
-- Add dedicated **Scrapers** settings tab (`/settings/scrapers`) for Routing Mode, Google-to-KAYAK Failback toggle, and KAYAK Booking Source toggles (Airlines Direct locked ON, Major OTAs & Other OTAs optional).
-- Update **Settings → Guardrails** with independent Google Flights and KAYAK pacing/rate-limit controls.
-- Update **Dashboard → `EngineStatusCard`** with dual-engine status/quota bars and independent Reset Cooldown buttons.
-- Decompose and update **Dashboard → `LiveTestScrapeCard`** with `Provider`, `Passengers (1–9)`, `Carry-On (0–1)`, `Checked Bags (0–2)`, **Verify on Google Flights** + **Verify on KAYAK** buttons, and source/provider/failback badges.
-- Update **`ScrapeLogsCard`**, **`ScrapeLogDetailModal`**, **`/api-docs`**, and **Onboarding Summary** to display engine, passenger, bag, and failback metadata.
-- **Validation:** `./scripts/build.sh`, desktop + `<640px` mobile UI checks, and live Dashboard test scrapes.
-
----
-
-## Phase 8: Documentation Updates (Final Phase — Only After Phases 2–7 Are Confirmed Working)
-
-- Update `CHANGELOG.md`, `README.md`, `ROADMAP.md`, `/guide` (`guideData.ts`), `/help` (`faqData.ts`), and verify `docs/openapi.json` export.
+### Release v0.6.5: Dual-Engine Admin Console UI, Settings, Live Test Scrape & Guides
+- **Settings → Scrapers Tab (`/settings/scrapers`), Dual-Engine Guardrails & Onboarding:**
+  - Add `/settings/scrapers` (`ScrapersTab.tsx`) for Routing Mode, Google-to-KAYAK Failback, and KAYAK Booking Providers (Airlines Direct locked ON).
+  - Update `GuardrailsTab.tsx` and sub-cards for independent Google vs. KAYAK guardrails; update Onboarding `GuardrailsStep.tsx` and `CompletionStep.tsx` (`DESIGN_GUIDE.md` v1.9, `44px` mobile touch targets).
+- **Dashboard Dual-Engine Status, Decomposed Live Test Scrape, Logs & `/api-docs`:**
+  - Update `Navbar.tsx` and `EngineStatusCard.tsx` for dual-engine status/quotas and per-engine Reset Cooldown actions.
+  - Decompose `LiveTestScrapeCard.tsx` into focused modules (`LiveTestScrapeCard.tsx`, `TestScrapeForm.tsx`, `TestScrapeResults.tsx`, `useLiveTestScrape.ts`) with Provider, Multi-Date inputs, Passengers (`1–9`), Carry-On (`0–1`), Checked Bags (`0–2`), **Verify on Google Flights** + **Verify on KAYAK** links, and provider/failback badges.
+  - Update `ScrapeLogsCard.tsx`, `ScrapeLogDetailModal.tsx`, and `/api-docs`.
 
 ### Release v0.7.X: Automated Zero-Downtime SQLite Shadow-Database Migration Engine & Pre-Migration Snapshots
 *Eliminates manual JSON export/re-import cutovers on schema upgrades by introducing an atomic, self-verifying shadow-database migration engine with automatic pre-migration snapshots and fail-safe rollback.*

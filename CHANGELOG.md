@@ -1,9 +1,14 @@
 # OpenFareScraper Changelog
 
-*Last updated: 2026-12-07*  
-*Current Version: v0.6.1*
+*Last updated: 2026-12-13*  
+*Current Version: v0.6.2*
 
 ## Changelog
+
+### Release v0.6.2
+- Extended CLI probes in `scripts/probes/` with comma-separated multi-date departure queries (`1–7` dates, `--kayak-date-mode`), `scripts/probes/kayakUrlHelper.mjs`, sequential Google Flights multi-date execution with jitter, overnight (`+1d`) arrival markers, and per-date fare comparison tables.
+- Added Vitest test runner (`vitest.config.ts`, `tests/BaselineParity.test.ts`), `tsx`-driven OpenAPI export (`scripts/export-openapi.ts`, removing `scripts/export-openapi.mjs`), and Docker maintenance scripts (`scripts/sync-lockfile.sh`, `scripts/test.sh`, `scripts/build.sh`) enforcing `npm ci` against `package-lock.json`.
+- Fixed IPv6 bracket stripping and embedded IPv4 address checks in `src/utils/ssrfValidation.ts`.
 
 ### Release v0.6.1
 - Added a standalone Docker CLI diagnostic suite under `scripts/probe/` (`cli.mjs`, `cliArgs.mjs`, `browserHarness.mjs`, `googleUrlAndBags.mjs`, `googleProbe.mjs`, `kayakProbe.mjs`) for live Google Flights and KAYAK testing.
