@@ -23,12 +23,12 @@ function getOverwriteImpactLabels(
 
   if (preview.hasSettings) {
     const hasCustomGuardrails =
-      currentSettings.minJitterMs !== DEFAULT_GUARDRAILS.minJitterMs ||
-      currentSettings.maxJitterMs !== DEFAULT_GUARDRAILS.maxJitterMs ||
-      currentSettings.settleDelayMs !== DEFAULT_GUARDRAILS.settleDelayMs ||
-      currentSettings.maxRequestsPerHour !== DEFAULT_GUARDRAILS.maxRequestsPerHour ||
-      currentSettings.maxRequestsPerDay !== DEFAULT_GUARDRAILS.maxRequestsPerDay ||
-      currentSettings.cooldownMinutes !== DEFAULT_GUARDRAILS.cooldownMinutes ||
+      currentSettings.googleMinJitterMs !== DEFAULT_GUARDRAILS.googleMinJitterMs ||
+      currentSettings.googleMaxJitterMs !== DEFAULT_GUARDRAILS.googleMaxJitterMs ||
+      currentSettings.googleSettleDelayMs !== DEFAULT_GUARDRAILS.googleSettleDelayMs ||
+      currentSettings.googleMaxRequestsPerHour !== DEFAULT_GUARDRAILS.googleMaxRequestsPerHour ||
+      currentSettings.googleMaxRequestsPerDay !== DEFAULT_GUARDRAILS.googleMaxRequestsPerDay ||
+      currentSettings.googleCooldownMinutes !== DEFAULT_GUARDRAILS.googleCooldownMinutes ||
       currentSettings.browserRecycleScrapes !== DEFAULT_GUARDRAILS.browserRecycleScrapes;
 
     if (hasCustomGuardrails) {

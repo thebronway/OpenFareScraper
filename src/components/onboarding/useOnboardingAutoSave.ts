@@ -11,12 +11,12 @@ interface UseOnboardingAutoSaveParams {
 }
 
 const AUTO_SAVE_KEYS = [
-  'minJitterMs',
-  'maxJitterMs',
-  'settleDelayMs',
-  'maxRequestsPerHour',
-  'maxRequestsPerDay',
-  'cooldownMinutes',
+  'googleMinJitterMs',
+  'googleMaxJitterMs',
+  'googleSettleDelayMs',
+  'googleMaxRequestsPerHour',
+  'googleMaxRequestsPerDay',
+  'googleCooldownMinutes',
   'browserRecycleScrapes',
   'updateCheckEnabled',
   'onboardingCompleted',

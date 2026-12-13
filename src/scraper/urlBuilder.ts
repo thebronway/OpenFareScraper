@@ -94,6 +94,7 @@ function encodeCabinEnum(cabin: CabinClass): number {
 
 export interface BuildFlightsUrlOptions {
   excludeBasicEconomy?: boolean;
+  departureDateOverride?: string;
 }
 
 export function buildGoogleFlightsUrl(
@@ -102,11 +103,25 @@ export function buildGoogleFlightsUrl(
 ): string {
   const originAirports = normalizeAirportCodes(req.origin);
   const destAirports = normalizeAirportCodes(req.destination);
+  const targetDate = options?.departureDateOverride ?? req.departureDate;
   const excludeBasic =
     options?.excludeBasicEconomy ??
     (req.cabinClass === 'economy' && req.fareTier === 'Standard');
 
-  const flightSliceParts: Uint8Array[] = [fieldString(2, req.departureDate)];
+  const adultCount = Math.max(
+    1,
+    Math.min(9, Math.round(req.passengers ?? 1))
+  );
+  const carryOnBags = Math.max(
+    0,
+    Math.min(1, Math.round(req.carryOnBags ?? 0))
+  );
+  const checkedBags = Math.max(
+    0,
+    Math.min(2, Math.round(req.checkedBags ?? 0))
+  );
+
+  const flightSliceParts: Uint8Array[] = [fieldString(2, targetDate)];
 
   for (const originCode of originAirports) {
     flightSliceParts.push(
@@ -124,9 +139,26 @@ export function buildGoogleFlightsUrl(
     fieldVarint(1, 28),
     fieldVarint(2, 2), // One-way trip
     fieldBytes(3, concatBytes(flightSliceParts)),
-    fieldVarint(8, 1), // 1 adult passenger
-    fieldVarint(9, encodeCabinEnum(req.cabinClass)),
   ];
+
+  // Google Flights tfs field 8 is a repeated Passenger enum (1 = Adult)
+  for (let i = 0; i < adultCount; i++) {
+    rootParts.push(fieldVarint(8, 1));
+  }
+
+  rootParts.push(fieldVarint(9, encodeCabinEnum(req.cabinClass)));
+
+  // Google Flights tfs field 13 encodes baggage hints (field 1 = checked bags, field 2 = carry-on bags)
+  if (checkedBags > 0 || carryOnBags > 0) {
+    const bagParts: Uint8Array[] = [];
+    if (checkedBags > 0) {
+      bagParts.push(fieldVarint(1, checkedBags));
+    }
+    if (carryOnBags > 0) {
+      bagParts.push(fieldVarint(2, carryOnBags));
+    }
+    rootParts.push(fieldBytes(13, concatBytes(bagParts)));
+  }
 
   // Encode Google Flights native "Economy (exclude Basic)" flag (field 25 = 1)
   if (excludeBasic) {

@@ -24,13 +24,23 @@ export function exportBackupJson(
   if (scopes.settings) {
     const authConfig = getAuthConfig();
     payload.settings = {
-      minJitterMs: settings.minJitterMs,
-      maxJitterMs: settings.maxJitterMs,
-      settleDelayMs: settings.settleDelayMs,
-      maxRequestsPerHour: settings.maxRequestsPerHour,
-      maxRequestsPerDay: settings.maxRequestsPerDay,
-      cooldownMinutes: settings.cooldownMinutes,
+      googleMinJitterMs: settings.googleMinJitterMs,
+      googleMaxJitterMs: settings.googleMaxJitterMs,
+      googleSettleDelayMs: settings.googleSettleDelayMs,
+      googleMaxRequestsPerHour: settings.googleMaxRequestsPerHour,
+      googleMaxRequestsPerDay: settings.googleMaxRequestsPerDay,
+      googleCooldownMinutes: settings.googleCooldownMinutes,
       browserRecycleScrapes: settings.browserRecycleScrapes,
+      scraperRoutingMode: settings.scraperRoutingMode,
+      googleFailbackToKayak: Boolean(settings.googleFailbackToKayak),
+      kayakAllowMajorOtas: Boolean(settings.kayakAllowMajorOtas),
+      kayakAllowOtherOtas: Boolean(settings.kayakAllowOtherOtas),
+      kayakMinJitterMs: settings.kayakMinJitterMs,
+      kayakMaxJitterMs: settings.kayakMaxJitterMs,
+      kayakSettleDelayMs: settings.kayakSettleDelayMs,
+      kayakMaxRequestsPerHour: settings.kayakMaxRequestsPerHour,
+      kayakMaxRequestsPerDay: settings.kayakMaxRequestsPerDay,
+      kayakCooldownMinutes: settings.kayakCooldownMinutes,
       sessionDurationDays: authConfig.sessionDurationDays,
       githubSyncEnabled: Boolean(settings.githubSyncEnabled),
       timeFormat: settings.timeFormat === '24h' ? '24h' : '12h',
@@ -58,7 +68,8 @@ export function exportBackupJson(
   if (scopes.logs) {
     const logRows = db
       .prepare(
-        `SELECT route, flightNumber, departureDate, cabinClass, fareTier, status,
+        `SELECT provider, route, flightNumber, departureDate, cabinClass, fareTier,
+                passengers, carryOnBags, checkedBags, status,
                 statusCode, itineraryCount, lowestPrice, currency, errorMessage,
                 durationMs, queriedAt
          FROM scrape_logs

@@ -65,9 +65,11 @@ export default function PacingDelaysCard({
               max={60000}
               required
               disabled={disabled}
-              value={values.minJitterMs}
-              onChange={(e) => onChange('minJitterMs', Number(e.target.value))}
-              onBlur={() => onCommit('minJitterMs')}
+              value={values.googleMinJitterMs}
+              onChange={(e) =>
+                onChange('googleMinJitterMs', Number(e.target.value))
+              }
+              onBlur={() => onCommit('googleMinJitterMs')}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') e.currentTarget.blur();
               }}
@@ -99,9 +101,11 @@ export default function PacingDelaysCard({
               max={120000}
               required
               disabled={disabled}
-              value={values.maxJitterMs}
-              onChange={(e) => onChange('maxJitterMs', Number(e.target.value))}
-              onBlur={() => onCommit('maxJitterMs')}
+              value={values.googleMaxJitterMs}
+              onChange={(e) =>
+                onChange('googleMaxJitterMs', Number(e.target.value))
+              }
+              onBlur={() => onCommit('googleMaxJitterMs')}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') e.currentTarget.blur();
               }}
@@ -133,9 +137,11 @@ export default function PacingDelaysCard({
               max={30000}
               required
               disabled={disabled}
-              value={values.settleDelayMs}
-              onChange={(e) => onChange('settleDelayMs', Number(e.target.value))}
-              onBlur={() => onCommit('settleDelayMs')}
+              value={values.googleSettleDelayMs}
+              onChange={(e) =>
+                onChange('googleSettleDelayMs', Number(e.target.value))
+              }
+              onBlur={() => onCommit('googleSettleDelayMs')}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') e.currentTarget.blur();
               }}

@@ -18,12 +18,12 @@ interface Props {
 
 function extractGuardrails(settings: PublicScraperSettings): GuardrailValues {
   return {
-    minJitterMs: settings.minJitterMs,
-    maxJitterMs: settings.maxJitterMs,
-    settleDelayMs: settings.settleDelayMs,
-    maxRequestsPerHour: settings.maxRequestsPerHour,
-    maxRequestsPerDay: settings.maxRequestsPerDay,
-    cooldownMinutes: settings.cooldownMinutes,
+    googleMinJitterMs: settings.googleMinJitterMs,
+    googleMaxJitterMs: settings.googleMaxJitterMs,
+    googleSettleDelayMs: settings.googleSettleDelayMs,
+    googleMaxRequestsPerHour: settings.googleMaxRequestsPerHour,
+    googleMaxRequestsPerDay: settings.googleMaxRequestsPerDay,
+    googleCooldownMinutes: settings.googleCooldownMinutes,
     browserRecycleScrapes: settings.browserRecycleScrapes,
   };
 }
@@ -32,12 +32,12 @@ const GUARDRAIL_TOAST_FORMATTERS: Record<
   keyof GuardrailValues,
   (value: number) => string
 > = {
-  minJitterMs: (v) => `Min jitter updated to ${v}ms`,
-  maxJitterMs: (v) => `Max jitter updated to ${v}ms`,
-  settleDelayMs: (v) => `Settle delay updated to ${v}ms`,
-  maxRequestsPerHour: (v) => `Hourly request cap updated to ${v} / hr`,
-  maxRequestsPerDay: (v) => `Daily request cap updated to ${v} / day`,
-  cooldownMinutes: (v) => `Circuit breaker cooldown updated to ${v} min`,
+  googleMinJitterMs: (v) => `Google min jitter updated to ${v}ms`,
+  googleMaxJitterMs: (v) => `Google max jitter updated to ${v}ms`,
+  googleSettleDelayMs: (v) => `Google settle delay updated to ${v}ms`,
+  googleMaxRequestsPerHour: (v) => `Google hourly request cap updated to ${v} / hr`,
+  googleMaxRequestsPerDay: (v) => `Google daily request cap updated to ${v} / day`,
+  googleCooldownMinutes: (v) => `Google circuit breaker cooldown updated to ${v} min`,
   browserRecycleScrapes: (v) => `Browser recycle threshold updated to ${v} scrapes`,
 };
 

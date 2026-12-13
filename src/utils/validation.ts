@@ -119,13 +119,25 @@ export const dismissUpdateSchema = z.discriminatedUnion('type', [
 
 export const updateSettingsSchema = z
   .object({
-    minJitterMs: z.number().int().min(500).max(60000).optional(),
-    maxJitterMs: z.number().int().min(500).max(120000).optional(),
-    settleDelayMs: z.number().int().min(500).max(30000).optional(),
-    maxRequestsPerHour: z.number().int().min(1).max(500).optional(),
-    maxRequestsPerDay: z.number().int().min(1).max(5000).optional(),
-    cooldownMinutes: z.number().int().min(1).max(1440).optional(),
+    googleMinJitterMs: z.number().int().min(500).max(60000).optional(),
+    googleMaxJitterMs: z.number().int().min(500).max(120000).optional(),
+    googleSettleDelayMs: z.number().int().min(500).max(30000).optional(),
+    googleMaxRequestsPerHour: z.number().int().min(1).max(500).optional(),
+    googleMaxRequestsPerDay: z.number().int().min(1).max(5000).optional(),
+    googleCooldownMinutes: z.number().int().min(1).max(1440).optional(),
     browserRecycleScrapes: z.number().int().min(10).max(1000).optional(),
+    scraperRoutingMode: z
+      .enum(['us_ca_google_else_kayak', 'google_only', 'kayak_only', 'both'])
+      .optional(),
+    googleFailbackToKayak: z.boolean().optional(),
+    kayakAllowMajorOtas: z.boolean().optional(),
+    kayakAllowOtherOtas: z.boolean().optional(),
+    kayakMinJitterMs: z.number().int().min(500).max(60000).optional(),
+    kayakMaxJitterMs: z.number().int().min(500).max(120000).optional(),
+    kayakSettleDelayMs: z.number().int().min(500).max(30000).optional(),
+    kayakMaxRequestsPerHour: z.number().int().min(1).max(500).optional(),
+    kayakMaxRequestsPerDay: z.number().int().min(1).max(5000).optional(),
+    kayakCooldownMinutes: z.number().int().min(1).max(1440).optional(),
     proxyUrl: z
       .string()
       .trim()
@@ -153,22 +165,44 @@ export const updateSettingsSchema = z
   })
   .refine(
     (data) =>
-      data.minJitterMs === undefined ||
-      data.maxJitterMs === undefined ||
-      data.maxJitterMs >= data.minJitterMs,
+      data.googleMinJitterMs === undefined ||
+      data.googleMaxJitterMs === undefined ||
+      data.googleMaxJitterMs >= data.googleMinJitterMs,
     {
-      message: 'Max jitter must be greater than or equal to min jitter.',
-      path: ['maxJitterMs'],
+      message: 'Google max jitter must be greater than or equal to min jitter.',
+      path: ['googleMaxJitterMs'],
     }
   )
   .refine(
     (data) =>
-      data.maxRequestsPerHour === undefined ||
-      data.maxRequestsPerDay === undefined ||
-      data.maxRequestsPerDay >= data.maxRequestsPerHour,
+      data.googleMaxRequestsPerHour === undefined ||
+      data.googleMaxRequestsPerDay === undefined ||
+      data.googleMaxRequestsPerDay >= data.googleMaxRequestsPerHour,
     {
-      message: 'Daily limit must be greater than or equal to hourly limit.',
-      path: ['maxRequestsPerDay'],
+      message:
+        'Google daily limit must be greater than or equal to Google hourly limit.',
+      path: ['googleMaxRequestsPerDay'],
+    }
+  )
+  .refine(
+    (data) =>
+      data.kayakMinJitterMs === undefined ||
+      data.kayakMaxJitterMs === undefined ||
+      data.kayakMaxJitterMs >= data.kayakMinJitterMs,
+    {
+      message: 'KAYAK max jitter must be greater than or equal to min jitter.',
+      path: ['kayakMaxJitterMs'],
+    }
+  )
+  .refine(
+    (data) =>
+      data.kayakMaxRequestsPerHour === undefined ||
+      data.kayakMaxRequestsPerDay === undefined ||
+      data.kayakMaxRequestsPerDay >= data.kayakMaxRequestsPerHour,
+    {
+      message:
+        'KAYAK daily limit must be greater than or equal to KAYAK hourly limit.',
+      path: ['kayakMaxRequestsPerDay'],
     }
   )
   .refine(
@@ -249,16 +283,23 @@ const scrapeLegSchema = z.object({
   destination: singleAirportSchema,
 });
 
+const calendarDateSchema = z
+  .string()
+  .trim()
+  .refine(isValidCalendarDate, {
+    message: 'Date must be a valid YYYY-MM-DD calendar date.',
+  });
+
 export const scrapeRequestSchema = z
   .object({
     origin: airportLocationSchema,
     destination: airportLocationSchema,
-    departureDate: z
-      .string()
-      .trim()
-      .refine(isValidCalendarDate, {
-        message: 'departureDate must be a valid YYYY-MM-DD date.',
-      }),
+    departureDate: calendarDateSchema.optional(),
+    departureDates: z
+      .array(calendarDateSchema)
+      .min(1, 'At least 1 departure date is required.')
+      .max(7, 'At most 7 departure dates are supported per request.')
+      .optional(),
     cabinClass: z
       .enum(['economy', 'premium_economy', 'business', 'first'])
       .default('economy'),
@@ -269,6 +310,10 @@ export const scrapeRequestSchema = z
       .toUpperCase()
       .regex(/^[A-Z]{3}$/, 'Currency must be a 3-letter ISO code (e.g. USD).')
       .default('USD'),
+    passengers: z.number().int().min(1).max(9).default(1),
+    carryOnBags: z.number().int().min(0).max(1).default(0),
+    checkedBags: z.number().int().min(0).max(2).default(0),
+    provider: z.enum(['google', 'kayak']).optional(),
     maxStops: z.number().int().min(0).max(3).optional(),
     includedAirlines: z
       .array(z.string().trim().toUpperCase().regex(IATA_CARRIER_REGEX))
@@ -299,6 +344,14 @@ export const scrapeRequestSchema = z
     includeRaw: z.boolean().default(false),
   })
   .superRefine((data, ctx) => {
+    if (!data.departureDate && (!data.departureDates || data.departureDates.length === 0)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Either departureDate or departureDates[] must be provided.',
+        path: ['departureDate'],
+      });
+    }
+
     if (!data.legs || data.legs.length === 0) return;
 
     const originSet = new Set(
@@ -351,4 +404,16 @@ export const scrapeRequestSchema = z
         });
       }
     }
+  })
+  .transform((data) => {
+    const combinedDates = [
+      ...(data.departureDates ?? []),
+      ...(data.departureDate ? [data.departureDate] : []),
+    ];
+    const normalizedDates = Array.from(new Set(combinedDates)).sort().slice(0, 7);
+    return {
+      ...data,
+      departureDate: data.departureDate ?? normalizedDates[0],
+      departureDates: normalizedDates,
+    };
   });

@@ -13,12 +13,12 @@ interface Props {
 
 export default function GuardrailsStep({ settings, onChange }: Props) {
   const values: GuardrailValues = {
-    minJitterMs: settings.minJitterMs,
-    maxJitterMs: settings.maxJitterMs,
-    settleDelayMs: settings.settleDelayMs,
-    maxRequestsPerHour: settings.maxRequestsPerHour,
-    maxRequestsPerDay: settings.maxRequestsPerDay,
-    cooldownMinutes: settings.cooldownMinutes,
+    googleMinJitterMs: settings.googleMinJitterMs,
+    googleMaxJitterMs: settings.googleMaxJitterMs,
+    googleSettleDelayMs: settings.googleSettleDelayMs,
+    googleMaxRequestsPerHour: settings.googleMaxRequestsPerHour,
+    googleMaxRequestsPerDay: settings.googleMaxRequestsPerDay,
+    googleCooldownMinutes: settings.googleCooldownMinutes,
     browserRecycleScrapes: settings.browserRecycleScrapes,
   };
 

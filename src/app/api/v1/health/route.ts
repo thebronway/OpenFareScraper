@@ -24,7 +24,7 @@ export async function GET(req: NextRequest) {
   const updateSummary = getHealthUpdateSummary();
 
   const isPaused = settings.globalPaused;
-  const isCooldown = !isPaused && settings.circuitBreakerActive;
+  const isCooldown = !isPaused && settings.googleCircuitBreakerActive;
   const isRateLimited = !isPaused && !isCooldown && !allowance.allowed;
 
   const status: HealthResponse['status'] = isPaused
@@ -46,7 +46,7 @@ export async function GET(req: NextRequest) {
   const statusReason = isPaused
     ? 'Scraper is globally paused by an administrator.'
     : isCooldown
-      ? settings.circuitBreakerReason || 'Circuit breaker active due to upstream rate limiting.'
+      ? settings.googleCircuitBreakerReason || 'Circuit breaker active due to upstream rate limiting.'
       : isRateLimited
         ? allowance.reason
         : null;
@@ -60,13 +60,13 @@ export async function GET(req: NextRequest) {
     updateAvailable: updateSummary.updateAvailable,
     announcements: updateSummary.announcements,
     paused: settings.globalPaused,
-    circuitBreakerActive: settings.circuitBreakerActive,
+    circuitBreakerActive: settings.googleCircuitBreakerActive,
     rateLimited: isRateLimited,
     statusReason,
     retryAfter: isPaused
       ? null
-      : settings.circuitBreakerActive
-        ? settings.circuitBreakerUntil
+      : settings.googleCircuitBreakerActive
+        ? settings.googleCircuitBreakerUntil
         : allowance.retryAfter,
     queueDepth,
     usage: allowance.usage,

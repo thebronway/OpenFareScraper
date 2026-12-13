@@ -1,0 +1,166 @@
+import type { KayakProviderTier, ScraperProvider } from './settings';
+import type { AnnouncementItem } from './updates';
+
+export type CabinClass = 'economy' | 'premium_economy' | 'business' | 'first';
+
+export type FareTier = 'Basic' | 'Standard';
+
+export type ScrapeStatus = 'Success' | 'SoldOut' | 'RateLimited' | 'Paused' | 'Error';
+
+export interface ScrapeLegInput {
+  airline: string;
+  bookingAirline?: string | null;
+  flightNumber: string;
+  origin: string;
+  destination: string;
+}
+
+export interface ScrapeRequest {
+  origin: string | string[];
+  destination: string | string[];
+  departureDate: string;
+  departureDates?: string[];
+  cabinClass: CabinClass;
+  fareTier: FareTier;
+  currency: string;
+  passengers?: number;
+  carryOnBags?: number;
+  checkedBags?: number;
+  provider?: ScraperProvider;
+  maxStops?: number;
+  includedAirlines?: string[];
+  excludedAirlines?: string[];
+  airline?: string;
+  flightNumber?: string;
+  legs?: ScrapeLegInput[];
+  includeRaw?: boolean;
+}
+
+export interface RouteSegment {
+  airline: string;
+  flightNumber: string;
+  origin: string;
+  destination: string;
+  departureTime: string;
+  arrivalTime: string;
+  durationMinutes: number;
+}
+
+export interface RouteItinerary {
+  airline: string;
+  airlineName: string;
+  flightNumber: string;
+  origin: string;
+  destination: string;
+  price: number;
+  totalPrice?: number;
+  departureTime: string;
+  arrivalTime: string;
+  duration: string;
+  durationMinutes: number;
+  stops: number;
+  isNonstop: boolean;
+  layoverAirports: string[];
+  maxLayoverMinutes?: number | null;
+  legs?: RouteSegment[];
+  provider?: ScraperProvider;
+  bookingProvider?: string;
+  bookingProviderTier?: KayakProviderTier;
+  codeshares?: string[];
+}
+
+export interface GoogleBaggageCapabilities {
+  basicExclusionRequested: boolean;
+  basicExclusionActive: boolean;
+  bagsChipPresent: boolean;
+  carryOnControlAvailable: boolean;
+  checkedBagControlAvailable: boolean;
+  carryOnApplied: boolean;
+  checkedBagApplied: boolean;
+  triggeredUiBagUpdate: boolean;
+  requiresFailback: boolean;
+  failbackReasons: string[];
+}
+
+export interface ScrapeMeta {
+  durationMs: number;
+  retryAfter: string | null;
+  rawPayload: string | null;
+  provider?: ScraperProvider | 'both';
+  failbackUsed?: boolean;
+  failbackReasons?: string[];
+  jitterMs?: number;
+  navigationsRun?: number;
+  passengers?: number;
+  carryOnBags?: number;
+  checkedBags?: number;
+  requestedDates?: string[];
+}
+
+export interface ScrapeResponse {
+  status: ScrapeStatus;
+  price: number | null;
+  totalPrice?: number | null;
+  currency: string;
+  leadingAirline: string | null;
+  leadingFlightNumber: string | null;
+  itineraries: RouteItinerary[];
+  errorMessage: string | null;
+  meta: ScrapeMeta;
+}
+
+export interface ScrapeLogEntry {
+  id: number;
+  apiKeyId: number | null;
+  provider?: ScraperProvider;
+  route: string;
+  flightNumber: string | null;
+  departureDate: string;
+  cabinClass: string;
+  fareTier: string;
+  passengers?: number;
+  carryOnBags?: number;
+  checkedBags?: number;
+  status: ScrapeStatus;
+  statusCode: number;
+  itineraryCount: number;
+  lowestPrice: number | null;
+  currency: string | null;
+  errorMessage: string | null;
+  durationMs: number;
+  queriedAt: string;
+}
+
+export interface UsageQuotaStats {
+  hourlyUsed: number;
+  hourlyLimit: number;
+  dailyUsed: number;
+  dailyLimit: number;
+}
+
+export interface EnginePacingTelemetry {
+  minJitterMs: number;
+  maxJitterMs: number;
+  settleDelayMs: number;
+}
+
+export interface HealthResponse {
+  status: 'ok' | 'rate_limited' | 'cooldown' | 'paused';
+  state: 'ready' | 'rate_limited' | 'cooldown' | 'paused';
+  version: string;
+  apiVersion: string;
+  latestVersion: string | null;
+  updateAvailable: boolean;
+  announcements: AnnouncementItem[];
+  paused: boolean;
+  circuitBreakerActive: boolean;
+  rateLimited: boolean;
+  statusReason: string | null;
+  retryAfter: string | null;
+  queueDepth: number;
+  usage: UsageQuotaStats;
+  pacing?: {
+    google: EnginePacingTelemetry;
+    kayak: EnginePacingTelemetry;
+  };
+}

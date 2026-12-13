@@ -16,16 +16,29 @@ export function arePublicSettingsEqual(
     a.adminUsername === b.adminUsername &&
     a.hasAdminPassword === b.hasAdminPassword &&
     a.sessionTtlDays === b.sessionTtlDays &&
-    a.minJitterMs === b.minJitterMs &&
-    a.maxJitterMs === b.maxJitterMs &&
-    a.settleDelayMs === b.settleDelayMs &&
-    a.maxRequestsPerHour === b.maxRequestsPerHour &&
-    a.maxRequestsPerDay === b.maxRequestsPerDay &&
-    a.cooldownMinutes === b.cooldownMinutes &&
+    a.googleMinJitterMs === b.googleMinJitterMs &&
+    a.googleMaxJitterMs === b.googleMaxJitterMs &&
+    a.googleSettleDelayMs === b.googleSettleDelayMs &&
+    a.googleMaxRequestsPerHour === b.googleMaxRequestsPerHour &&
+    a.googleMaxRequestsPerDay === b.googleMaxRequestsPerDay &&
+    a.googleCooldownMinutes === b.googleCooldownMinutes &&
     a.browserRecycleScrapes === b.browserRecycleScrapes &&
-    a.circuitBreakerActive === b.circuitBreakerActive &&
-    a.circuitBreakerUntil === b.circuitBreakerUntil &&
-    a.circuitBreakerReason === b.circuitBreakerReason &&
+    a.googleCircuitBreakerActive === b.googleCircuitBreakerActive &&
+    a.googleCircuitBreakerUntil === b.googleCircuitBreakerUntil &&
+    a.googleCircuitBreakerReason === b.googleCircuitBreakerReason &&
+    a.scraperRoutingMode === b.scraperRoutingMode &&
+    a.googleFailbackToKayak === b.googleFailbackToKayak &&
+    a.kayakAllowMajorOtas === b.kayakAllowMajorOtas &&
+    a.kayakAllowOtherOtas === b.kayakAllowOtherOtas &&
+    a.kayakMinJitterMs === b.kayakMinJitterMs &&
+    a.kayakMaxJitterMs === b.kayakMaxJitterMs &&
+    a.kayakSettleDelayMs === b.kayakSettleDelayMs &&
+    a.kayakMaxRequestsPerHour === b.kayakMaxRequestsPerHour &&
+    a.kayakMaxRequestsPerDay === b.kayakMaxRequestsPerDay &&
+    a.kayakCooldownMinutes === b.kayakCooldownMinutes &&
+    a.kayakCircuitBreakerActive === b.kayakCircuitBreakerActive &&
+    a.kayakCircuitBreakerUntil === b.kayakCircuitBreakerUntil &&
+    a.kayakCircuitBreakerReason === b.kayakCircuitBreakerReason &&
     a.globalPaused === b.globalPaused &&
     a.globalPausedAt === b.globalPausedAt &&
     a.hasProxy === b.hasProxy &&

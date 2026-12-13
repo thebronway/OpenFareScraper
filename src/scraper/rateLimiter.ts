@@ -1,6 +1,6 @@
 import type { Page } from 'playwright';
 import { getRollingUsageCounts } from '@/db/logs';
-import { getSettings, tripCircuitBreaker } from '@/db/settings';
+import { getSettings, tripGoogleCircuitBreaker } from '@/db/settings';
 import type { UsageQuotaStats } from '@/types';
 
 export interface RateCheckResult {
@@ -16,9 +16,9 @@ export function getUsageStats(): UsageQuotaStats {
   const counts = getRollingUsageCounts();
   return {
     hourlyUsed: counts.hourlyUsed,
-    hourlyLimit: settings.maxRequestsPerHour,
+    hourlyLimit: settings.googleMaxRequestsPerHour,
     dailyUsed: counts.dailyUsed,
-    dailyLimit: settings.maxRequestsPerDay,
+    dailyLimit: settings.googleMaxRequestsPerDay,
   };
 }
 
@@ -36,38 +36,38 @@ export function checkPreScrapeAllowance(): RateCheckResult {
     };
   }
 
-  if (settings.circuitBreakerUntil) {
-    const expiresAt = Date.parse(settings.circuitBreakerUntil);
+  if (settings.googleCircuitBreakerUntil) {
+    const expiresAt = Date.parse(settings.googleCircuitBreakerUntil);
     if (!Number.isNaN(expiresAt) && Date.now() < expiresAt) {
       return {
         allowed: false,
         paused: false,
         reason:
-          settings.circuitBreakerReason ||
+          settings.googleCircuitBreakerReason ||
           'Circuit breaker active due to upstream rate limiting.',
-        retryAfter: settings.circuitBreakerUntil,
+        retryAfter: settings.googleCircuitBreakerUntil,
         usage,
       };
     }
   }
 
-  if (usage.hourlyUsed >= settings.maxRequestsPerHour) {
+  if (usage.hourlyUsed >= settings.googleMaxRequestsPerHour) {
     const retryAfter = new Date(Date.now() + 15 * 60 * 1000).toISOString();
     return {
       allowed: false,
       paused: false,
-      reason: `Hourly scrape limit reached (${usage.hourlyUsed}/${settings.maxRequestsPerHour}).`,
+      reason: `Hourly scrape limit reached (${usage.hourlyUsed}/${settings.googleMaxRequestsPerHour}).`,
       retryAfter,
       usage,
     };
   }
 
-  if (usage.dailyUsed >= settings.maxRequestsPerDay) {
+  if (usage.dailyUsed >= settings.googleMaxRequestsPerDay) {
     const retryAfter = new Date(Date.now() + 60 * 60 * 1000).toISOString();
     return {
       allowed: false,
       paused: false,
-      reason: `Daily scrape limit reached (${usage.dailyUsed}/${settings.maxRequestsPerDay}).`,
+      reason: `Daily scrape limit reached (${usage.dailyUsed}/${settings.googleMaxRequestsPerDay}).`,
       retryAfter,
       usage,
     };
@@ -89,20 +89,20 @@ export async function inspectForUpstreamBlock(
 ): Promise<{ blocked: boolean; reason: string | null; retryAfter: string | null }> {
   if (httpStatus === 429 || httpStatus === 403) {
     const reason = `Google Flights returned HTTP ${httpStatus}.`;
-    const retryAfter = tripCircuitBreaker(reason);
+    const retryAfter = tripGoogleCircuitBreaker(reason);
     return { blocked: true, reason, retryAfter };
   }
 
   const currentUrl = page.url().toLowerCase();
   if (currentUrl.includes('/sorry/index')) {
     const reason = 'Google automated traffic sorry page (/sorry/index) triggered.';
-    const retryAfter = tripCircuitBreaker(reason);
+    const retryAfter = tripGoogleCircuitBreaker(reason);
     return { blocked: true, reason, retryAfter };
   }
 
   if (currentUrl.includes('consent.google.com')) {
     const reason = 'Navigation remained blocked on consent.google.com interstitial.';
-    const retryAfter = tripCircuitBreaker(reason);
+    const retryAfter = tripGoogleCircuitBreaker(reason);
     return { blocked: true, reason, retryAfter };
   }
 
@@ -115,7 +115,7 @@ export async function inspectForUpstreamBlock(
       lowerHtml.includes('systems have detected unusual traffic')
     ) {
       const reason = 'Google detected unusual traffic from this egress IP.';
-      const retryAfter = tripCircuitBreaker(reason);
+      const retryAfter = tripGoogleCircuitBreaker(reason);
       return { blocked: true, reason, retryAfter };
     }
 
@@ -126,7 +126,7 @@ export async function inspectForUpstreamBlock(
 
     if (hasRecaptcha > 0) {
       const reason = 'Google served a reCAPTCHA challenge with no flight payload.';
-      const retryAfter = tripCircuitBreaker(reason);
+      const retryAfter = tripGoogleCircuitBreaker(reason);
       return { blocked: true, reason, retryAfter };
     }
   }

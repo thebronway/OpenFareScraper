@@ -2,16 +2,26 @@ import { db } from './index';
 import { getAuthConfig } from './authConfig';
 import { getReleaseSyncState } from './releaseSync';
 import { decryptIfEncrypted, encryptIfPlaintext } from '@/services/crypto';
-import type { PublicScraperSettings, ScraperSettings, TimeFormat } from '@/types';
+import type { PublicScraperSettings, ScraperRoutingMode, ScraperSettings, TimeFormat } from '@/types';
 
 export interface UpdateGuardrailsInput {
-  minJitterMs: number;
-  maxJitterMs: number;
-  settleDelayMs: number;
-  maxRequestsPerHour: number;
-  maxRequestsPerDay: number;
-  cooldownMinutes: number;
+  googleMinJitterMs: number;
+  googleMaxJitterMs: number;
+  googleSettleDelayMs: number;
+  googleMaxRequestsPerHour: number;
+  googleMaxRequestsPerDay: number;
+  googleCooldownMinutes: number;
   browserRecycleScrapes: number;
+  scraperRoutingMode?: ScraperRoutingMode;
+  googleFailbackToKayak?: boolean;
+  kayakAllowMajorOtas?: boolean;
+  kayakAllowOtherOtas?: boolean;
+  kayakMinJitterMs?: number;
+  kayakMaxJitterMs?: number;
+  kayakSettleDelayMs?: number;
+  kayakMaxRequestsPerHour?: number;
+  kayakMaxRequestsPerDay?: number;
+  kayakCooldownMinutes?: number;
   proxyUrl?: string | null;
 }
 
@@ -33,23 +43,36 @@ export function getSettings(): ScraperSettings {
     .get() as ScraperSettings;
 
   const decryptedProxyUrl = decryptIfEncrypted(row.proxyUrl);
+  let googleCircuitBreakerUntil = row.googleCircuitBreakerUntil;
+  let googleCircuitBreakerReason = row.googleCircuitBreakerReason;
+  let kayakCircuitBreakerUntil = row.kayakCircuitBreakerUntil;
+  let kayakCircuitBreakerReason = row.kayakCircuitBreakerReason;
 
-  if (row.circuitBreakerUntil) {
-    const expiresAt = Date.parse(row.circuitBreakerUntil);
+  if (googleCircuitBreakerUntil) {
+    const expiresAt = Date.parse(googleCircuitBreakerUntil);
     if (!Number.isNaN(expiresAt) && Date.now() >= expiresAt) {
-      resetCircuitBreaker();
-      return {
-        ...row,
-        proxyUrl: decryptedProxyUrl,
-        circuitBreakerUntil: null,
-        circuitBreakerReason: null,
-      };
+      resetGoogleCircuitBreaker();
+      googleCircuitBreakerUntil = null;
+      googleCircuitBreakerReason = null;
+    }
+  }
+
+  if (kayakCircuitBreakerUntil) {
+    const expiresAt = Date.parse(kayakCircuitBreakerUntil);
+    if (!Number.isNaN(expiresAt) && Date.now() >= expiresAt) {
+      resetKayakCircuitBreaker();
+      kayakCircuitBreakerUntil = null;
+      kayakCircuitBreakerReason = null;
     }
   }
 
   return {
     ...row,
     proxyUrl: decryptedProxyUrl,
+    googleCircuitBreakerUntil,
+    googleCircuitBreakerReason,
+    kayakCircuitBreakerUntil,
+    kayakCircuitBreakerReason,
   };
 }
 
@@ -57,24 +80,50 @@ export function getPublicSettings(): PublicScraperSettings {
   const s = getSettings();
   const auth = getAuthConfig();
   const releaseSync = getReleaseSyncState();
-  const circuitBreakerActive = Boolean(
-    s.circuitBreakerUntil && Date.parse(s.circuitBreakerUntil) > Date.now()
+  const googleCircuitBreakerActive = Boolean(
+    s.googleCircuitBreakerUntil &&
+      Date.parse(s.googleCircuitBreakerUntil) > Date.now()
+  );
+  const kayakCircuitBreakerActive = Boolean(
+    s.kayakCircuitBreakerUntil &&
+      Date.parse(s.kayakCircuitBreakerUntil) > Date.now()
   );
 
   return {
     adminUsername: auth.username || 'admin',
     hasAdminPassword: Boolean(auth.passwordHash),
     sessionTtlDays: auth.sessionDurationDays || 30,
-    minJitterMs: s.minJitterMs,
-    maxJitterMs: s.maxJitterMs,
-    settleDelayMs: s.settleDelayMs,
-    maxRequestsPerHour: s.maxRequestsPerHour,
-    maxRequestsPerDay: s.maxRequestsPerDay,
-    cooldownMinutes: s.cooldownMinutes,
+    googleMinJitterMs: s.googleMinJitterMs,
+    googleMaxJitterMs: s.googleMaxJitterMs,
+    googleSettleDelayMs: s.googleSettleDelayMs,
+    googleMaxRequestsPerHour: s.googleMaxRequestsPerHour,
+    googleMaxRequestsPerDay: s.googleMaxRequestsPerDay,
+    googleCooldownMinutes: s.googleCooldownMinutes,
     browserRecycleScrapes: s.browserRecycleScrapes,
-    circuitBreakerActive,
-    circuitBreakerUntil: circuitBreakerActive ? s.circuitBreakerUntil : null,
-    circuitBreakerReason: circuitBreakerActive ? s.circuitBreakerReason : null,
+    googleCircuitBreakerActive,
+    googleCircuitBreakerUntil: googleCircuitBreakerActive
+      ? s.googleCircuitBreakerUntil
+      : null,
+    googleCircuitBreakerReason: googleCircuitBreakerActive
+      ? s.googleCircuitBreakerReason
+      : null,
+    scraperRoutingMode: s.scraperRoutingMode || 'us_ca_google_else_kayak',
+    googleFailbackToKayak: Boolean(s.googleFailbackToKayak),
+    kayakAllowMajorOtas: Boolean(s.kayakAllowMajorOtas),
+    kayakAllowOtherOtas: Boolean(s.kayakAllowOtherOtas),
+    kayakMinJitterMs: s.kayakMinJitterMs,
+    kayakMaxJitterMs: s.kayakMaxJitterMs,
+    kayakSettleDelayMs: s.kayakSettleDelayMs,
+    kayakMaxRequestsPerHour: s.kayakMaxRequestsPerHour,
+    kayakMaxRequestsPerDay: s.kayakMaxRequestsPerDay,
+    kayakCooldownMinutes: s.kayakCooldownMinutes,
+    kayakCircuitBreakerActive,
+    kayakCircuitBreakerUntil: kayakCircuitBreakerActive
+      ? s.kayakCircuitBreakerUntil
+      : null,
+    kayakCircuitBreakerReason: kayakCircuitBreakerActive
+      ? s.kayakCircuitBreakerReason
+      : null,
     globalPaused: Boolean(s.globalPaused),
     globalPausedAt: s.globalPaused ? s.globalPausedAt : null,
     hasProxy: Boolean(s.proxyUrl),
@@ -101,24 +150,56 @@ export function updateGuardrails(input: UpdateGuardrailsInput): ScraperSettings 
   const now = new Date().toISOString();
   db.prepare(
     `UPDATE settings
-     SET minJitterMs = ?,
-         maxJitterMs = ?,
-         settleDelayMs = ?,
-         maxRequestsPerHour = ?,
-         maxRequestsPerDay = ?,
-         cooldownMinutes = ?,
+     SET googleMinJitterMs = ?,
+         googleMaxJitterMs = ?,
+         googleSettleDelayMs = ?,
+         googleMaxRequestsPerHour = ?,
+         googleMaxRequestsPerDay = ?,
+         googleCooldownMinutes = ?,
          browserRecycleScrapes = ?,
+         scraperRoutingMode = ?,
+         googleFailbackToKayak = ?,
+         kayakAllowMajorOtas = ?,
+         kayakAllowOtherOtas = ?,
+         kayakMinJitterMs = ?,
+         kayakMaxJitterMs = ?,
+         kayakSettleDelayMs = ?,
+         kayakMaxRequestsPerHour = ?,
+         kayakMaxRequestsPerDay = ?,
+         kayakCooldownMinutes = ?,
          proxyUrl = ?,
          updatedAt = ?
      WHERE id = 1`
   ).run(
-    input.minJitterMs,
-    input.maxJitterMs,
-    input.settleDelayMs,
-    input.maxRequestsPerHour,
-    input.maxRequestsPerDay,
-    input.cooldownMinutes,
+    input.googleMinJitterMs,
+    input.googleMaxJitterMs,
+    input.googleSettleDelayMs,
+    input.googleMaxRequestsPerHour,
+    input.googleMaxRequestsPerDay,
+    input.googleCooldownMinutes,
     input.browserRecycleScrapes,
+    input.scraperRoutingMode ?? current.scraperRoutingMode,
+    input.googleFailbackToKayak === undefined
+      ? current.googleFailbackToKayak
+      : input.googleFailbackToKayak
+        ? 1
+        : 0,
+    input.kayakAllowMajorOtas === undefined
+      ? current.kayakAllowMajorOtas
+      : input.kayakAllowMajorOtas
+        ? 1
+        : 0,
+    input.kayakAllowOtherOtas === undefined
+      ? current.kayakAllowOtherOtas
+      : input.kayakAllowOtherOtas
+        ? 1
+        : 0,
+    input.kayakMinJitterMs ?? current.kayakMinJitterMs,
+    input.kayakMaxJitterMs ?? current.kayakMaxJitterMs,
+    input.kayakSettleDelayMs ?? current.kayakSettleDelayMs,
+    input.kayakMaxRequestsPerHour ?? current.kayakMaxRequestsPerHour,
+    input.kayakMaxRequestsPerDay ?? current.kayakMaxRequestsPerDay,
+    input.kayakCooldownMinutes ?? current.kayakCooldownMinutes,
     encryptedProxy,
     now
   );
@@ -126,27 +207,52 @@ export function updateGuardrails(input: UpdateGuardrailsInput): ScraperSettings 
   return getSettings();
 }
 
-export function tripCircuitBreaker(reason: string): string {
+export function tripGoogleCircuitBreaker(reason: string): string {
   const current = getSettings();
   const until = new Date(
-    Date.now() + current.cooldownMinutes * 60 * 1000
+    Date.now() + current.googleCooldownMinutes * 60 * 1000
   ).toISOString();
   const now = new Date().toISOString();
 
   db.prepare(
     `UPDATE settings
-     SET circuitBreakerUntil = ?, circuitBreakerReason = ?, updatedAt = ?
+     SET googleCircuitBreakerUntil = ?, googleCircuitBreakerReason = ?, updatedAt = ?
      WHERE id = 1`
   ).run(until, reason, now);
 
   return until;
 }
 
-export function resetCircuitBreaker(): void {
+export function resetGoogleCircuitBreaker(): void {
   const now = new Date().toISOString();
   db.prepare(
     `UPDATE settings
-     SET circuitBreakerUntil = NULL, circuitBreakerReason = NULL, updatedAt = ?
+     SET googleCircuitBreakerUntil = NULL, googleCircuitBreakerReason = NULL, updatedAt = ?
+     WHERE id = 1`
+  ).run(now);
+}
+
+export function tripKayakCircuitBreaker(reason: string): string {
+  const current = getSettings();
+  const until = new Date(
+    Date.now() + current.kayakCooldownMinutes * 60 * 1000
+  ).toISOString();
+  const now = new Date().toISOString();
+
+  db.prepare(
+    `UPDATE settings
+     SET kayakCircuitBreakerUntil = ?, kayakCircuitBreakerReason = ?, updatedAt = ?
+     WHERE id = 1`
+  ).run(until, reason, now);
+
+  return until;
+}
+
+export function resetKayakCircuitBreaker(): void {
+  const now = new Date().toISOString();
+  db.prepare(
+    `UPDATE settings
+     SET kayakCircuitBreakerUntil = NULL, kayakCircuitBreakerReason = NULL, updatedAt = ?
      WHERE id = 1`
   ).run(now);
 }

@@ -1,14 +1,15 @@
 import type { Page } from 'playwright';
 import { insertScrapeLog } from '@/db/logs';
 import { getSettings } from '@/db/settings';
-import type { ScrapeRequest, ScrapeResponse } from '@/types';
+import type { GoogleBaggageCapabilities, RouteItinerary, ScrapeRequest, ScrapeResponse } from '@/types';
 import { formatLocationDisplay } from '@/utils/coLocations';
 import { supportsBasicEconomyExclusion } from '@/utils/northAmericaAirports';
 import { forceRecycleBrowserContext, openIsolatedGooglePage, recordBrowserScrape } from './browserManager';
 import { applyScrapeFilters, extractDs1JsonFromHtml, parseItinerariesFromDom, parseStructuredPayload } from './flightParser';
+import { ensureStandardEconomyFilterActive, isStandardEconomyActiveInDom } from './fareTierGuard';
+import { inspectAndEnsureGoogleBaggageAndCapabilities } from './googleBaggageGuard';
 import { enqueueScrape } from './queueManager';
 import { checkPreScrapeAllowance, inspectForUpstreamBlock } from './rateLimiter';
-import { ensureStandardEconomyFilterActive, isStandardEconomyActiveInDom } from './fareTierGuard';
 import { inspectShoppingResponse } from './shoppingTokenInspector';
 import { buildGoogleFlightsUrl } from './urlBuilder';
 
@@ -104,6 +105,21 @@ async function expandMoreFlightsIfPresent(page: Page): Promise<boolean> {
   return false;
 }
 
+function resolveRequestedDates(req: ScrapeRequest): string[] {
+  const list =
+    Array.isArray(req.departureDates) && req.departureDates.length > 0
+      ? req.departureDates
+      : [req.departureDate];
+  return Array.from(new Set(list.map((d) => d.trim()).filter(Boolean))).sort();
+}
+
+function randomBetween(minMs: number, maxMs: number): number {
+  const safeMin = Math.max(0, Math.floor(minMs));
+  const safeMax = Math.max(safeMin, Math.floor(maxMs));
+  if (safeMax === safeMin) return safeMin;
+  return safeMin + Math.floor(Math.random() * (safeMax - safeMin + 1));
+}
+
 async function performBrowserScrape(
   req: ScrapeRequest,
   apiKeyId: number | null
@@ -111,6 +127,11 @@ async function performBrowserScrape(
   const startedAt = Date.now();
   const routeLabel = `${formatLocationDisplay(req.origin)} -> ${formatLocationDisplay(req.destination)}`;
   const flightLabel = formatFlightLogLabel(req);
+  const requestedDates = resolveRequestedDates(req);
+  const dateLogLabel = requestedDates.join(',');
+  const passengers = Math.max(1, Math.min(9, Math.round(req.passengers ?? 1)));
+  const carryOnBags = Math.max(0, Math.min(1, Math.round(req.carryOnBags ?? 0)));
+  const checkedBags = Math.max(0, Math.min(2, Math.round(req.checkedBags ?? 0)));
 
   // Re-check global pause, rate limits & circuit breaker immediately before launching a page
   const preCheck = checkPreScrapeAllowance();
@@ -122,6 +143,7 @@ async function performBrowserScrape(
     const response: ScrapeResponse = {
       status,
       price: null,
+      totalPrice: null,
       currency: req.currency,
       leadingAirline: null,
       leadingFlightNumber: null,
@@ -131,16 +153,27 @@ async function performBrowserScrape(
         durationMs,
         retryAfter: preCheck.retryAfter,
         rawPayload: null,
+        provider: 'google',
+        jitterMs: 0,
+        navigationsRun: 0,
+        passengers,
+        carryOnBags,
+        checkedBags,
+        requestedDates,
       },
     };
 
     insertScrapeLog({
       apiKeyId,
+      provider: 'google',
       route: routeLabel,
       flightNumber: flightLabel,
-      departureDate: req.departureDate,
+      departureDate: dateLogLabel,
       cabinClass: req.cabinClass,
       fareTier: req.fareTier,
+      passengers,
+      carryOnBags,
+      checkedBags,
       status,
       statusCode: httpStatus,
       itineraryCount: 0,
@@ -157,17 +190,19 @@ async function performBrowserScrape(
   const settings = getSettings();
   const requireBasicExclusion =
     req.cabinClass === 'economy' && req.fareTier === 'Standard';
-  const targetUrl = buildGoogleFlightsUrl(req, {
-    excludeBasicEconomy: requireBasicExclusion,
-  });
   let interceptedPayloads: string[] = [];
+  let totalJitterMs = 0;
+  let navigationsRun = 0;
   let page: Page | null = null;
 
   const runNavigationAttempt = async (
     activePage: Page,
     navigationUrl: string,
-    enforceBasicExclusion: boolean
+    enforceBasicExclusion: boolean,
+    dateReq: ScrapeRequest,
+    targetDate: string
   ) => {
+    navigationsRun += 1;
     const postFilterShoppingPayloads: string[] = [];
     const allShoppingPayloads: string[] = [];
     const otherDataPayloads: string[] = [];
@@ -270,7 +305,7 @@ async function performBrowserScrape(
         )
         .catch(() => null);
 
-      await activePage.waitForTimeout(settings.settleDelayMs);
+      await activePage.waitForTimeout(settings.googleSettleDelayMs);
       await flushPendingShoppingReads();
 
       let html = await activePage.content();
@@ -341,7 +376,11 @@ async function performBrowserScrape(
       let { structured: structuredCandidates, diagnostic: rawDiagnosticPayloads } =
         buildCandidates(postFilterShoppingPayloads, ds1Payload, initialDomStandard);
 
-      let extracted = parseStructuredPayload(structuredCandidates, req);
+      let extracted = parseStructuredPayload(
+        structuredCandidates,
+        dateReq,
+        targetDate
+      );
 
       // UI filter recovery: only if initial extraction yielded 0 itineraries and no verified
       // post-filter XHR arrived, verify/activate the UI filter and await its response.
@@ -354,7 +393,7 @@ async function performBrowserScrape(
           .waitForResponse(
             (res) =>
               res.url().includes('GetShoppingResults') && res.status() === 200,
-            { timeout: Math.max(settings.settleDelayMs * 2, 5000) }
+            { timeout: Math.max(settings.googleSettleDelayMs * 2, 5000) }
           )
           .catch(() => null);
         const uiActivated =
@@ -371,24 +410,67 @@ async function performBrowserScrape(
           );
           structuredCandidates = rebuilt.structured;
           rawDiagnosticPayloads = rebuilt.diagnostic;
-          extracted = parseStructuredPayload(structuredCandidates, req);
+          extracted = parseStructuredPayload(
+            structuredCandidates,
+            dateReq,
+            targetDate
+          );
+        }
+      }
+
+      // Inspect/apply Google Flights hydrated "Bags" popover and emit deterministic capability flags
+      const preBagAllLen = allShoppingPayloads.length;
+      const preBagFilteredLen = postFilterShoppingPayloads.length;
+      const capabilities: GoogleBaggageCapabilities =
+        await inspectAndEnsureGoogleBaggageAndCapabilities(
+          activePage,
+          dateReq,
+          { enforceBasicExclusion }
+        );
+
+      if (capabilities.triggeredUiBagUpdate) {
+        await activePage
+          .waitForResponse(
+            (res) =>
+              res.url().includes('GetShoppingResults') && res.status() === 200,
+            { timeout: Math.max(settings.googleSettleDelayMs * 2, 6000) }
+          )
+          .catch(() => null);
+        await activePage.waitForTimeout(settings.googleSettleDelayMs);
+        await flushPendingShoppingReads();
+
+        const postBagFiltered = postFilterShoppingPayloads.slice(preBagFilteredLen);
+        const postBagAll = allShoppingPayloads.slice(preBagAllLen);
+        const postBagCandidates =
+          enforceBasicExclusion && postBagFiltered.length > 0
+            ? postBagFiltered
+            : postBagAll;
+
+        if (postBagCandidates.length > 0) {
+          structuredCandidates = postBagCandidates;
+          rawDiagnosticPayloads = postBagCandidates;
+          extracted = parseStructuredPayload(
+            structuredCandidates,
+            dateReq,
+            targetDate
+          );
         }
       }
 
       // Expand collapsed "View more flights" ("Other flights") whenever layovers are allowed
       // so 2-stop (3-leg) and 3-stop (4-leg) itineraries are included in route and leg searches.
       const needsSpecificFlightMatch = Boolean(
-        (req.legs && req.legs.length >= 2) || req.flightNumber
+        (dateReq.legs && dateReq.legs.length >= 2) || dateReq.flightNumber
       );
       if (
-        req.maxStops !== 0 &&
+        dateReq.maxStops !== 0 &&
         (extracted.length > 0 || needsSpecificFlightMatch)
       ) {
         const prevShoppingCount = allShoppingPayloads.length;
         const prevValidCount = enforceBasicExclusion
           ? postFilterShoppingPayloads.length
           : allShoppingPayloads.length;
-        const expandTimeoutMs = Math.max(settings.settleDelayMs * 2, 10000);
+        const expandTimeoutMs = Math.max(settings.googleSettleDelayMs * 2, 10000);
         const moreRequestPromise = activePage
           .waitForRequest(
             (r) => r.url().includes('GetShoppingResults'),
@@ -430,9 +512,15 @@ async function performBrowserScrape(
                 ds1Payload,
                 domStandardAfterExpand
               );
-              structuredCandidates = rebuiltAfterExpand.structured;
+              structuredCandidates = capabilities.triggeredUiBagUpdate
+                ? rebuiltAfterExpand.structured.filter((chunk) => chunk !== ds1Payload)
+                : rebuiltAfterExpand.structured;
               rawDiagnosticPayloads = rebuiltAfterExpand.diagnostic;
-              extracted = parseStructuredPayload(structuredCandidates, req);
+              extracted = parseStructuredPayload(
+                structuredCandidates,
+                dateReq,
+                targetDate
+              );
             }
           }
         } finally {
@@ -458,7 +546,7 @@ async function performBrowserScrape(
 
       const missingSpecificTarget =
         needsSpecificFlightMatch &&
-        applyScrapeFilters(extracted, req).length === 0 &&
+        applyScrapeFilters(extracted, dateReq).length === 0 &&
         (moreXhrFailed || sawShoppingError);
 
       const shouldRetry =
@@ -477,6 +565,7 @@ async function performBrowserScrape(
           allShoppingPayloads.length - postFilterShoppingPayloads.length
         ),
         domStandard,
+        capabilities,
       };
     } finally {
       activePage.off('response', onResponse);
@@ -488,199 +577,283 @@ async function performBrowserScrape(
     page.setDefaultTimeout(HARD_SCRAPE_TIMEOUT_MS);
     page.setDefaultNavigationTimeout(HARD_SCRAPE_TIMEOUT_MS);
 
-    const maxNavigationAttempts = 3;
-    let primaryAttemptsRun = 1;
-    let primaryAttempt = await runNavigationAttempt(
-      page,
-      targetUrl,
-      requireBasicExclusion
-    );
-    let bestNonEmptyAttempt =
-      primaryAttempt.itineraries.length > 0 ? primaryAttempt : null;
+    const allItineraries: RouteItinerary[] = [];
+    const allFailbackReasons = new Set<string>();
+    let anyConfirmedEmpty = false;
+    let sawAnyShoppingError = false;
+    let totalUnfilteredShoppingCount = 0;
+    let domStandardConfirmed = false;
+    let attemptsRun = 0;
 
-    for (
-      let attempt = 2;
-      attempt <= maxNavigationAttempts &&
-      primaryAttempt.shouldRetry &&
-      primaryAttempt.httpStatus !== 429 &&
-      primaryAttempt.httpStatus !== 403;
-      attempt++
-    ) {
-      await page.close().catch(() => null);
-      page = null;
-
-      if (primaryAttempt.sawShoppingError || primaryAttempt.itineraries.length === 0) {
-        await forceRecycleBrowserContext();
+    for (let dateIdx = 0; dateIdx < requestedDates.length; dateIdx++) {
+      const targetDate = requestedDates[dateIdx];
+      if (dateIdx > 0) {
+        const waitMs = randomBetween(
+          settings.googleMinJitterMs,
+          settings.googleMaxJitterMs
+        );
+        totalJitterMs += waitMs;
+        await new Promise((resolve) => setTimeout(resolve, waitMs));
       }
 
-      const retryBackoffMs = 1500 + Math.floor(Math.random() * 1000);
-      await new Promise((resolve) => setTimeout(resolve, retryBackoffMs));
+      const dateReq: ScrapeRequest = {
+        ...req,
+        departureDate: targetDate,
+        departureDates: [targetDate],
+      };
+      const targetUrl = buildGoogleFlightsUrl(dateReq, {
+        excludeBasicEconomy: requireBasicExclusion,
+        departureDateOverride: targetDate,
+      });
 
-      page = await openIsolatedGooglePage();
-      page.setDefaultTimeout(HARD_SCRAPE_TIMEOUT_MS);
-      page.setDefaultNavigationTimeout(HARD_SCRAPE_TIMEOUT_MS);
-
-      primaryAttemptsRun = attempt;
-      primaryAttempt = await runNavigationAttempt(
+      const maxNavigationAttempts = 3;
+      let dateAttemptsRun = 1;
+      let primaryAttempt = await runNavigationAttempt(
         page,
         targetUrl,
-        requireBasicExclusion
+        requireBasicExclusion,
+        dateReq,
+        targetDate
       );
-      if (
-        primaryAttempt.itineraries.length >
-        (bestNonEmptyAttempt?.itineraries.length ?? 0)
+      let bestNonEmptyAttempt =
+        primaryAttempt.itineraries.length > 0 ? primaryAttempt : null;
+
+      for (
+        let attempt = 2;
+        attempt <= maxNavigationAttempts &&
+        primaryAttempt.shouldRetry &&
+        primaryAttempt.httpStatus !== 429 &&
+        primaryAttempt.httpStatus !== 403;
+        attempt++
       ) {
-        bestNonEmptyAttempt = primaryAttempt;
+        await page.close().catch(() => null);
+        page = null;
+
+        if (
+          primaryAttempt.sawShoppingError ||
+          primaryAttempt.itineraries.length === 0
+        ) {
+          await forceRecycleBrowserContext();
+        }
+
+        const retryBackoffMs = 1500 + Math.floor(Math.random() * 1000);
+        totalJitterMs += retryBackoffMs;
+        await new Promise((resolve) => setTimeout(resolve, retryBackoffMs));
+
+        page = await openIsolatedGooglePage();
+        page.setDefaultTimeout(HARD_SCRAPE_TIMEOUT_MS);
+        page.setDefaultNavigationTimeout(HARD_SCRAPE_TIMEOUT_MS);
+
+        dateAttemptsRun = attempt;
+        primaryAttempt = await runNavigationAttempt(
+          page,
+          targetUrl,
+          requireBasicExclusion,
+          dateReq,
+          targetDate
+        );
+        if (
+          primaryAttempt.itineraries.length >
+          (bestNonEmptyAttempt?.itineraries.length ?? 0)
+        ) {
+          bestNonEmptyAttempt = primaryAttempt;
+        }
       }
-    }
 
-    if (primaryAttempt.itineraries.length === 0 && bestNonEmptyAttempt) {
-      primaryAttempt = bestNonEmptyAttempt;
-    }
-    let itineraries = primaryAttempt.itineraries;
-    interceptedPayloads = primaryAttempt.rawPayloads;
-    let confirmedEmptyResults = primaryAttempt.confirmedEmptyResults;
-    let sawShoppingError = primaryAttempt.sawShoppingError;
-    let unfilteredShoppingCount = primaryAttempt.unfilteredShoppingCount;
-    let domStandardConfirmed = primaryAttempt.domStandard;
-    let attemptsRun = primaryAttemptsRun;
-
-    if (itineraries.length === 0) {
-      const domAllowed =
-        !requireBasicExclusion ||
-        domStandardConfirmed ||
-        (await isStandardEconomyActiveInDom(page));
-      if (domAllowed) {
-        itineraries = await parseItinerariesFromDom(page, req);
+      if (primaryAttempt.itineraries.length === 0 && bestNonEmptyAttempt) {
+        primaryAttempt = bestNonEmptyAttempt;
       }
-    }
 
-    const blockCheck = await inspectForUpstreamBlock(
-      page,
-      primaryAttempt.httpStatus,
-      itineraries.length > 0
-    );
+      let dateItineraries = primaryAttempt.itineraries;
+      interceptedPayloads.push(...primaryAttempt.rawPayloads);
+      for (const reason of primaryAttempt.capabilities.failbackReasons) {
+        allFailbackReasons.add(reason);
+      }
+      if (primaryAttempt.confirmedEmptyResults) anyConfirmedEmpty = true;
+      if (primaryAttempt.sawShoppingError) sawAnyShoppingError = true;
+      totalUnfilteredShoppingCount += primaryAttempt.unfilteredShoppingCount;
+      if (primaryAttempt.domStandard) domStandardConfirmed = true;
+      attemptsRun += dateAttemptsRun;
 
-    if (blockCheck.blocked) {
-      const durationMs = Date.now() - startedAt;
-      const response: ScrapeResponse = {
-        status: 'RateLimited',
-        price: null,
-        currency: req.currency,
-        leadingAirline: null,
-        leadingFlightNumber: null,
-        itineraries: [],
-        errorMessage: blockCheck.reason,
-        meta: {
-          durationMs,
-          retryAfter: blockCheck.retryAfter,
-          rawPayload: req.includeRaw
-            ? truncateRawPayload(interceptedPayloads)
-            : null,
-        },
-      };
+      if (dateItineraries.length === 0) {
+        const domAllowed =
+          !requireBasicExclusion ||
+          primaryAttempt.domStandard ||
+          (await isStandardEconomyActiveInDom(page));
+        if (domAllowed) {
+          dateItineraries = await parseItinerariesFromDom(
+            page,
+            dateReq,
+            targetDate
+          );
+        }
+      }
 
-      insertScrapeLog({
-        apiKeyId,
-        route: routeLabel,
-        flightNumber: flightLabel,
-        departureDate: req.departureDate,
-        cabinClass: req.cabinClass,
-        fareTier: req.fareTier,
-        status: 'RateLimited',
-        statusCode: 429,
-        itineraryCount: 0,
-        lowestPrice: null,
-        currency: req.currency,
-        errorMessage: blockCheck.reason,
-        durationMs,
-        queriedAt: new Date().toISOString(),
-      });
-
-      return { httpStatus: 429, response };
-    }
-
-    // Google Flights natively supports "Economy (exclude Basic)" on US, US-territory, and Canadian routes.
-    // Only run a fallback navigation on routes outside US/US-territories/Canada where Google does not
-    // support excludeBasicEconomy and returned 0 results on the primary attempt.
-    if (
-      itineraries.length === 0 &&
-      req.cabinClass === 'economy' &&
-      req.fareTier === 'Standard' &&
-      !supportsBasicEconomyExclusion(req.origin, req.destination)
-    ) {
-      const fallbackUrl = buildGoogleFlightsUrl(req, {
-        excludeBasicEconomy: false,
-      });
-      const fallbackAttempt = await runNavigationAttempt(
+      const blockCheck = await inspectForUpstreamBlock(
         page,
-        fallbackUrl,
-        false
-      );
-      itineraries = fallbackAttempt.itineraries;
-      interceptedPayloads = fallbackAttempt.rawPayloads;
-      confirmedEmptyResults = fallbackAttempt.confirmedEmptyResults;
-      sawShoppingError = fallbackAttempt.sawShoppingError;
-      unfilteredShoppingCount = fallbackAttempt.unfilteredShoppingCount;
-      domStandardConfirmed = fallbackAttempt.domStandard;
-      attemptsRun += 1;
-
-      const fallbackBlockCheck = await inspectForUpstreamBlock(
-        page,
-        fallbackAttempt.httpStatus,
-        itineraries.length > 0
+        primaryAttempt.httpStatus,
+        dateItineraries.length > 0
       );
 
-      if (fallbackBlockCheck.blocked) {
+      if (blockCheck.blocked) {
         const durationMs = Date.now() - startedAt;
         const response: ScrapeResponse = {
           status: 'RateLimited',
           price: null,
+          totalPrice: null,
           currency: req.currency,
           leadingAirline: null,
           leadingFlightNumber: null,
           itineraries: [],
-          errorMessage: fallbackBlockCheck.reason,
+          errorMessage: blockCheck.reason,
           meta: {
             durationMs,
-            retryAfter: fallbackBlockCheck.retryAfter,
+            retryAfter: blockCheck.retryAfter,
             rawPayload: req.includeRaw
               ? truncateRawPayload(interceptedPayloads)
               : null,
+            provider: 'google',
+            failbackUsed: false,
+            failbackReasons: Array.from(allFailbackReasons),
+            jitterMs: totalJitterMs,
+            navigationsRun,
+            passengers,
+            carryOnBags,
+            checkedBags,
+            requestedDates,
           },
         };
 
         insertScrapeLog({
           apiKeyId,
+          provider: 'google',
           route: routeLabel,
           flightNumber: flightLabel,
-          departureDate: req.departureDate,
+          departureDate: dateLogLabel,
           cabinClass: req.cabinClass,
           fareTier: req.fareTier,
+          passengers,
+          carryOnBags,
+          checkedBags,
           status: 'RateLimited',
           statusCode: 429,
           itineraryCount: 0,
           lowestPrice: null,
           currency: req.currency,
-          errorMessage: fallbackBlockCheck.reason,
+          errorMessage: blockCheck.reason,
           durationMs,
           queriedAt: new Date().toISOString(),
         });
 
         return { httpStatus: 429, response };
       }
+
+      // Google Flights natively supports "Economy (exclude Basic)" on US, US-territory, and Canadian routes.
+      // Only run a fallback navigation on routes outside US/US-territories/Canada where Google does not
+      // support excludeBasicEconomy and returned 0 results on the primary attempt.
+      if (
+        dateItineraries.length === 0 &&
+        req.cabinClass === 'economy' &&
+        req.fareTier === 'Standard' &&
+        !supportsBasicEconomyExclusion(req.origin, req.destination)
+      ) {
+        const fallbackUrl = buildGoogleFlightsUrl(dateReq, {
+          excludeBasicEconomy: false,
+          departureDateOverride: targetDate,
+        });
+        const fallbackAttempt = await runNavigationAttempt(
+          page,
+          fallbackUrl,
+          false,
+          dateReq,
+          targetDate
+        );
+        dateItineraries = fallbackAttempt.itineraries;
+        interceptedPayloads.push(...fallbackAttempt.rawPayloads);
+        if (fallbackAttempt.confirmedEmptyResults) anyConfirmedEmpty = true;
+        if (fallbackAttempt.sawShoppingError) sawAnyShoppingError = true;
+        totalUnfilteredShoppingCount += fallbackAttempt.unfilteredShoppingCount;
+        if (fallbackAttempt.domStandard) domStandardConfirmed = true;
+        attemptsRun += 1;
+
+        const fallbackBlockCheck = await inspectForUpstreamBlock(
+          page,
+          fallbackAttempt.httpStatus,
+          dateItineraries.length > 0
+        );
+
+        if (fallbackBlockCheck.blocked) {
+          const durationMs = Date.now() - startedAt;
+          const response: ScrapeResponse = {
+            status: 'RateLimited',
+            price: null,
+            totalPrice: null,
+            currency: req.currency,
+            leadingAirline: null,
+            leadingFlightNumber: null,
+            itineraries: [],
+            errorMessage: fallbackBlockCheck.reason,
+            meta: {
+              durationMs,
+              retryAfter: fallbackBlockCheck.retryAfter,
+              rawPayload: req.includeRaw
+                ? truncateRawPayload(interceptedPayloads)
+                : null,
+              provider: 'google',
+              failbackUsed: false,
+              failbackReasons: Array.from(allFailbackReasons),
+              jitterMs: totalJitterMs,
+              navigationsRun,
+              passengers,
+              carryOnBags,
+              checkedBags,
+              requestedDates,
+            },
+          };
+
+          insertScrapeLog({
+            apiKeyId,
+            provider: 'google',
+            route: routeLabel,
+            flightNumber: flightLabel,
+            departureDate: dateLogLabel,
+            cabinClass: req.cabinClass,
+            fareTier: req.fareTier,
+            passengers,
+            carryOnBags,
+            checkedBags,
+            status: 'RateLimited',
+            statusCode: 429,
+            itineraryCount: 0,
+            lowestPrice: null,
+            currency: req.currency,
+            errorMessage: fallbackBlockCheck.reason,
+            durationMs,
+            queriedAt: new Date().toISOString(),
+          });
+
+          return { httpStatus: 429, response };
+        }
+      }
+
+      allItineraries.push(...dateItineraries);
     }
 
-    const rawItineraryCount = itineraries.length;
-    const filtered = applyScrapeFilters(itineraries, req);
+    const rawItineraryCount = allItineraries.length;
+    const filtered = applyScrapeFilters(allItineraries, {
+      ...req,
+      departureDates: requestedDates,
+    });
     const durationMs = Date.now() - startedAt;
+    const failbackReasonsList = Array.from(allFailbackReasons);
 
     if (filtered.length === 0) {
-      if (rawItineraryCount === 0 && !confirmedEmptyResults) {
-        const emptyDiagnostic = `Google Flights returned 0 parseable itineraries across ${attemptsRun} attempt(s) without an empty-results notice (shoppingError=${sawShoppingError}, unfilteredXhrs=${unfilteredShoppingCount}, domStandard=${domStandardConfirmed}).`;
+      if (rawItineraryCount === 0 && !anyConfirmedEmpty) {
+        const emptyDiagnostic = `Google Flights returned 0 parseable itineraries across ${attemptsRun} attempt(s) without an empty-results notice (shoppingError=${sawAnyShoppingError}, unfilteredXhrs=${totalUnfilteredShoppingCount}, domStandard=${domStandardConfirmed}).`;
         const response: ScrapeResponse = {
           status: 'Error',
           price: null,
+          totalPrice: null,
           currency: req.currency,
           leadingAirline: null,
           leadingFlightNumber: null,
@@ -692,16 +865,29 @@ async function performBrowserScrape(
             rawPayload: req.includeRaw
               ? truncateRawPayload(interceptedPayloads)
               : null,
+            provider: 'google',
+            failbackUsed: false,
+            failbackReasons: failbackReasonsList,
+            jitterMs: totalJitterMs,
+            navigationsRun,
+            passengers,
+            carryOnBags,
+            checkedBags,
+            requestedDates,
           },
         };
 
         insertScrapeLog({
           apiKeyId,
+          provider: 'google',
           route: routeLabel,
           flightNumber: flightLabel,
-          departureDate: req.departureDate,
+          departureDate: dateLogLabel,
           cabinClass: req.cabinClass,
           fareTier: req.fareTier,
+          passengers,
+          carryOnBags,
+          checkedBags,
           status: 'Error',
           statusCode: 502,
           itineraryCount: 0,
@@ -723,6 +909,7 @@ async function performBrowserScrape(
       const response: ScrapeResponse = {
         status: 'SoldOut',
         price: null,
+        totalPrice: null,
         currency: req.currency,
         leadingAirline: null,
         leadingFlightNumber: null,
@@ -734,16 +921,29 @@ async function performBrowserScrape(
           rawPayload: req.includeRaw
             ? truncateRawPayload(interceptedPayloads)
             : null,
+          provider: 'google',
+          failbackUsed: false,
+          failbackReasons: failbackReasonsList,
+          jitterMs: totalJitterMs,
+          navigationsRun,
+          passengers,
+          carryOnBags,
+          checkedBags,
+          requestedDates,
         },
       };
 
       insertScrapeLog({
         apiKeyId,
+        provider: 'google',
         route: routeLabel,
         flightNumber: flightLabel,
-        departureDate: req.departureDate,
+        departureDate: dateLogLabel,
         cabinClass: req.cabinClass,
         fareTier: req.fareTier,
+        passengers,
+        carryOnBags,
+        checkedBags,
         status: 'SoldOut',
         statusCode: 200,
         itineraryCount: 0,
@@ -758,9 +958,12 @@ async function performBrowserScrape(
     }
 
     const best = filtered[0];
+    const bestTotalPrice =
+      best.totalPrice ?? Math.round(best.price * passengers * 100) / 100;
     const response: ScrapeResponse = {
       status: 'Success',
       price: best.price,
+      totalPrice: bestTotalPrice,
       currency: req.currency,
       leadingAirline: best.airline,
       leadingFlightNumber: best.flightNumber || null,
@@ -772,16 +975,29 @@ async function performBrowserScrape(
         rawPayload: req.includeRaw
           ? truncateRawPayload(interceptedPayloads)
           : null,
+        provider: 'google',
+        failbackUsed: false,
+        failbackReasons: failbackReasonsList,
+        jitterMs: totalJitterMs,
+        navigationsRun,
+        passengers,
+        carryOnBags,
+        checkedBags,
+        requestedDates,
       },
     };
 
     insertScrapeLog({
       apiKeyId,
+      provider: 'google',
       route: routeLabel,
       flightNumber: flightLabel,
-      departureDate: req.departureDate,
+      departureDate: dateLogLabel,
       cabinClass: req.cabinClass,
       fareTier: req.fareTier,
+      passengers,
+      carryOnBags,
+      checkedBags,
       status: 'Success',
       statusCode: 200,
       itineraryCount: filtered.length,
@@ -803,6 +1019,7 @@ async function performBrowserScrape(
     const response: ScrapeResponse = {
       status: 'Error',
       price: null,
+      totalPrice: null,
       currency: req.currency,
       leadingAirline: null,
       leadingFlightNumber: null,
@@ -814,16 +1031,27 @@ async function performBrowserScrape(
         rawPayload: req.includeRaw
           ? truncateRawPayload(interceptedPayloads)
           : null,
+        provider: 'google',
+        jitterMs: totalJitterMs,
+        navigationsRun,
+        passengers,
+        carryOnBags,
+        checkedBags,
+        requestedDates,
       },
     };
 
     insertScrapeLog({
       apiKeyId,
+      provider: 'google',
       route: routeLabel,
       flightNumber: flightLabel,
-      departureDate: req.departureDate,
+      departureDate: dateLogLabel,
       cabinClass: req.cabinClass,
       fareTier: req.fareTier,
+      passengers,
+      carryOnBags,
+      checkedBags,
       status: 'Error',
       statusCode: httpStatus,
       itineraryCount: 0,
@@ -855,10 +1083,15 @@ export async function executeQueuedScrape(
     const httpStatus = isPaused ? 503 : 429;
     const routeLabel = `${formatLocationDisplay(req.origin)} -> ${formatLocationDisplay(req.destination)}`;
     const flightLabel = formatFlightLogLabel(req);
+    const requestedDates = resolveRequestedDates(req);
+    const passengers = Math.max(1, Math.min(9, Math.round(req.passengers ?? 1)));
+    const carryOnBags = Math.max(0, Math.min(1, Math.round(req.carryOnBags ?? 0)));
+    const checkedBags = Math.max(0, Math.min(2, Math.round(req.checkedBags ?? 0)));
 
     const response: ScrapeResponse = {
       status,
       price: null,
+      totalPrice: null,
       currency: req.currency,
       leadingAirline: null,
       leadingFlightNumber: null,
@@ -868,16 +1101,27 @@ export async function executeQueuedScrape(
         durationMs: 0,
         retryAfter: immediateCheck.retryAfter,
         rawPayload: null,
+        provider: 'google',
+        jitterMs: 0,
+        navigationsRun: 0,
+        passengers,
+        carryOnBags,
+        checkedBags,
+        requestedDates,
       },
     };
 
     insertScrapeLog({
       apiKeyId,
+      provider: 'google',
       route: routeLabel,
       flightNumber: flightLabel,
-      departureDate: req.departureDate,
+      departureDate: requestedDates.join(','),
       cabinClass: req.cabinClass,
       fareTier: req.fareTier,
+      passengers,
+      carryOnBags,
+      checkedBags,
       status,
       statusCode: httpStatus,
       itineraryCount: 0,

@@ -1,15 +1,27 @@
 export const SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS settings (
     id INTEGER PRIMARY KEY CHECK (id = 1),
-    minJitterMs INTEGER NOT NULL DEFAULT 4000 CHECK (minJitterMs >= 500 AND minJitterMs <= 60000),
-    maxJitterMs INTEGER NOT NULL DEFAULT 9000 CHECK (maxJitterMs >= minJitterMs AND maxJitterMs <= 120000),
-    settleDelayMs INTEGER NOT NULL DEFAULT 2500 CHECK (settleDelayMs >= 500 AND settleDelayMs <= 30000),
-    maxRequestsPerHour INTEGER NOT NULL DEFAULT 20 CHECK (maxRequestsPerHour >= 1 AND maxRequestsPerHour <= 500),
-    maxRequestsPerDay INTEGER NOT NULL DEFAULT 150 CHECK (maxRequestsPerDay >= maxRequestsPerHour AND maxRequestsPerDay <= 5000),
-    cooldownMinutes INTEGER NOT NULL DEFAULT 60 CHECK (cooldownMinutes >= 1 AND cooldownMinutes <= 1440),
+    googleMinJitterMs INTEGER NOT NULL DEFAULT 4000 CHECK (googleMinJitterMs >= 500 AND googleMinJitterMs <= 60000),
+    googleMaxJitterMs INTEGER NOT NULL DEFAULT 9000 CHECK (googleMaxJitterMs >= googleMinJitterMs AND googleMaxJitterMs <= 120000),
+    googleSettleDelayMs INTEGER NOT NULL DEFAULT 2500 CHECK (googleSettleDelayMs >= 500 AND googleSettleDelayMs <= 30000),
+    googleMaxRequestsPerHour INTEGER NOT NULL DEFAULT 20 CHECK (googleMaxRequestsPerHour >= 1 AND googleMaxRequestsPerHour <= 500),
+    googleMaxRequestsPerDay INTEGER NOT NULL DEFAULT 150 CHECK (googleMaxRequestsPerDay >= googleMaxRequestsPerHour AND googleMaxRequestsPerDay <= 5000),
+    googleCooldownMinutes INTEGER NOT NULL DEFAULT 60 CHECK (googleCooldownMinutes >= 1 AND googleCooldownMinutes <= 1440),
     browserRecycleScrapes INTEGER NOT NULL DEFAULT 100 CHECK (browserRecycleScrapes >= 10 AND browserRecycleScrapes <= 1000),
-    circuitBreakerUntil TEXT,
-    circuitBreakerReason TEXT,
+    googleCircuitBreakerUntil TEXT,
+    googleCircuitBreakerReason TEXT,
+    scraperRoutingMode TEXT NOT NULL DEFAULT 'us_ca_google_else_kayak' CHECK (scraperRoutingMode IN ('us_ca_google_else_kayak', 'google_only', 'kayak_only', 'both')),
+    googleFailbackToKayak INTEGER NOT NULL DEFAULT 1 CHECK (googleFailbackToKayak IN (0, 1)),
+    kayakAllowMajorOtas INTEGER NOT NULL DEFAULT 0 CHECK (kayakAllowMajorOtas IN (0, 1)),
+    kayakAllowOtherOtas INTEGER NOT NULL DEFAULT 0 CHECK (kayakAllowOtherOtas IN (0, 1)),
+    kayakMinJitterMs INTEGER NOT NULL DEFAULT 5000 CHECK (kayakMinJitterMs >= 500 AND kayakMinJitterMs <= 60000),
+    kayakMaxJitterMs INTEGER NOT NULL DEFAULT 12000 CHECK (kayakMaxJitterMs >= kayakMinJitterMs AND kayakMaxJitterMs <= 120000),
+    kayakSettleDelayMs INTEGER NOT NULL DEFAULT 3500 CHECK (kayakSettleDelayMs >= 500 AND kayakSettleDelayMs <= 30000),
+    kayakMaxRequestsPerHour INTEGER NOT NULL DEFAULT 15 CHECK (kayakMaxRequestsPerHour >= 1 AND kayakMaxRequestsPerHour <= 500),
+    kayakMaxRequestsPerDay INTEGER NOT NULL DEFAULT 100 CHECK (kayakMaxRequestsPerDay >= kayakMaxRequestsPerHour AND kayakMaxRequestsPerDay <= 5000),
+    kayakCooldownMinutes INTEGER NOT NULL DEFAULT 90 CHECK (kayakCooldownMinutes >= 1 AND kayakCooldownMinutes <= 1440),
+    kayakCircuitBreakerUntil TEXT,
+    kayakCircuitBreakerReason TEXT,
     globalPaused INTEGER NOT NULL DEFAULT 0 CHECK (globalPaused IN (0, 1)),
     globalPausedAt TEXT,
     proxyUrl TEXT,
@@ -93,11 +105,15 @@ CREATE TABLE IF NOT EXISTS api_keys (
 CREATE TABLE IF NOT EXISTS scrape_logs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     apiKeyId INTEGER,
+    provider TEXT NOT NULL DEFAULT 'google' CHECK (provider IN ('google', 'kayak')),
     route TEXT NOT NULL,
     flightNumber TEXT,
     departureDate TEXT NOT NULL,
     cabinClass TEXT NOT NULL,
     fareTier TEXT NOT NULL,
+    passengers INTEGER NOT NULL DEFAULT 1 CHECK (passengers >= 1 AND passengers <= 9),
+    carryOnBags INTEGER NOT NULL DEFAULT 0 CHECK (carryOnBags >= 0 AND carryOnBags <= 1),
+    checkedBags INTEGER NOT NULL DEFAULT 0 CHECK (checkedBags >= 0 AND checkedBags <= 2),
     status TEXT NOT NULL CHECK (status IN ('Success', 'SoldOut', 'RateLimited', 'Paused', 'Error')),
     statusCode INTEGER NOT NULL,
     itineraryCount INTEGER NOT NULL DEFAULT 0 CHECK (itineraryCount >= 0),
@@ -111,6 +127,7 @@ CREATE TABLE IF NOT EXISTS scrape_logs (
 
 CREATE INDEX IF NOT EXISTS idx_scrape_logs_queried_id ON scrape_logs(queriedAt DESC, id DESC);
 CREATE INDEX IF NOT EXISTS idx_scrape_logs_api_key_queried_at ON scrape_logs(apiKeyId, queriedAt DESC);
+CREATE INDEX IF NOT EXISTS idx_scrape_logs_provider_queried ON scrape_logs(provider, queriedAt DESC);
 CREATE INDEX IF NOT EXISTS idx_api_keys_hash ON api_keys(keyHash);
 CREATE INDEX IF NOT EXISTS idx_admin_sessions_token_hash ON admin_sessions(tokenHash);
 CREATE INDEX IF NOT EXISTS idx_admin_sessions_expires_at ON admin_sessions(expiresAt);

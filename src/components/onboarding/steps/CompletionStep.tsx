@@ -47,7 +47,7 @@ export default function CompletionStep({
     },
     {
       label: 'Anti-Bot Guardrails',
-      detail: `${settings.minJitterMs}–${settings.maxJitterMs}ms jitter · ${settings.maxRequestsPerHour}/hr & ${settings.maxRequestsPerDay}/day caps · ${settings.cooldownMinutes}m cooldown`,
+      detail: `${settings.googleMinJitterMs}–${settings.googleMaxJitterMs}ms jitter · ${settings.googleMaxRequestsPerHour}/hr & ${settings.googleMaxRequestsPerDay}/day caps · ${settings.googleCooldownMinutes}m cooldown`,
       ready: true,
       tab: 'guardrails',
     },

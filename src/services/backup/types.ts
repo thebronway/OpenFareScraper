@@ -5,7 +5,15 @@ export interface BackupScopeOptions {
   logs: boolean;
 }
 
+import type { ScraperProvider, ScraperRoutingMode } from '@/types';
+
 export interface BackupSettingsPayload {
+  googleMinJitterMs?: number;
+  googleMaxJitterMs?: number;
+  googleSettleDelayMs?: number;
+  googleMaxRequestsPerHour?: number;
+  googleMaxRequestsPerDay?: number;
+  googleCooldownMinutes?: number;
   minJitterMs?: number;
   maxJitterMs?: number;
   settleDelayMs?: number;
@@ -13,7 +21,19 @@ export interface BackupSettingsPayload {
   maxRequestsPerDay?: number;
   cooldownMinutes?: number;
   browserRecycleScrapes?: number;
+  scraperRoutingMode?: ScraperRoutingMode;
+  googleFailbackToKayak?: boolean;
+  kayakAllowMajorOtas?: boolean;
+  kayakAllowOtherOtas?: boolean;
+  kayakMinJitterMs?: number;
+  kayakMaxJitterMs?: number;
+  kayakSettleDelayMs?: number;
+  kayakMaxRequestsPerHour?: number;
+  kayakMaxRequestsPerDay?: number;
+  kayakCooldownMinutes?: number;
+  sessionDurationDays?: number;
   sessionTtlDays?: number;
+  githubSyncEnabled?: boolean;
   updateCheckEnabled?: boolean;
   timeFormat?: '12h' | '24h';
   [key: string]: unknown;
@@ -36,11 +56,15 @@ export interface BackupApiKeyEntry {
 }
 
 export interface BackupScrapeLogEntry {
+  provider?: ScraperProvider;
   route: string;
   flightNumber: string | null;
   departureDate: string;
   cabinClass: string;
   fareTier: string;
+  passengers?: number;
+  carryOnBags?: number;
+  checkedBags?: number;
   status: string;
   statusCode: number;
   itineraryCount: number;

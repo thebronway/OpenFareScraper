@@ -36,9 +36,9 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
         initialLogs={logs}
         initialUsage={{
           hourlyUsed: rollingCounts.hourlyUsed,
-          hourlyLimit: settings.maxRequestsPerHour,
+          hourlyLimit: settings.googleMaxRequestsPerHour,
           dailyUsed: rollingCounts.dailyUsed,
-          dailyLimit: settings.maxRequestsPerDay,
+          dailyLimit: settings.googleMaxRequestsPerDay,
         }}
         initialKeys={keys}
         initialPasskeys={passkeys}

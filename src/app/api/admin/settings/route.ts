@@ -101,33 +101,81 @@ export async function PUT(req: NextRequest) {
     setTimeFormat(data.timeFormat);
   }
 
-  const resolvedMinJitter = data.minJitterMs ?? current.minJitterMs;
-  const resolvedMaxJitter = data.maxJitterMs ?? current.maxJitterMs;
-  if (resolvedMaxJitter < resolvedMinJitter) {
+  const resolvedGoogleMinJitter =
+    data.googleMinJitterMs ?? current.googleMinJitterMs;
+  const resolvedGoogleMaxJitter =
+    data.googleMaxJitterMs ?? current.googleMaxJitterMs;
+  if (resolvedGoogleMaxJitter < resolvedGoogleMinJitter) {
     return noStoreJson(
-      { error: 'Max jitter must be greater than or equal to min jitter.' },
+      {
+        error:
+          'Google max jitter must be greater than or equal to Google min jitter.',
+      },
       { status: 400 }
     );
   }
 
-  const resolvedHourly = data.maxRequestsPerHour ?? current.maxRequestsPerHour;
-  const resolvedDaily = data.maxRequestsPerDay ?? current.maxRequestsPerDay;
-  if (resolvedDaily < resolvedHourly) {
+  const resolvedGoogleHourly =
+    data.googleMaxRequestsPerHour ?? current.googleMaxRequestsPerHour;
+  const resolvedGoogleDaily =
+    data.googleMaxRequestsPerDay ?? current.googleMaxRequestsPerDay;
+  if (resolvedGoogleDaily < resolvedGoogleHourly) {
     return noStoreJson(
-      { error: 'Daily limit must be greater than or equal to hourly limit.' },
+      {
+        error:
+          'Google daily limit must be greater than or equal to Google hourly limit.',
+      },
+      { status: 400 }
+    );
+  }
+
+  const resolvedKayakMinJitter =
+    data.kayakMinJitterMs ?? current.kayakMinJitterMs;
+  const resolvedKayakMaxJitter =
+    data.kayakMaxJitterMs ?? current.kayakMaxJitterMs;
+  if (resolvedKayakMaxJitter < resolvedKayakMinJitter) {
+    return noStoreJson(
+      { error: 'KAYAK max jitter must be greater than or equal to min jitter.' },
+      { status: 400 }
+    );
+  }
+
+  const resolvedKayakHourly =
+    data.kayakMaxRequestsPerHour ?? current.kayakMaxRequestsPerHour;
+  const resolvedKayakDaily =
+    data.kayakMaxRequestsPerDay ?? current.kayakMaxRequestsPerDay;
+  if (resolvedKayakDaily < resolvedKayakHourly) {
+    return noStoreJson(
+      {
+        error:
+          'KAYAK daily limit must be greater than or equal to KAYAK hourly limit.',
+      },
       { status: 400 }
     );
   }
 
   updateGuardrails({
-    minJitterMs: resolvedMinJitter,
-    maxJitterMs: resolvedMaxJitter,
-    settleDelayMs: data.settleDelayMs ?? current.settleDelayMs,
-    maxRequestsPerHour: resolvedHourly,
-    maxRequestsPerDay: resolvedDaily,
-    cooldownMinutes: data.cooldownMinutes ?? current.cooldownMinutes,
+    googleMinJitterMs: resolvedGoogleMinJitter,
+    googleMaxJitterMs: resolvedGoogleMaxJitter,
+    googleSettleDelayMs:
+      data.googleSettleDelayMs ?? current.googleSettleDelayMs,
+    googleMaxRequestsPerHour: resolvedGoogleHourly,
+    googleMaxRequestsPerDay: resolvedGoogleDaily,
+    googleCooldownMinutes:
+      data.googleCooldownMinutes ?? current.googleCooldownMinutes,
     browserRecycleScrapes:
       data.browserRecycleScrapes ?? current.browserRecycleScrapes,
+    scraperRoutingMode: data.scraperRoutingMode,
+    googleFailbackToKayak: data.googleFailbackToKayak,
+    kayakAllowMajorOtas: data.kayakAllowMajorOtas,
+    kayakAllowOtherOtas: data.kayakAllowOtherOtas,
+    kayakMinJitterMs: resolvedKayakMinJitter,
+    kayakMaxJitterMs: resolvedKayakMaxJitter,
+    kayakSettleDelayMs: data.kayakSettleDelayMs ?? current.kayakSettleDelayMs,
+    kayakMaxRequestsPerHour: resolvedKayakHourly,
+    kayakMaxRequestsPerDay: resolvedKayakDaily,
+    kayakCooldownMinutes:
+      data.kayakCooldownMinutes ?? current.kayakCooldownMinutes,
     proxyUrl: data.proxyUrl,
   });
 

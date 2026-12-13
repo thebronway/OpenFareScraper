@@ -105,12 +105,12 @@ export function Navbar({
   }
 
   const globalPaused = Boolean(settings?.globalPaused);
-  const circuitBreakerActive = Boolean(settings?.circuitBreakerActive);
+  const circuitBreakerActive = Boolean(settings?.googleCircuitBreakerActive);
   const rateLimited = Boolean(
     settings &&
       usage &&
-      (usage.hourlyUsed >= settings.maxRequestsPerHour ||
-        usage.dailyUsed >= settings.maxRequestsPerDay)
+      (usage.hourlyUsed >= settings.googleMaxRequestsPerHour ||
+        usage.dailyUsed >= settings.googleMaxRequestsPerDay)
   );
 
   return (

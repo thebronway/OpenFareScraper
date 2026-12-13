@@ -32,8 +32,8 @@ async function processNext(): Promise<void> {
     if (lastCompletedTimestamp > 0) {
       const settings = getSettings();
       const targetDelay = randomJitterMs(
-        settings.minJitterMs,
-        settings.maxJitterMs
+        settings.googleMinJitterMs,
+        settings.googleMaxJitterMs
       );
       const elapsed = Date.now() - lastCompletedTimestamp;
       if (elapsed < targetDelay) {

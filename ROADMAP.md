@@ -1,12 +1,12 @@
 # OpenFareScraper Roadmap
 
 *Last updated: 2026-12-13*  
-*Current Version: v0.6.2*
+*Current Version: v0.6.3*
 
 ## Overview
 Tracks planned features, improvements, and technical debt for OpenFareScraper.
 
-## Locked-In Architectural Rules (`v0.6.3–v0.6.5`)
+## Locked-In Architectural Rules (`v0.6.3–v0.6.6`)
 
 - **Routing Modes (`scraperRoutingMode`):**
   - `us_ca_google_else_kayak` *(Default)*: Uses Google Flights on US, US-territory, and Canada routes where Google natively supports `"Exclude Basic Economy"` (`supportsBasicEconomyExclusion`); routes all other origins/destinations to KAYAK.
@@ -23,18 +23,6 @@ Tracks planned features, improvements, and technical debt for OpenFareScraper.
   - Layer 1 (within a result): Lowest price among enabled tiers; price ties break `airlines > major_otas > other_otas`.
   - Layer 2 (across codeshares/OTAs): Collapse identical physical flights (same route, timestamps, stops, layovers) while preserving `codeshares[]` so specific flight-number tracking still matches.
 - **Independent Guardrails:** Separate rate caps, jitter, and circuit breakers for Google Flights vs. KAYAK.
-
-### Release v0.6.3: Unified SQLite Schema, Multi-Passenger, Baggage & Google Flights Multi-Day Engine
-- **Types, Greenfield Schema, Backup/Restore & Zod Validation:**
-  - Split/expand `src/types/` (`scrape.ts`, `settings.ts`, `auth.ts`, `updates.ts`, `index.ts`) with single-line imports.
-  - Update `src/db/schema.ts`, `src/db/init.ts`, `src/db/settings.ts`, and `src/db/logs.ts` with `scraperRoutingMode`, `googleFailbackToKayak`, `kayakAllowMajorOtas`, `kayakAllowOtherOtas`, independent KAYAK pacing/hourly/daily/cooldown/circuit-breaker fields, and `provider`, `passengers`, `carryOnBags`, `checkedBags` columns on `scrape_logs`.
-  - Update `src/services/backup/{exportBackup,importBackup,types}.ts` and `src/utils/validation.ts` (`updateSettingsSchema`, `scrapeRequestSchema` including `passengers`, `carryOnBags`, `checkedBags`, and `departureDates[]` / `departureDate`).
-  - **One-Time DB Migration Cutover:** Export Portable JSON Backup from Settings → Backup & Data, reset SQLite `.db` for greenfield schema, and re-import JSON backup.
-- **Google Flights Multi-Passenger, Domestic Bag Stepper, Capability Guard & Multi-Day Runner:**
-  - Update isomorphic `src/scraper/urlBuilder.ts` for `1–9` adult passengers (`repeated field 8 = 1`) and `field 13` bag hints.
-  - Create `src/scraper/googleBaggageGuard.ts` to inspect/click Google's hydrated `"Bags"` popover on US/Canada routes and emit deterministic capability/failback flags.
-  - Update `src/scraper/flightParser.ts` and `src/scraper/itineraryValidator.ts` for per-person `price` normalization (`rawGroupPrice / passengers`), `totalPrice`, and requested-date validation.
-  - Add sequential multi-date Google Flights execution with jitter and per-date aggregation.
 
 ### Release v0.6.4: KAYAK Production Scraper, Multi-Provider Orchestrator & Public REST API (`/api/v1/*`)
 - **KAYAK Production Scraper (`src/scraper/kayak/`):**
@@ -53,6 +41,12 @@ Tracks planned features, improvements, and technical debt for OpenFareScraper.
   - Update `Navbar.tsx` and `EngineStatusCard.tsx` for dual-engine status/quotas and per-engine Reset Cooldown actions.
   - Decompose `LiveTestScrapeCard.tsx` into focused modules (`LiveTestScrapeCard.tsx`, `TestScrapeForm.tsx`, `TestScrapeResults.tsx`, `useLiveTestScrape.ts`) with Provider, Multi-Date inputs, Passengers (`1–9`), Carry-On (`0–1`), Checked Bags (`0–2`), **Verify on Google Flights** + **Verify on KAYAK** links, and provider/failback badges.
   - Update `ScrapeLogsCard.tsx`, `ScrapeLogDetailModal.tsx`, and `/api-docs`.
+
+### Release v0.6.6: Provider-Specific Naming Audit & Generic Google Cleanup
+- **Codebase-Wide Provider Naming Audit:**
+  - Audit all `src/` modules, types, API routes, scraper helpers, UI components, guides, FAQs, and tests to eliminate generic or implicitly Google-only naming (`urlBuilder`, `flightParser`, `fareTierGuard`, `shoppingTokenInspector`, generic UI copy, unprefixed helper/variable names).
+  - Explicitly label every Google Flights–specific symbol, file, and UI copy with `Google` / `google*` and every KAYAK-specific symbol, file, and UI copy with `Kayak` / `kayak*`, keeping only genuinely shared infrastructure provider-agnostic.
+  - Remove leftover single-engine Google assumptions from comments, error diagnostics, OpenAPI descriptions, and documentation.
 
 ### Release v0.7.X: Automated Zero-Downtime SQLite Shadow-Database Migration Engine & Pre-Migration Snapshots
 *Eliminates manual JSON export/re-import cutovers on schema upgrades by introducing an atomic, self-verifying shadow-database migration engine with automatic pre-migration snapshots and fail-safe rollback.*
@@ -82,13 +76,25 @@ Tracks planned features, improvements, and technical debt for OpenFareScraper.
   - *Proposed Solution:*
     1. Add Vitest unit and API regression suites covering drift detection, lock guards, snapshot pruning, shadow migration, rollback safety, and admin snapshot routes in `tests/db/driftAndLock.test.ts`, `tests/db/snapshots.test.ts`, `tests/db/shadowMigration.test.ts`, and `tests/backup/autoSnapshotsApi.test.ts`.
 
-- **Strictly Necessary FlightSentry Reference Files (6):**
-  - `src/db/migration/` (drift detector, lock guard, shadow builder, and snapshot manager)
-  - `src/db/index.ts`
-  - `src/app/api/settings/backup/snapshots/route.ts`
-  - `src/app/api/settings/backup/snapshots/[filename]/route.ts`
-  - `src/components/settings/data/` (Automatic Pre-Migration Snapshots card)
-  - `src/components/layout/SystemBanners.tsx`
+### Release v0.7.X: Breaking Legacy Compatibility Removal & Codebase Cleanup
+*Removes pre-v0.6.3 backward-compatibility shims across public API contracts, backup importers, and internal helpers once FlightSentry enforces `v0.7.X` as its minimum required OpenFareScraper version.*
+
+- **Public REST API Legacy Alias & Shim Removal (`/api/v1/*`)**
+  - *Problem:* To avoid breaking older FlightSentry builds during the `v0.6.x` dual-engine transition, `/api/v1/health` and `/api/v1/scrape` retain legacy single-engine top-level fields and compatibility fallbacks alongside the newer dual-engine telemetry and multi-date fields, duplicating contract surface area and complicating maintenance.
+  - *Proposed Solution:*
+    1. Remove deprecated single-engine compatibility aliases from `GET /api/v1/health`, `POST /api/v1/scrape`, `src/types/scrape.ts`, and the OpenAPI 3.1 specification (`docs/openapi.json`).
+    2. Standardize all `/api/v1/*` request and response payloads strictly onto the canonical dual-engine, multi-date, per-person pricing schema.
+
+- **Legacy Backup Import Remapping & Dead-Code Cleanup**
+  - *Problem:* `src/services/backup/importBackup.ts` and supporting modules still carry legacy `v0.5.3`–`v0.6.2` key remappers (`minJitterMs` → `googleMinJitterMs`, `updateCheckEnabled` → `githubSyncEnabled`, `sessionTtlDays` → `sessionDurationDays`) and deprecated compatibility branches that accumulate complexity over time.
+  - *Proposed Solution:*
+    1. Remove pre-v0.6.3 JSON backup field remappers and legacy schema shims in `src/services/backup/importBackup.ts` and `src/services/backup/types.ts`.
+    2. Audit and delete any remaining dead code, unused fallback branches, and compatibility wrappers across `src/` and `tests/`, and update Vitest suites to target the clean `v0.7.X` contract.
+
+- **Coordinated FlightSentry Minimum Version Enforcement**
+  - *Problem:* Breaking contract cleanup must not silently fail against outdated companion clients.
+  - *Proposed Solution:*
+    1. Coordinate with FlightSentry to enforce `OPENFARESCRAPER_MIN_VERSION = '0.7.X'` so incompatible older instances fail fast with a clear upgrade prompt.
 
 ### Release v0.7.X: Dependency Security Updates, Lockfile Enforcement (`npm ci`) & Clean OpenAPI Export
 *Patches upstream framework advisories, enforces deterministic lockfile builds, and replaces custom VM OpenAPI script transpilation with `tsx`.*
@@ -111,13 +117,6 @@ Tracks planned features, improvements, and technical debt for OpenFareScraper.
   - *Proposed Solution:*
     1. Add `tsx` to `devDependencies`, replace `scripts/export-openapi.mjs` with `scripts/export-openapi.ts`, and wire `"openapi:export": "tsx scripts/export-openapi.ts"` into `"prebuild"`, `"pretest"`, and `"version": "npm run openapi:export && git add docs/openapi.json"` in `package.json`.
 
-- **Strictly Necessary FlightSentry Reference Files (5):**
-  - `package.json`
-  - `scripts/sync-lockfile.sh`
-  - `scripts/test.sh`
-  - `scripts/build.sh`
-  - `MAINTENANCE.md`
-
 ### Release v0.7.X: Multi-Stage Production `Dockerfile`, Unauthenticated `/api/health` & `.env.example`
 *Hardens container image size, non-root entrypoint supervision, container liveness probes, and environment documentation.*
 
@@ -137,12 +136,6 @@ Tracks planned features, improvements, and technical debt for OpenFareScraper.
   - *Problem:* `.env.example` is empty, leaving `TZ`, `PORT`, `DATABASE_PATH`, `CHROME_PROFILE_PATH`, `TRUST_PROXY`, `COOKIE_SECURE`, `ENCRYPTION_SECRET`, `ADMIN_USERNAME`, and `ADMIN_PASSWORD` undocumented.
   - *Proposed Solution:*
     1. Document all supported environment variables and defaults in `.env.example` matching FlightSentry's format, and update `.dockerignore` to exclude `tests`, `vitest.config.ts`, and `*.tsbuildinfo`.
-
-- **Strictly Necessary FlightSentry Reference Files (4):**
-  - `Dockerfile`
-  - `.dockerignore`
-  - `.env.example`
-  - `src/app/api/health/route.ts`
 
 ### Release v0.7.X: Vitest Unit/Regression Test Suite & Automated Multi-Arch CI/CD
 *Establishes automated regression coverage and multi-architecture (`linux/amd64` & `linux/arm64`) Docker Hub publishing ahead of structural refactoring.*
@@ -166,12 +159,6 @@ Tracks planned features, improvements, and technical debt for OpenFareScraper.
        - `test`: Runs `npm ci`, `npm test`, and `npm run build`.
        - `smoke-test`: Builds `openfarescraper:smoke`, boots the container with `--shm-size=1gb` and a mounted `/app/data` volume, polls `GET /api/health` until HTTP `200` `{"status":"ok"}`, and checks container logs for startup errors.
        - `publish`: Uses QEMU + Docker Buildx to build and push `linux/amd64,linux/arm64` images to `thebronway/openfarescraper` (`{{version}}` and `latest`) on `v*.*.*` tags and `workflow_dispatch`.
-
-- **Strictly Necessary FlightSentry Reference Files (4):**
-  - `vitest.config.ts`
-  - `.github/workflows/docker-publish.yml`
-  - `tests/publicApi/openapi.test.ts`
-  - `tests/backup/backupService.test.ts`
 
 ### Release v0.7.X: FlightSentry Code-Pattern, URL-State, `*Db` & Spec-Driven `/api-docs` Alignment
 *Aligns internal routing, server auth helpers, database module conventions, and OpenAPI documentation rendering so OpenFareScraper's code structure matches FlightSentry.*
@@ -199,44 +186,8 @@ Tracks planned features, improvements, and technical debt for OpenFareScraper.
   - *Proposed Solution:*
     1. Refactor `src/db/` exports onto FlightSentry's `*Db` object convention (`settingsDb`, `authDb` consolidating `authConfig`/`sessions`/`passkeys`/`loginAttempts`, `apiKeysDb`, `logsDb`, `releaseSyncDb`) and update callers across routes, services, and tests.
 
-- **Strictly Necessary FlightSentry Reference Files (5):**
-  - `src/hooks/useWizardUrlState.ts`
-  - `src/services/auth/serverSession.ts`
-  - `src/components/apiDocs/specToEndpoints.ts`
-  - `src/components/layout/SystemBanners.tsx`
-  - `src/db/auth.ts`
-
 ### Release v0.8.X: Monolithic Breakups & Canonical Folder Reorganization
-*Decomposes oversized scraper, component, type, and validation monoliths into `DESIGN_GUIDE.md` v1.7 domain folders, guarded by the Vitest suite.*
-
-- **Component, Type, Validation & Auth Service Folder Reorganization**
-  - *Problem:* Root `src/components/` contains 7 loose files (`Navbar.tsx`, `Footer.tsx`, `SystemBanners.tsx`, `EngineStatusCard.tsx`, `ApiUsageCard.tsx`, `LiveTestScrapeCard.tsx` [425 lines], `ScrapeLogsCard.tsx`); `src/types/index.ts` (267 lines) and `src/utils/validation.ts` (340 lines) are monolithic; auth helpers are split across `src/utils/{auth,apiKeyAuth,webauthn}.ts` and `src/services/auth/`; OpenAPI lives in `src/utils/openapi.ts`; `updateChecker.ts` lives in `src/utils/`; and multi-line imports appear across backend files.
-  - *Proposed Solution:*
-    1. Move `Navbar.tsx`, `Footer.tsx`, and `SystemBanners.tsx` into `src/components/layout/`, and move `EngineStatusCard.tsx`, `ApiUsageCard.tsx`, `LiveTestScrapeCard.tsx`, and `ScrapeLogsCard.tsx` into `src/components/dashboard/` (splitting `LiveTestScrapeCard.tsx` into `LiveTestScrapeCard.tsx`, `TestScrapeForm.tsx`, and `useLiveTestScrape.ts`).
-    2. Consolidate auth logic under `src/services/auth/` (`apiGuard.ts`, `apiKeys.ts`, `password.ts`, `proxyHeaders.ts`, `rateLimit.ts`, `serverSession.ts`, `session.ts`, `webauthn.ts`), move `src/utils/updateChecker.ts` to `src/services/githubSync.ts`, and modularize `src/utils/openapi.ts` into `src/services/publicApi/spec/{index,types,paths,schemas}.ts`.
-    3. Split `src/types/` into `{scrape,settings,auth,updates,index}.ts`, split `src/utils/validation/` into `{common,scrape,settings,auth,index}.ts`, and collapse all multi-line named imports to single-line imports repo-wide.
-
-- **Scraper Engine Decomposition (`src/scraper/` → `src/services/scraper/`)**
-  - *Problem:* `src/scraper/` sits outside `src/services/` and bundles navigation retry loops, XHR response interception, low-level protobuf wire decoding, `ds:1`/`GetShoppingResults` tuple extraction, DOM card fallback scraping, and leg/carrier filtering into three large monoliths: `googleFlightsScraper.ts` (585 lines), `flightParser.ts` (559 lines), and `shoppingTokenInspector.ts` (373 lines).
-  - *Proposed Solution:*
-    1. Relocate `src/scraper/` to `src/services/scraper/` and decompose into focused single-responsibility modules under ~200 lines each:
-       - `browserManager.ts` (persistent Chromium context, CDP Client Hints, cookie seeding, disk cache pruning)
-       - `queueManager.ts` (serial FIFO queue & randomized jitter)
-       - `rateLimiter.ts` (pre-scrape allowance & upstream block/CAPTCHA inspection)
-       - `urlBuilder.ts` (isomorphic `tfs` + `tfu` protobuf URL encoder)
-       - `protoDecoder.ts` (low-level varint and length-delimited protobuf wire reader)
-       - `shoppingTokenInspector.ts` (`f.req` and query-state token Basic Economy exclusion checks)
-       - `fareTierGuard.ts` (rendered UI `exclude Basic` verification & DOM card filter)
-       - `structuredParser.ts` (`extractDs1JsonFromHtml` & `GetShoppingResults` tuple parser)
-       - `domParser.ts` (`parseItinerariesFromDom` fallback)
-       - `itineraryValidator.ts` & `itineraryFilter.ts` (`deduplicateItineraries` & `applyScrapeFilters` stop/carrier/leg matching)
-       - `navigationRunner.ts` (Playwright response listener, consent dismissal, `"View more flights"` expansion, and retry loop)
-       - `index.ts` (`executeQueuedScrape` entry orchestrator, North America fallback, and `logsDb` recording)
-
-- **Strictly Necessary FlightSentry Reference Files (3):**
-  - `src/services/publicApi/spec/index.ts`
-  - `src/utils/validation/index.ts`
-  - `src/types/index.ts`
+*Decomposes oversized scraper, component, type, and validation monoliths into `DESIGN_GUIDE.md` v1.9 domain folders, guarded by the Vitest suite.*
 
 ### Release v0.9.X: Paired Sister-App Field Testing & Final Pre-Launch Polish
 - **End-to-End FlightSentry + OpenFareScraper Homelab Dogfooding**

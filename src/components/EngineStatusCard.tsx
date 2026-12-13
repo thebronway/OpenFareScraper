@@ -26,21 +26,21 @@ export function EngineStatusCard({
 
   const hourlyPct = Math.min(
     100,
-    Math.round((usage.hourlyUsed / Math.max(1, settings.maxRequestsPerHour)) * 100)
+    Math.round((usage.hourlyUsed / Math.max(1, settings.googleMaxRequestsPerHour)) * 100)
   );
   const dailyPct = Math.min(
     100,
-    Math.round((usage.dailyUsed / Math.max(1, settings.maxRequestsPerDay)) * 100)
+    Math.round((usage.dailyUsed / Math.max(1, settings.googleMaxRequestsPerDay)) * 100)
   );
   const isRateLimited =
     !settings.globalPaused &&
-    !settings.circuitBreakerActive &&
-    (usage.hourlyUsed >= settings.maxRequestsPerHour ||
-      usage.dailyUsed >= settings.maxRequestsPerDay);
+    !settings.googleCircuitBreakerActive &&
+    (usage.hourlyUsed >= settings.googleMaxRequestsPerHour ||
+      usage.dailyUsed >= settings.googleMaxRequestsPerDay);
 
   const engineStatusLabel = settings.globalPaused
     ? 'Paused'
-    : settings.circuitBreakerActive
+    : settings.googleCircuitBreakerActive
       ? 'Cooldown'
       : isRateLimited
         ? 'Rate Limited'
@@ -48,7 +48,7 @@ export function EngineStatusCard({
 
   const engineCardBorder = settings.globalPaused
     ? 'border-amber-500/40'
-    : settings.circuitBreakerActive
+    : settings.googleCircuitBreakerActive
       ? 'border-amber-500/40'
       : isRateLimited
         ? 'border-rose-500/40'
@@ -56,7 +56,7 @@ export function EngineStatusCard({
 
   const engineStatusDotColor = settings.globalPaused
     ? 'bg-amber-400'
-    : settings.circuitBreakerActive
+    : settings.googleCircuitBreakerActive
       ? 'bg-amber-400'
       : isRateLimited
         ? 'bg-rose-400'
@@ -64,7 +64,7 @@ export function EngineStatusCard({
 
   const engineStatusTextColor = settings.globalPaused
     ? 'text-amber-300'
-    : settings.circuitBreakerActive
+    : settings.googleCircuitBreakerActive
       ? 'text-amber-300'
       : isRateLimited
         ? 'text-rose-300'
@@ -72,7 +72,7 @@ export function EngineStatusCard({
 
   const hourlyBarColor = settings.globalPaused
     ? 'bg-amber-600'
-    : settings.circuitBreakerActive
+    : settings.googleCircuitBreakerActive
       ? 'bg-amber-600'
       : hourlyPct >= 90
         ? 'bg-rose-500'
@@ -82,7 +82,7 @@ export function EngineStatusCard({
 
   const hourlyUsedColor = settings.globalPaused
     ? 'text-amber-300'
-    : settings.circuitBreakerActive
+    : settings.googleCircuitBreakerActive
       ? 'text-slate-200'
       : hourlyPct >= 90
         ? 'text-rose-400'
@@ -92,7 +92,7 @@ export function EngineStatusCard({
 
   const dailyBarColor = settings.globalPaused
     ? 'bg-amber-600'
-    : settings.circuitBreakerActive
+    : settings.googleCircuitBreakerActive
       ? 'bg-amber-600'
       : dailyPct >= 90
         ? 'bg-rose-500'
@@ -102,7 +102,7 @@ export function EngineStatusCard({
 
   const dailyUsedColor = settings.globalPaused
     ? 'text-amber-300'
-    : settings.circuitBreakerActive
+    : settings.googleCircuitBreakerActive
       ? 'text-slate-200'
       : dailyPct >= 90
         ? 'text-rose-400'
@@ -221,7 +221,7 @@ export function EngineStatusCard({
         </div>
       )}
 
-      {settings.circuitBreakerActive && (
+      {settings.googleCircuitBreakerActive && (
         <div className="mb-4 p-3.5 rounded-lg bg-amber-950/35 border border-amber-700/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-start gap-2.5">
             <AlertTriangle className="h-4 w-4 text-amber-400 shrink-0 mt-0.5" />
@@ -230,13 +230,13 @@ export function EngineStatusCard({
                 Circuit Breaker Active — Scraping Paused
               </p>
               <p className="text-amber-200/85 mt-0.5 leading-relaxed">
-                {settings.circuitBreakerReason || 'Upstream rate limit detected.'}
-                {settings.circuitBreakerUntil && (
+                {settings.googleCircuitBreakerReason || 'Upstream rate limit detected.'}
+                {settings.googleCircuitBreakerUntil && (
                   <>
                     {' '}
                     Resumes at{' '}
                     <span className="underline">
-                      {new Date(settings.circuitBreakerUntil).toLocaleString()}
+                      {new Date(settings.googleCircuitBreakerUntil).toLocaleString()}
                     </span>
                     .
                   </>
@@ -299,7 +299,7 @@ export function EngineStatusCard({
             <span className="text-gunmetal-muted">Rolling 1-Hour Quota</span>
             <span className="text-slate-200 font-medium">
               <span className={hourlyUsedColor}>{usage.hourlyUsed}</span> /{' '}
-              {settings.maxRequestsPerHour}
+              {settings.googleMaxRequestsPerHour}
             </span>
           </div>
           <div className="mt-2 h-2 rounded-full bg-gunmetal-card border border-gunmetal-border overflow-hidden">
@@ -315,7 +315,7 @@ export function EngineStatusCard({
             <span className="text-gunmetal-muted">Rolling 24-Hour Quota</span>
             <span className="text-slate-200 font-medium">
               <span className={dailyUsedColor}>{usage.dailyUsed}</span> /{' '}
-              {settings.maxRequestsPerDay}
+              {settings.googleMaxRequestsPerDay}
             </span>
           </div>
           <div className="mt-2 h-2 rounded-full bg-gunmetal-card border border-gunmetal-border overflow-hidden">

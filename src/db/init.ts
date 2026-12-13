@@ -20,15 +20,27 @@ export function initializeDatabase(database: Database.Database): void {
     .prepare(
       `INSERT OR IGNORE INTO settings (
         id,
-        minJitterMs,
-        maxJitterMs,
-        settleDelayMs,
-        maxRequestsPerHour,
-        maxRequestsPerDay,
-        cooldownMinutes,
+        googleMinJitterMs,
+        googleMaxJitterMs,
+        googleSettleDelayMs,
+        googleMaxRequestsPerHour,
+        googleMaxRequestsPerDay,
+        googleCooldownMinutes,
         browserRecycleScrapes,
-        circuitBreakerUntil,
-        circuitBreakerReason,
+        googleCircuitBreakerUntil,
+        googleCircuitBreakerReason,
+        scraperRoutingMode,
+        googleFailbackToKayak,
+        kayakAllowMajorOtas,
+        kayakAllowOtherOtas,
+        kayakMinJitterMs,
+        kayakMaxJitterMs,
+        kayakSettleDelayMs,
+        kayakMaxRequestsPerHour,
+        kayakMaxRequestsPerDay,
+        kayakCooldownMinutes,
+        kayakCircuitBreakerUntil,
+        kayakCircuitBreakerReason,
         globalPaused,
         globalPausedAt,
         proxyUrl,
@@ -36,7 +48,7 @@ export function initializeDatabase(database: Database.Database): void {
         onboardingCompleted,
         timeFormat,
         updatedAt
-      ) VALUES (1, 4000, 9000, 2500, 20, 150, 60, 100, NULL, NULL, 0, NULL, NULL, 1, 0, '12h', ?)`
+      ) VALUES (1, 4000, 9000, 2500, 20, 150, 60, 100, NULL, NULL, 'us_ca_google_else_kayak', 1, 0, 0, 5000, 12000, 3500, 15, 100, 90, NULL, NULL, 0, NULL, NULL, 1, 0, '12h', ?)`
     )
     .run(now);
 

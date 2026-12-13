@@ -52,11 +52,11 @@ export default function RateLimitsCard({
               max={500}
               required
               disabled={disabled}
-              value={values.maxRequestsPerHour}
+              value={values.googleMaxRequestsPerHour}
               onChange={(e) =>
-                onChange('maxRequestsPerHour', Number(e.target.value))
+                onChange('googleMaxRequestsPerHour', Number(e.target.value))
               }
-              onBlur={() => onCommit('maxRequestsPerHour')}
+              onBlur={() => onCommit('googleMaxRequestsPerHour')}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') e.currentTarget.blur();
               }}
@@ -88,11 +88,11 @@ export default function RateLimitsCard({
               max={5000}
               required
               disabled={disabled}
-              value={values.maxRequestsPerDay}
+              value={values.googleMaxRequestsPerDay}
               onChange={(e) =>
-                onChange('maxRequestsPerDay', Number(e.target.value))
+                onChange('googleMaxRequestsPerDay', Number(e.target.value))
               }
-              onBlur={() => onCommit('maxRequestsPerDay')}
+              onBlur={() => onCommit('googleMaxRequestsPerDay')}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') e.currentTarget.blur();
               }}

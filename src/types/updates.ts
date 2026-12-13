@@ -1,0 +1,21 @@
+export interface AnnouncementItem {
+  id: string;
+  active: boolean;
+  severity: 'info' | 'warning';
+  title: string;
+  message: string;
+  linkUrl?: string | null;
+  linkText?: string | null;
+  maxVersion?: string | null;
+  expiresAt?: string | null;
+}
+
+export interface UpdateBannerStatus {
+  currentVersion: string;
+  latestVersion: string | null;
+  updateAvailable: boolean;
+  showUpdateBanner: boolean;
+  updateCheckEnabled: boolean;
+  lastCheckedAt: string | null;
+  announcements: AnnouncementItem[];
+}

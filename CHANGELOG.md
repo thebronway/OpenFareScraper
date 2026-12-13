@@ -1,9 +1,17 @@
 # OpenFareScraper Changelog
 
 *Last updated: 2026-12-13*  
-*Current Version: v0.6.2*
+*Current Version: v0.6.3*
 
 ## Changelog
+
+### Release v0.6.3
+- Split `src/types/` into domain modules (`scrape.ts`, `settings.ts`, `auth.ts`, `updates.ts`, `index.ts`) and added multi-passenger, baggage, multi-date, and dual-engine settings types.
+- Updated the greenfield SQLite schema (`src/db/schema.ts`, `src/db/init.ts`, `src/db/settings.ts`, `src/db/logs.ts`) with symmetrical `google*` and `kayak*` pacing, quota, and circuit-breaker columns, routing/OTA toggles, and `provider`, `passengers`, `carryOnBags`, and `checkedBags` columns on `scrape_logs`.
+- Updated Portable JSON Backup export/import (`src/services/backup/`) with legacy `v0.6.2` key remapping and expanded `src/utils/validation.ts` for `passengers` (`1–9`), `carryOnBags` (`0–1`), `checkedBags` (`0–2`), and `departureDates[]` (`1–7` dates).
+- Updated `src/scraper/urlBuilder.ts` for multi-passenger (`repeated field 8 = 1`) and baggage (`field 13`) protobuf encoding, and added `src/scraper/googleBaggageGuard.ts` for hydrated `"Bags"` popover inspection and failback capability flags.
+- Updated `src/scraper/flightParser.ts`, `src/scraper/itineraryValidator.ts`, and `src/scraper/googleFlightsScraper.ts` for per-person `price` normalization (`totalPrice` exposed), sequential multi-date execution with jitter, and `jitterMs` / `navigationsRun` metadata.
+- Added Vitest suites (`tests/SchemaAndValidation.test.ts`, `tests/GoogleUrlAndBags.test.ts`, `tests/GoogleParserAndMultiDate.test.ts`).
 
 ### Release v0.6.2
 - Extended CLI probes in `scripts/probes/` with comma-separated multi-date departure queries (`1–7` dates, `--kayak-date-mode`), `scripts/probes/kayakUrlHelper.mjs`, sequential Google Flights multi-date execution with jitter, overnight (`+1d`) arrival markers, and per-date fare comparison tables.

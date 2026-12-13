@@ -1,5 +1,5 @@
 import { db } from './index';
-import type { ScrapeLogEntry } from '@/types';
+import type { ScrapeLogEntry, ScraperProvider } from '@/types';
 
 const MAX_RETAINED_LOGS = 500;
 
@@ -23,16 +23,25 @@ export function pruneScrapeLogs(): void {
 }
 
 export function insertScrapeLog(entry: Omit<ScrapeLogEntry, 'id'>): number {
+  const provider: ScraperProvider = entry.provider === 'kayak' ? 'kayak' : 'google';
+  const passengers = entry.passengers ?? 1;
+  const carryOnBags = entry.carryOnBags ?? 0;
+  const checkedBags = entry.checkedBags ?? 0;
+
   const runInsert = db.transaction(() => {
     const result = db
       .prepare(
         `INSERT INTO scrape_logs (
           apiKeyId,
+          provider,
           route,
           flightNumber,
           departureDate,
           cabinClass,
           fareTier,
+          passengers,
+          carryOnBags,
+          checkedBags,
           status,
           statusCode,
           itineraryCount,
@@ -41,15 +50,19 @@ export function insertScrapeLog(entry: Omit<ScrapeLogEntry, 'id'>): number {
           errorMessage,
           durationMs,
           queriedAt
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         entry.apiKeyId,
+        provider,
         entry.route,
         entry.flightNumber,
         entry.departureDate,
         entry.cabinClass,
         entry.fareTier,
+        passengers,
+        carryOnBags,
+        checkedBags,
         entry.status,
         entry.statusCode,
         entry.itineraryCount,
@@ -93,13 +106,36 @@ export function getRecentScrapeLogs(limit = 50): ScrapeLogEntry[] {
     .all(safeLimit) as ScrapeLogEntry[];
 }
 
-export function getRollingUsageCounts(): {
+export function getRollingUsageCounts(provider?: ScraperProvider): {
   hourlyUsed: number;
   dailyUsed: number;
 } {
   const now = Date.now();
   const oneHourAgo = new Date(now - 60 * 60 * 1000).toISOString();
   const twentyFourHoursAgo = new Date(now - 24 * 60 * 60 * 1000).toISOString();
+
+  if (provider) {
+    const hourlyRow = db
+      .prepare(
+        `SELECT COUNT(*) AS count
+         FROM scrape_logs
+         WHERE provider = ? AND queriedAt >= ? AND status NOT IN ('RateLimited', 'Paused')`
+      )
+      .get(provider, oneHourAgo) as { count: number };
+
+    const dailyRow = db
+      .prepare(
+        `SELECT COUNT(*) AS count
+         FROM scrape_logs
+         WHERE provider = ? AND queriedAt >= ? AND status NOT IN ('RateLimited', 'Paused')`
+      )
+      .get(provider, twentyFourHoursAgo) as { count: number };
+
+    return {
+      hourlyUsed: hourlyRow.count,
+      dailyUsed: dailyRow.count,
+    };
+  }
 
   const hourlyRow = db
     .prepare(

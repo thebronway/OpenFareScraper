@@ -279,9 +279,23 @@ export function extractDs1JsonFromHtml(html: string): string | null {
   return null;
 }
 
+function normalizeGooglePrices(
+  rawGroupPrice: number,
+  passengers: number
+): { price: number; totalPrice: number } {
+  const safePassengers = Math.max(1, Math.min(9, Math.round(passengers)));
+  const totalPrice = Math.round(rawGroupPrice * 100) / 100;
+  const price =
+    safePassengers > 1
+      ? Math.round((rawGroupPrice / safePassengers) * 100) / 100
+      : totalPrice;
+  return { price, totalPrice };
+}
+
 function tryParseFlightGroupArray(
   node: unknown,
   fallbackDate: string,
+  passengers: number,
   results: RouteItinerary[]
 ): void {
   if (!Array.isArray(node)) return;
@@ -413,13 +427,16 @@ function tryParseFlightGroupArray(
         durationMinutes
       );
 
+      const normalizedPrices = normalizeGooglePrices(price, passengers);
+
       results.push({
         airline,
         airlineName,
         flightNumber,
         origin,
         destination,
-        price,
+        price: normalizedPrices.price,
+        totalPrice: normalizedPrices.totalPrice,
         departureTime,
         arrivalTime,
         duration: formatDuration(durationMinutes),
@@ -428,6 +445,7 @@ function tryParseFlightGroupArray(
         isNonstop: stops === 0,
         layoverAirports,
         maxLayoverMinutes,
+        provider: 'google',
         ...(routeSegments.length > 0 ? { legs: routeSegments } : {}),
       });
       return;
@@ -436,16 +454,19 @@ function tryParseFlightGroupArray(
 
   for (const child of node) {
     if (Array.isArray(child)) {
-      tryParseFlightGroupArray(child, fallbackDate, results);
+      tryParseFlightGroupArray(child, fallbackDate, passengers, results);
     }
   }
 }
 
 export function parseStructuredPayload(
   rawPayloads: string[],
-  req: ScrapeRequest
+  req: ScrapeRequest,
+  targetDateOverride?: string
 ): RouteItinerary[] {
   const parsedItineraries: RouteItinerary[] = [];
+  const fallbackDate = targetDateOverride ?? req.departureDate;
+  const passengers = Math.max(1, Math.min(9, Math.round(req.passengers ?? 1)));
 
   for (const payload of rawPayloads) {
     const cleaned = payload.replace(/^\)\]\}'\s*\n?/, '').trim();
@@ -453,7 +474,7 @@ export function parseStructuredPayload(
 
     try {
       const json = JSON.parse(cleaned);
-      tryParseFlightGroupArray(json, req.departureDate, parsedItineraries);
+      tryParseFlightGroupArray(json, fallbackDate, passengers, parsedItineraries);
     } catch {
       // Handle Google batchexecute multi-line envelopes
       const lines = cleaned.split('\n');
@@ -468,7 +489,8 @@ export function parseStructuredPayload(
                 const innerJson = JSON.parse(entry[2]);
                 tryParseFlightGroupArray(
                   innerJson,
-                  req.departureDate,
+                  fallbackDate,
+                  passengers,
                   parsedItineraries
                 );
               }
@@ -486,7 +508,8 @@ export function parseStructuredPayload(
 
 export async function parseItinerariesFromDom(
   page: Page,
-  req: ScrapeRequest
+  req: ScrapeRequest,
+  targetDateOverride?: string
 ): Promise<RouteItinerary[]> {
   const domCards = await page.evaluate(() => {
     const items = Array.from(
@@ -515,8 +538,10 @@ export async function parseItinerariesFromDom(
     const priceMatch = combined.match(/(?:\$|€|£|USD|EUR|GBP|CAD|AUD)\s*([\d,]+)/i);
     if (!priceMatch?.[1]) continue;
 
-    const price = Number(priceMatch[1].replace(/,/g, ''));
-    if (!Number.isFinite(price) || price <= 0) continue;
+    const rawPrice = Number(priceMatch[1].replace(/,/g, ''));
+    if (!Number.isFinite(rawPrice) || rawPrice <= 0) continue;
+    const normalizedPrices = normalizeGooglePrices(rawPrice, req.passengers ?? 1);
+    const targetDate = targetDateOverride ?? req.departureDate;
 
     const airportPairMatch = combined.match(/\b([A-Z]{3})\s*[–—-]\s*([A-Z]{3})\b/);
     const fallbackOrigin = Array.isArray(req.origin) ? req.origin[0] : req.origin;
@@ -570,15 +595,17 @@ export async function parseItinerariesFromDom(
       flightNumber: '',
       origin,
       destination,
-      price,
-      departureTime: `${req.departureDate} ${depTime}`,
-      arrivalTime: `${req.departureDate} ${arrTime}`,
+      price: normalizedPrices.price,
+      totalPrice: normalizedPrices.totalPrice,
+      departureTime: `${targetDate} ${depTime}`,
+      arrivalTime: `${targetDate} ${arrTime}`,
       duration: durationMinutes > 0 ? formatDuration(durationMinutes) : durationText,
       durationMinutes,
       stops,
       isNonstop: stops === 0,
       layoverAirports: [],
       maxLayoverMinutes: null,
+      provider: 'google',
     });
   }
 

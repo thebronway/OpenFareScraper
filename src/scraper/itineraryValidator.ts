@@ -18,6 +18,19 @@ function normalizeAirportSet(input: string | string[]): Set<string> {
   return codes;
 }
 
+function normalizeRequestedDateSet(req: ScrapeRequest): Set<string> {
+  const rawList =
+    Array.isArray(req.departureDates) && req.departureDates.length > 0
+      ? req.departureDates
+      : [req.departureDate];
+  const dates = new Set<string>();
+  for (const d of rawList) {
+    const trimmed = d.trim();
+    if (trimmed) dates.add(trimmed);
+  }
+  return dates;
+}
+
 export function isValidItinerary(
   item: RouteItinerary,
   req: ScrapeRequest
@@ -40,7 +53,12 @@ export function isValidItinerary(
     return false;
   }
 
-  if (!item.departureTime.trim().startsWith(`${req.departureDate} `)) {
+  const allowedDates = normalizeRequestedDateSet(req);
+  const depTrimmed = item.departureTime.trim();
+  const matchesRequestedDate = Array.from(allowedDates).some((d) =>
+    depTrimmed.startsWith(`${d} `)
+  );
+  if (!matchesRequestedDate) {
     return false;
   }
 

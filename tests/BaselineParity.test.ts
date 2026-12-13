@@ -21,8 +21,8 @@ describe('BaselineParity — Greenfield SQLite Schema & Constraints', () => {
 
       const settings = memDb.prepare('SELECT * FROM settings WHERE id = 1').get() as Record<string, unknown>;
       expect(settings).toBeDefined();
-      expect(settings.minJitterMs).toBe(4000);
-      expect(settings.maxJitterMs).toBe(9000);
+      expect(settings.googleMinJitterMs).toBe(4000);
+      expect(settings.googleMaxJitterMs).toBe(9000);
       expect(settings.timeFormat).toBe('12h');
 
       const auth = memDb.prepare('SELECT * FROM auth_config WHERE id = 1').get() as Record<string, unknown>;
@@ -30,7 +30,7 @@ describe('BaselineParity — Greenfield SQLite Schema & Constraints', () => {
       expect(auth.sessionDurationDays).toBe(30);
 
       expect(() => {
-        memDb.prepare('UPDATE settings SET maxJitterMs = 1000, minJitterMs = 5000 WHERE id = 1').run();
+        memDb.prepare('UPDATE settings SET googleMaxJitterMs = 1000, googleMinJitterMs = 5000 WHERE id = 1').run();
       }).toThrow();
 
       expect(() => {

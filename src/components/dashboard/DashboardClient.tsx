@@ -257,8 +257,8 @@ export default function DashboardClient({
         settings={settings}
         usage={{
           ...usage,
-          hourlyLimit: settings.maxRequestsPerHour,
-          dailyLimit: settings.maxRequestsPerDay,
+          hourlyLimit: settings.googleMaxRequestsPerHour,
+          dailyLimit: settings.googleMaxRequestsPerDay,
         }}
         browserStats={browserStats}
         onSettingsUpdated={handleSettingsUpdated}

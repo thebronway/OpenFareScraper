@@ -52,11 +52,11 @@ export default function CircuitLifecycleCard({
               max={1440}
               required
               disabled={disabled}
-              value={values.cooldownMinutes}
+              value={values.googleCooldownMinutes}
               onChange={(e) =>
-                onChange('cooldownMinutes', Number(e.target.value))
+                onChange('googleCooldownMinutes', Number(e.target.value))
               }
-              onBlur={() => onCommit('cooldownMinutes')}
+              onBlur={() => onCommit('googleCooldownMinutes')}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') e.currentTarget.blur();
               }}
