@@ -1071,6 +1071,16 @@ async function performBrowserScrape(
   }
 }
 
+/**
+ * Un-queued Google Flights scrape execution. Called inside scrapeOrchestrator's single FIFO queue slot.
+ */
+export async function runGoogleFlightsScrape(
+  req: ScrapeRequest,
+  apiKeyId: number | null
+): Promise<ScrapeExecutionResult> {
+  return performBrowserScrape(req, apiKeyId);
+}
+
 export async function executeQueuedScrape(
   req: ScrapeRequest,
   apiKeyId: number | null

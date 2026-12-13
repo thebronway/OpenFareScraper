@@ -1,13 +1,49 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getPublicSettings } from '@/db/settings';
 import { getQueueDepth } from '@/scraper/queueManager';
-import { checkPreScrapeAllowance } from '@/scraper/rateLimiter';
-import type { HealthResponse } from '@/types';
+import { checkPreScrapeAllowance, type RateCheckResult } from '@/scraper/rateLimiter';
+import type { EngineHealthTelemetry, HealthResponse } from '@/types';
 import { authenticateApiKey } from '@/utils/apiKeyAuth';
 import { getHealthUpdateSummary, syncUpdatesFromGitHub } from '@/utils/updateChecker';
 import packageInfo from '../../../../../package.json';
 
 export const dynamic = 'force-dynamic';
+
+function buildEngineHealth(
+  isPaused: boolean,
+  circuitActive: boolean,
+  circuitUntil: string | null,
+  circuitReason: string | null,
+  allowance: RateCheckResult
+): EngineHealthTelemetry {
+  const isCooldown = !isPaused && circuitActive;
+  const isRateLimited = !isPaused && !isCooldown && !allowance.allowed;
+
+  const state: EngineHealthTelemetry['state'] = isPaused
+    ? 'paused'
+    : isCooldown
+      ? 'cooldown'
+      : isRateLimited
+        ? 'rate_limited'
+        : 'ready';
+
+  const statusReason = isPaused
+    ? 'Scraper is globally paused by an administrator.'
+    : isCooldown
+      ? circuitReason || 'Circuit breaker active due to upstream rate limiting.'
+      : isRateLimited
+        ? allowance.reason
+        : null;
+
+  return {
+    state,
+    circuitBreakerActive: circuitActive,
+    rateLimited: isRateLimited,
+    statusReason,
+    retryAfter: isPaused ? null : isCooldown ? circuitUntil : allowance.retryAfter,
+    usage: allowance.usage,
+  };
+}
 
 export async function GET(req: NextRequest) {
   const auth = authenticateApiKey(req);
@@ -19,57 +55,101 @@ export async function GET(req: NextRequest) {
   void syncUpdatesFromGitHub(false).catch(() => null);
 
   const settings = getPublicSettings();
-  const allowance = checkPreScrapeAllowance();
+  const googleAllowance = checkPreScrapeAllowance('google');
+  const kayakAllowance = checkPreScrapeAllowance('kayak');
   const queueDepth = getQueueDepth();
   const updateSummary = getHealthUpdateSummary();
 
   const isPaused = settings.globalPaused;
-  const isCooldown = !isPaused && settings.googleCircuitBreakerActive;
-  const isRateLimited = !isPaused && !isCooldown && !allowance.allowed;
+  const googleHealth = buildEngineHealth(
+    isPaused,
+    settings.googleCircuitBreakerActive,
+    settings.googleCircuitBreakerUntil,
+    settings.googleCircuitBreakerReason,
+    googleAllowance
+  );
+  const kayakHealth = buildEngineHealth(
+    isPaused,
+    Boolean(settings.kayakCircuitBreakerActive),
+    settings.kayakCircuitBreakerUntil ?? null,
+    settings.kayakCircuitBreakerReason ?? null,
+    kayakAllowance
+  );
 
-  const status: HealthResponse['status'] = isPaused
-    ? 'paused'
-    : isCooldown
-      ? 'cooldown'
-      : isRateLimited
-        ? 'rate_limited'
-        : 'ok';
+  const routingMode = settings.scraperRoutingMode ?? 'us_ca_google_else_kayak';
+  const primaryHealth =
+    routingMode === 'kayak_only' ? kayakHealth : googleHealth;
 
-  const state: HealthResponse['state'] = isPaused
-    ? 'paused'
-    : isCooldown
-      ? 'cooldown'
-      : isRateLimited
-        ? 'rate_limited'
-        : 'ready';
+  let overallState: HealthResponse['state'];
+  let overallReason: string | null = null;
+  let overallRetryAfter: string | null = null;
 
-  const statusReason = isPaused
-    ? 'Scraper is globally paused by an administrator.'
-    : isCooldown
-      ? settings.googleCircuitBreakerReason || 'Circuit breaker active due to upstream rate limiting.'
-      : isRateLimited
-        ? allowance.reason
-        : null;
+  if (isPaused) {
+    overallState = 'paused';
+    overallReason = 'Scraper is globally paused by an administrator.';
+  } else if (routingMode === 'kayak_only') {
+    overallState = kayakHealth.state;
+    overallReason = kayakHealth.statusReason;
+    overallRetryAfter = kayakHealth.retryAfter;
+  } else if (routingMode === 'google_only' && !settings.googleFailbackToKayak) {
+    overallState = googleHealth.state;
+    overallReason = googleHealth.statusReason;
+    overallRetryAfter = googleHealth.retryAfter;
+  } else if (googleHealth.state === 'ready' || kayakHealth.state === 'ready') {
+    overallState = 'ready';
+    overallReason = null;
+    overallRetryAfter = null;
+  } else if (
+    googleHealth.state === 'cooldown' ||
+    kayakHealth.state === 'cooldown'
+  ) {
+    overallState = 'cooldown';
+    overallReason = googleHealth.statusReason ?? kayakHealth.statusReason;
+    overallRetryAfter = googleHealth.retryAfter ?? kayakHealth.retryAfter;
+  } else {
+    overallState = 'rate_limited';
+    overallReason = googleHealth.statusReason ?? kayakHealth.statusReason;
+    overallRetryAfter = googleHealth.retryAfter ?? kayakHealth.retryAfter;
+  }
+
+  const status: HealthResponse['status'] =
+    overallState === 'ready' ? 'ok' : overallState;
 
   const payload: HealthResponse = {
     status,
-    state,
+    state: overallState,
     version: packageInfo.version,
     apiVersion: 'v1',
     latestVersion: updateSummary.latestVersion,
     updateAvailable: updateSummary.updateAvailable,
     announcements: updateSummary.announcements,
     paused: settings.globalPaused,
-    circuitBreakerActive: settings.googleCircuitBreakerActive,
-    rateLimited: isRateLimited,
-    statusReason,
-    retryAfter: isPaused
-      ? null
-      : settings.googleCircuitBreakerActive
-        ? settings.googleCircuitBreakerUntil
-        : allowance.retryAfter,
+    circuitBreakerActive:
+      settings.googleCircuitBreakerActive ||
+      Boolean(settings.kayakCircuitBreakerActive),
+    rateLimited: overallState === 'rate_limited',
+    statusReason: overallReason,
+    retryAfter: overallRetryAfter,
     queueDepth,
-    usage: allowance.usage,
+    usage: primaryHealth.usage,
+    routingMode,
+    googleFailbackToKayak: Boolean(settings.googleFailbackToKayak),
+    pacing: {
+      google: {
+        minJitterMs: settings.googleMinJitterMs,
+        maxJitterMs: settings.googleMaxJitterMs,
+        settleDelayMs: settings.googleSettleDelayMs,
+      },
+      kayak: {
+        minJitterMs: settings.kayakMinJitterMs ?? 5000,
+        maxJitterMs: settings.kayakMaxJitterMs ?? 12000,
+        settleDelayMs: settings.kayakSettleDelayMs ?? 3500,
+      },
+    },
+    engines: {
+      google: googleHealth,
+      kayak: kayakHealth,
+    },
   };
 
   return NextResponse.json(payload, {

@@ -9,6 +9,20 @@ const CHROME_MAJOR = '130';
 const CHROME_FULL_VERSION = '130.0.6723.31';
 const CHROME_USER_AGENT = `Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${CHROME_MAJOR}.0.0.0 Safari/537.36`;
 
+const BLOCKED_KAYAK_TRACKER_DOMAINS = [
+  'doubleclick.net',
+  'googlesyndication.com',
+  'googletagmanager.com',
+  'google-analytics.com',
+  'facebook.net',
+  'facebook.com',
+  'tiktok.com',
+  'bing.com',
+  'criteo.com',
+  'taboola.com',
+  'outbrain.com',
+];
+
 let sharedContext: BrowserContext | null = null;
 let activeProxySignature: string | null = null;
 let scrapesSinceLaunch = 0;
@@ -312,6 +326,70 @@ export async function openIsolatedGooglePage(): Promise<Page> {
       resourceType === 'media' ||
       resourceType === 'font'
     ) {
+      await route.abort('blockedbyclient');
+      return;
+    }
+
+    await route.continue();
+  });
+
+  return page;
+}
+
+export async function openIsolatedKayakPage(): Promise<Page> {
+  const context = await getBrowserContext();
+  const page = await context.newPage();
+  await applyCleanClientHints(context, page);
+
+  // Allow KAYAK, R9CDN, and first-party/edge anti-bot sensor scripts while blocking ad trackers and heavy media
+  await page.route('**/*', async (route) => {
+    const request = route.request();
+    const urlStr = request.url();
+    const resourceType = request.resourceType();
+
+    if (
+      urlStr.startsWith('data:') ||
+      urlStr.startsWith('blob:') ||
+      urlStr === 'about:blank'
+    ) {
+      await route.continue();
+      return;
+    }
+
+    let parsedUrl: URL;
+    try {
+      parsedUrl = new URL(urlStr);
+    } catch {
+      await route.abort('blockedbyclient');
+      return;
+    }
+
+    if (parsedUrl.protocol !== 'https:') {
+      await route.abort('blockedbyclient');
+      return;
+    }
+
+    const host = parsedUrl.hostname.toLowerCase();
+    const isAdTracker = BLOCKED_KAYAK_TRACKER_DOMAINS.some(
+      (domain) => host === domain || host.endsWith(`.${domain}`)
+    );
+
+    if (
+      isAdTracker ||
+      resourceType === 'media' ||
+      resourceType === 'font'
+    ) {
+      await route.abort('blockedbyclient');
+      return;
+    }
+
+    const isKayakAssetHost =
+      host === 'kayak.com' ||
+      host.endsWith('.kayak.com') ||
+      host === 'r9cdn.net' ||
+      host.endsWith('.r9cdn.net');
+
+    if (resourceType === 'image' && !isKayakAssetHost) {
       await route.abort('blockedbyclient');
       return;
     }

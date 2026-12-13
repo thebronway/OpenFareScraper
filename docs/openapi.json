@@ -2,7 +2,11 @@
   "openapi": "3.1.0",
   "info": {
     "title": "OpenFareScraper REST API",
+<<<<<<< Updated upstream
     "version": "0.6.3",
+=======
+    "version": "0.6.4",
+>>>>>>> Stashed changes
     "description": "Authenticated headless Chromium Google Flights scraper microservice REST API with serial FIFO queue execution, native Basic vs. Standard fare filtering, and multi-leg itinerary extraction."
   },
   "servers": [
@@ -116,6 +120,72 @@
           }
         }
       },
+      "EnginePacingTelemetry": {
+        "type": "object",
+        "required": [
+          "minJitterMs",
+          "maxJitterMs",
+          "settleDelayMs"
+        ],
+        "properties": {
+          "minJitterMs": {
+            "type": "integer",
+            "minimum": 500
+          },
+          "maxJitterMs": {
+            "type": "integer",
+            "minimum": 500
+          },
+          "settleDelayMs": {
+            "type": "integer",
+            "minimum": 500
+          }
+        }
+      },
+      "EngineHealthTelemetry": {
+        "type": "object",
+        "required": [
+          "state",
+          "circuitBreakerActive",
+          "rateLimited",
+          "statusReason",
+          "retryAfter",
+          "usage"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "rate_limited",
+              "cooldown",
+              "paused"
+            ]
+          },
+          "circuitBreakerActive": {
+            "type": "boolean"
+          },
+          "rateLimited": {
+            "type": "boolean"
+          },
+          "statusReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "retryAfter": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/UsageQuotaStats"
+          }
+        }
+      },
       "HealthResponse": {
         "type": "object",
         "required": [
@@ -132,7 +202,11 @@
           "statusReason",
           "retryAfter",
           "queueDepth",
-          "usage"
+          "usage",
+          "routingMode",
+          "googleFailbackToKayak",
+          "pacing",
+          "engines"
         ],
         "properties": {
           "status": {
@@ -203,6 +277,48 @@
           },
           "usage": {
             "$ref": "#/components/schemas/UsageQuotaStats"
+          },
+          "routingMode": {
+            "type": "string",
+            "enum": [
+              "us_ca_google_else_kayak",
+              "google_only",
+              "kayak_only",
+              "both"
+            ]
+          },
+          "googleFailbackToKayak": {
+            "type": "boolean"
+          },
+          "pacing": {
+            "type": "object",
+            "required": [
+              "google",
+              "kayak"
+            ],
+            "properties": {
+              "google": {
+                "$ref": "#/components/schemas/EnginePacingTelemetry"
+              },
+              "kayak": {
+                "$ref": "#/components/schemas/EnginePacingTelemetry"
+              }
+            }
+          },
+          "engines": {
+            "type": "object",
+            "required": [
+              "google",
+              "kayak"
+            ],
+            "properties": {
+              "google": {
+                "$ref": "#/components/schemas/EngineHealthTelemetry"
+              },
+              "kayak": {
+                "$ref": "#/components/schemas/EngineHealthTelemetry"
+              }
+            }
           }
         }
       }
@@ -237,7 +353,7 @@
         "tags": [
           "Scraper"
         ],
-        "summary": "Execute a one-way Google Flights scrape query",
+        "summary": "Execute a one-way multi-engine flight scrape query (Google Flights & KAYAK)",
         "requestBody": {
           "required": true,
           "content": {
@@ -246,8 +362,7 @@
                 "type": "object",
                 "required": [
                   "origin",
-                  "destination",
-                  "departureDate"
+                  "destination"
                 ],
                 "properties": {
                   "origin": {
@@ -288,6 +403,15 @@
                     "type": "string",
                     "format": "date"
                   },
+                  "departureDates": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 7,
+                    "items": {
+                      "type": "string",
+                      "format": "date"
+                    }
+                  },
                   "cabinClass": {
                     "type": "string",
                     "enum": [
@@ -310,6 +434,31 @@
                     "type": "string",
                     "pattern": "^[A-Z]{3}$",
                     "default": "USD"
+                  },
+                  "passengers": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9,
+                    "default": 1
+                  },
+                  "carryOnBags": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1,
+                    "default": 0
+                  },
+                  "checkedBags": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 2,
+                    "default": 0
+                  },
+                  "provider": {
+                    "type": "string",
+                    "enum": [
+                      "google",
+                      "kayak"
+                    ]
                   },
                   "maxStops": {
                     "type": "integer",
@@ -355,7 +504,7 @@
         },
         "responses": {
           "200": {
-            "description": "Scrape completed (Success or SoldOut)"
+            "description": "Scrape completed (Success or SoldOut) with per-person price, totalPrice, and meta.jitterMs / meta.navigationsRun telemetry"
           },
           "400": {
             "description": "Request payload failed Zod validation"
@@ -367,7 +516,7 @@
             "description": "Rolling quota exhausted or circuit breaker active"
           },
           "502": {
-            "description": "Upstream Google Flights block or navigation error"
+            "description": "Upstream provider block or navigation error"
           },
           "503": {
             "description": "Global pause active"

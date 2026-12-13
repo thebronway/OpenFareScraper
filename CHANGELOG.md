@@ -1,9 +1,17 @@
 # OpenFareScraper Changelog
 
 *Last updated: 2026-12-13*  
-*Current Version: v0.6.3*
+*Current Version: v0.6.4*
 
 ## Changelog
+
+### Release v0.6.4
+- Added `openIsolatedKayakPage()` in `src/scraper/browserManager.ts` allowing KAYAK/R9CDN assets while blocking ad/tracker domains.
+- Added the KAYAK production scraper under `src/scraper/kayak/` (`kayakUrlBuilder.ts`, `kayakProviderClassifier.ts`, `kayakPollParser.ts`, `kayakDomParser.ts`, `kayakScraper.ts`) with multi-date windowing, `cfc`/`bfc` bag filters, 3-tier provider classification, 2-layer deduplication preserving `codeshares[]`, and anti-bot block detection.
+- Updated `src/scraper/rateLimiter.ts`, `src/scraper/queueManager.ts`, `src/scraper/flightParser.ts`, and `POST /api/admin/circuit-breaker` for independent Google vs. KAYAK quotas, jitter, codeshare matching, and per-engine cooldown resets.
+- Added `src/scraper/itineraryMerger.ts` and `src/scraper/scrapeOrchestrator.ts` supporting all 4 routing modes, `googleFailbackToKayak`, and `both`-mode deduplication.
+- Wired `POST /api/v1/scrape` and `POST /api/admin/test-scrape` to `executeOrchestratedScrape()`, expanded `GET /api/v1/health` with `pacing` and per-engine `engines` telemetry, and updated `src/utils/openapi.ts` (`docs/openapi.json`).
+- Added Vitest suites (`tests/KayakUrlAndClassifier.test.ts`, `tests/KayakParserAndRateLimiter.test.ts`, `tests/OrchestratorAndMerger.test.ts`, `tests/ApiV1AndHealth.test.ts`).
 
 ### Release v0.6.3
 - Split `src/types/` into domain modules (`scrape.ts`, `settings.ts`, `auth.ts`, `updates.ts`, `index.ts`) and added multi-passenger, baggage, multi-date, and dual-engine settings types.

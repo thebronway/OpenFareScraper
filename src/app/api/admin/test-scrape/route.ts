@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server';
-import { executeQueuedScrape } from '@/scraper/googleFlightsScraper';
+import { executeOrchestratedScrape } from '@/scraper/scrapeOrchestrator';
 import { noStoreJson, requireAdminAuth } from '@/services/auth/apiGuard';
 import { scrapeRequestSchema } from '@/utils/validation';
 
@@ -27,6 +27,6 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const { httpStatus, response } = await executeQueuedScrape(parsed.data, null);
+  const { httpStatus, response } = await executeOrchestratedScrape(parsed.data, null);
   return noStoreJson(response, { status: httpStatus });
 }

@@ -730,25 +730,47 @@ export function applyScrapeFilters(
           .map((t) => t.trim())
           .filter(Boolean);
 
+        const codeshareList = Array.isArray(item.codeshares)
+          ? item.codeshares
+          : [];
+
         if (flightTokens.length > 1) {
           const parsedTokens = flightTokens.map((token, idx) =>
             parseFlightToken(token, idx === 0 ? req.airline : undefined)
           );
-          if (!item.legs || item.legs.length !== parsedTokens.length) {
-            return false;
+
+          const matchesPrimaryLegs =
+            Boolean(item.legs && item.legs.length === parsedTokens.length) &&
+            parsedTokens.every(({ targetCarrier, targetNum }, i) => {
+              const actualLeg = item.legs![i];
+              return (
+                Boolean(targetNum) &&
+                actualLeg.flightNumber === targetNum &&
+                (!targetCarrier || actualLeg.airline === targetCarrier)
+              );
+            });
+
+          if (matchesPrimaryLegs) {
+            return true;
           }
-          for (let i = 0; i < parsedTokens.length; i++) {
-            const { targetCarrier, targetNum } = parsedTokens[i];
-            const actualLeg = item.legs[i];
-            if (
-              !targetNum ||
-              actualLeg.flightNumber !== targetNum ||
-              (targetCarrier && actualLeg.airline !== targetCarrier)
-            ) {
-              return false;
-            }
-          }
-          return true;
+
+          const matchesCodeshareSequence = codeshareList.some((alias) => {
+            const aliasParts = alias
+              .split('/')
+              .map((p) => p.trim())
+              .filter(Boolean);
+            if (aliasParts.length !== parsedTokens.length) return false;
+            return parsedTokens.every(({ targetCarrier, targetNum }, i) => {
+              const parsedAlias = parseFlightToken(aliasParts[i]);
+              return (
+                Boolean(targetNum) &&
+                parsedAlias.targetNum === targetNum &&
+                (!targetCarrier || parsedAlias.targetCarrier === targetCarrier)
+              );
+            });
+          });
+
+          return matchesCodeshareSequence;
         }
 
         const { targetCarrier, targetNum } = parseFlightToken(
@@ -757,20 +779,34 @@ export function applyScrapeFilters(
         );
 
         if (targetNum) {
+          const matchesCodeshare = codeshareList.some((alias) =>
+            alias
+              .split('/')
+              .map((part) => part.trim())
+              .filter(Boolean)
+              .some((part) => {
+                const parsedAlias = parseFlightToken(part);
+                return (
+                  parsedAlias.targetNum === targetNum &&
+                  (!targetCarrier || parsedAlias.targetCarrier === targetCarrier)
+                );
+              })
+          );
+
           if (item.legs && item.legs.length > 0) {
             const matchesAnyLeg = item.legs.some(
               (leg) =>
                 leg.flightNumber === targetNum &&
                 (!targetCarrier || leg.airline === targetCarrier)
             );
-            if (!matchesAnyLeg) {
+            if (!matchesAnyLeg && !matchesCodeshare) {
               return false;
             }
           } else {
-            if (targetCarrier && item.airline !== targetCarrier) {
-              return false;
-            }
-            if (!item.flightNumber || item.flightNumber !== targetNum) {
+            const matchesTopLevel =
+              (!targetCarrier || item.airline === targetCarrier) &&
+              Boolean(item.flightNumber && item.flightNumber === targetNum);
+            if (!matchesTopLevel && !matchesCodeshare) {
               return false;
             }
           }

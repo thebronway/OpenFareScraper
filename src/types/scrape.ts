@@ -1,4 +1,4 @@
-import type { KayakProviderTier, ScraperProvider } from './settings';
+import type { KayakProviderTier, ScraperProvider, ScraperRoutingMode } from './settings';
 import type { AnnouncementItem } from './updates';
 
 export type CabinClass = 'economy' | 'premium_economy' | 'business' | 'first';
@@ -144,6 +144,15 @@ export interface EnginePacingTelemetry {
   settleDelayMs: number;
 }
 
+export interface EngineHealthTelemetry {
+  state: 'ready' | 'rate_limited' | 'cooldown' | 'paused';
+  circuitBreakerActive: boolean;
+  rateLimited: boolean;
+  statusReason: string | null;
+  retryAfter: string | null;
+  usage: UsageQuotaStats;
+}
+
 export interface HealthResponse {
   status: 'ok' | 'rate_limited' | 'cooldown' | 'paused';
   state: 'ready' | 'rate_limited' | 'cooldown' | 'paused';
@@ -159,8 +168,14 @@ export interface HealthResponse {
   retryAfter: string | null;
   queueDepth: number;
   usage: UsageQuotaStats;
+  routingMode?: ScraperRoutingMode;
+  googleFailbackToKayak?: boolean;
   pacing?: {
     google: EnginePacingTelemetry;
     kayak: EnginePacingTelemetry;
+  };
+  engines?: {
+    google: EngineHealthTelemetry;
+    kayak: EngineHealthTelemetry;
   };
 }

@@ -1,7 +1,7 @@
 # OpenFareScraper Roadmap
 
 *Last updated: 2026-12-13*  
-*Current Version: v0.6.3*
+*Current Version: v0.6.4*
 
 ## Overview
 Tracks planned features, improvements, and technical debt for OpenFareScraper.
@@ -24,15 +24,6 @@ Tracks planned features, improvements, and technical debt for OpenFareScraper.
   - Layer 2 (across codeshares/OTAs): Collapse identical physical flights (same route, timestamps, stops, layovers) while preserving `codeshares[]` so specific flight-number tracking still matches.
 - **Independent Guardrails:** Separate rate caps, jitter, and circuit breakers for Google Flights vs. KAYAK.
 
-### Release v0.6.4: KAYAK Production Scraper, Multi-Provider Orchestrator & Public REST API (`/api/v1/*`)
-- **KAYAK Production Scraper (`src/scraper/kayak/`):**
-  - Add `openIsolatedKayakPage()` in `src/scraper/browserManager.ts` allowing KAYAK/R9CDN/anti-bot assets while blocking ad/tracker domains.
-  - Add `kayakUrlBuilder.ts` (using `-after` for 2/4-day spans and symmetric `flexible` windows for 3/5–7-day spans per `v0.6.2` probe findings, plus `cfc`/`bfc` bag filters and `1–9` adults), `kayakProviderClassifier.ts`, `kayakPollParser.ts` (2-layer deduplication preserving `codeshares[]`, strict requested-date filtering, `maxLayoverMinutes`), `kayakDomParser.ts`, and `kayakScraper.ts` (waiting past `'first-phase'` and tripping `kayakCircuitBreaker` on 429/403/`/sitecaptcha`/Akamai/PerimeterX blocks).
-- **Independent Guardrails, Failback Orchestrator & `/api/v1/*`:**
-  - Update `src/scraper/rateLimiter.ts` and `POST /api/admin/circuit-breaker` for separate Google vs. KAYAK rolling quotas and cooldown resets.
-  - Create `src/scraper/itineraryMerger.ts` and `src/scraper/scrapeOrchestrator.ts` for all 4 routing modes, `googleFailbackToKayak`, and multi-day execution.
-  - Update `POST /api/v1/scrape`, `POST /api/admin/test-scrape`, `GET /api/v1/health`, and `src/utils/openapi.ts` (`docs/openapi.json`), including per-engine pacing settings on `/api/v1/health` and `jitterMs` + `navigationsRun` in `/api/v1/scrape` `meta`.
-
 ### Release v0.6.5: Dual-Engine Admin Console UI, Settings, Live Test Scrape & Guides
 - **Settings → Scrapers Tab (`/settings/scrapers`), Dual-Engine Guardrails & Onboarding:**
   - Add `/settings/scrapers` (`ScrapersTab.tsx`) for Routing Mode, Google-to-KAYAK Failback, and KAYAK Booking Providers (Airlines Direct locked ON).
@@ -47,6 +38,8 @@ Tracks planned features, improvements, and technical debt for OpenFareScraper.
   - Audit all `src/` modules, types, API routes, scraper helpers, UI components, guides, FAQs, and tests to eliminate generic or implicitly Google-only naming (`urlBuilder`, `flightParser`, `fareTierGuard`, `shoppingTokenInspector`, generic UI copy, unprefixed helper/variable names).
   - Explicitly label every Google Flights–specific symbol, file, and UI copy with `Google` / `google*` and every KAYAK-specific symbol, file, and UI copy with `Kayak` / `kayak*`, keeping only genuinely shared infrastructure provider-agnostic.
   - Remove leftover single-engine Google assumptions from comments, error diagnostics, OpenAPI descriptions, and documentation.
+- Update README to account for kayak integration
+- Audit api docs to for all both kayak and google flights
 
 ### Release v0.7.X: Automated Zero-Downtime SQLite Shadow-Database Migration Engine & Pre-Migration Snapshots
 *Eliminates manual JSON export/re-import cutovers on schema upgrades by introducing an atomic, self-verifying shadow-database migration engine with automatic pre-migration snapshots and fail-safe rollback.*
@@ -195,6 +188,3 @@ Tracks planned features, improvements, and technical debt for OpenFareScraper.
   - *Proposed Solution:*
     1. Buffer release for paired homelab field-test remediations across `OpenFareScraper` and `FlightSentry`.
     2. Bump `OPENFARESCRAPER_MIN_VERSION` and `OPENFARESCRAPER_RECOMMENDED_VERSION` in FlightSentry's `src/utils/openFareScraperVersion.ts`, and finalize `README.md` badges, quickstart guide, and updated product screenshots.
-
-- **Strictly Necessary FlightSentry Reference Files (1):**
-  - `src/utils/openFareScraperVersion.ts`

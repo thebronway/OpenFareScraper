@@ -1,6 +1,8 @@
 import { getSettings } from '@/db/settings';
+import type { ScraperProvider } from '@/types';
 
 interface QueueItem<T> {
+  provider: ScraperProvider;
   task: () => Promise<T>;
   resolve: (value: T | PromiseLike<T>) => void;
   reject: (reason?: unknown) => void;
@@ -31,9 +33,10 @@ async function processNext(): Promise<void> {
     // Apply randomized human-like jitter delay between consecutive scrapes
     if (lastCompletedTimestamp > 0) {
       const settings = getSettings();
+      const isKayak = next.provider === 'kayak';
       const targetDelay = randomJitterMs(
-        settings.googleMinJitterMs,
-        settings.googleMaxJitterMs
+        isKayak ? settings.kayakMinJitterMs : settings.googleMinJitterMs,
+        isKayak ? settings.kayakMaxJitterMs : settings.googleMaxJitterMs
       );
       const elapsed = Date.now() - lastCompletedTimestamp;
       if (elapsed < targetDelay) {
@@ -59,9 +62,13 @@ export function getQueueDepth(): number {
   return pendingQueue.length + (activeWorker ? 1 : 0);
 }
 
-export function enqueueScrape<T>(task: () => Promise<T>): Promise<T> {
+export function enqueueScrape<T>(
+  task: () => Promise<T>,
+  provider: ScraperProvider = 'google'
+): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     pendingQueue.push({
+      provider,
       task: task as () => Promise<unknown>,
       resolve: resolve as (value: unknown) => void,
       reject,

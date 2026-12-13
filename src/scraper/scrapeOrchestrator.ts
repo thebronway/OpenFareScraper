@@ -1,0 +1,462 @@
+import { insertScrapeLog } from '@/db/logs';
+import { getSettings } from '@/db/settings';
+import type { ScrapeRequest, ScrapeResponse, ScraperProvider, ScraperSettings } from '@/types';
+import { formatLocationDisplay } from '@/utils/coLocations';
+import { supportsBasicEconomyExclusion } from '@/utils/northAmericaAirports';
+import { runGoogleFlightsScrape, type ScrapeExecutionResult } from './googleFlightsScraper';
+import { mergeCrossProviderItineraries } from './itineraryMerger';
+import { runKayakScrape } from './kayak/kayakScraper';
+import { enqueueScrape } from './queueManager';
+import { checkPreScrapeAllowance, type RateCheckResult } from './rateLimiter';
+
+export interface RoutingDecision {
+  primary: ScraperProvider;
+  runBoth: boolean;
+  allowFailback: boolean;
+}
+
+export interface OrchestratorDeps {
+  getSettings: () => ScraperSettings;
+  checkAllowance: (provider: ScraperProvider) => RateCheckResult;
+  runGoogle: (
+    req: ScrapeRequest,
+    apiKeyId: number | null
+  ) => Promise<ScrapeExecutionResult>;
+  runKayak: (
+    req: ScrapeRequest,
+    apiKeyId: number | null
+  ) => Promise<ScrapeExecutionResult>;
+  enqueue: <T>(
+    task: () => Promise<T>,
+    provider?: ScraperProvider
+  ) => Promise<T>;
+  sleep: (ms: number) => Promise<void>;
+}
+
+const defaultDeps: OrchestratorDeps = {
+  getSettings,
+  checkAllowance: checkPreScrapeAllowance,
+  runGoogle: runGoogleFlightsScrape,
+  runKayak: runKayakScrape,
+  enqueue: enqueueScrape,
+  sleep: (ms: number) => new Promise((resolve) => setTimeout(resolve, ms)),
+};
+
+function randomBetween(minMs: number, maxMs: number): number {
+  const safeMin = Math.max(0, Math.floor(minMs));
+  const safeMax = Math.max(safeMin, Math.floor(maxMs));
+  if (safeMax === safeMin) return safeMin;
+  return safeMin + Math.floor(Math.random() * (safeMax - safeMin + 1));
+}
+
+function resolveRequestedDates(req: ScrapeRequest): string[] {
+  const list =
+    Array.isArray(req.departureDates) && req.departureDates.length > 0
+      ? req.departureDates
+      : [req.departureDate];
+  return Array.from(new Set(list.map((d) => d.trim()).filter(Boolean))).sort();
+}
+
+function formatFlightLogLabel(req: ScrapeRequest): string | null {
+  if (req.legs && req.legs.length > 0) {
+    return req.legs.map((leg) => `${leg.airline}${leg.flightNumber}`).join('/');
+  }
+  if (req.airline || req.flightNumber) {
+    return `${req.airline ?? ''}${req.flightNumber ?? ''}`;
+  }
+  return null;
+}
+
+export function resolveRoutingDecision(
+  req: ScrapeRequest,
+  settings: Pick<ScraperSettings, 'scraperRoutingMode' | 'googleFailbackToKayak'>
+): RoutingDecision {
+  if (req.provider === 'google') {
+    return { primary: 'google', runBoth: false, allowFailback: false };
+  }
+  if (req.provider === 'kayak') {
+    return { primary: 'kayak', runBoth: false, allowFailback: false };
+  }
+
+  const failbackEnabled = Boolean(settings.googleFailbackToKayak);
+
+  switch (settings.scraperRoutingMode) {
+    case 'google_only':
+      return {
+        primary: 'google',
+        runBoth: false,
+        allowFailback: failbackEnabled,
+      };
+    case 'kayak_only':
+      return { primary: 'kayak', runBoth: false, allowFailback: false };
+    case 'both':
+      return { primary: 'google', runBoth: true, allowFailback: false };
+    case 'us_ca_google_else_kayak':
+    default: {
+      const isNorthAmericaSupported = supportsBasicEconomyExclusion(
+        req.origin,
+        req.destination
+      );
+      if (isNorthAmericaSupported) {
+        return {
+          primary: 'google',
+          runBoth: false,
+          allowFailback: failbackEnabled,
+        };
+      }
+      return { primary: 'kayak', runBoth: false, allowFailback: false };
+    }
+  }
+}
+
+function buildBlockedResult(
+  req: ScrapeRequest,
+  apiKeyId: number | null,
+  provider: ScraperProvider,
+  check: RateCheckResult
+): ScrapeExecutionResult {
+  const isPaused = check.paused;
+  const status = isPaused ? 'Paused' : 'RateLimited';
+  const httpStatus = isPaused ? 503 : 429;
+  const requestedDates = resolveRequestedDates(req);
+  const passengers = Math.max(1, Math.min(9, Math.round(req.passengers ?? 1)));
+  const carryOnBags = Math.max(0, Math.min(1, Math.round(req.carryOnBags ?? 0)));
+  const checkedBags = Math.max(0, Math.min(2, Math.round(req.checkedBags ?? 0)));
+  const routeLabel = `${formatLocationDisplay(req.origin)} -> ${formatLocationDisplay(req.destination)}`;
+  const flightLabel = formatFlightLogLabel(req);
+
+  const response: ScrapeResponse = {
+    status,
+    price: null,
+    totalPrice: null,
+    currency: req.currency,
+    leadingAirline: null,
+    leadingFlightNumber: null,
+    itineraries: [],
+    errorMessage: check.reason,
+    meta: {
+      durationMs: 0,
+      retryAfter: check.retryAfter,
+      rawPayload: null,
+      provider,
+      jitterMs: 0,
+      navigationsRun: 0,
+      passengers,
+      carryOnBags,
+      checkedBags,
+      requestedDates,
+    },
+  };
+
+  insertScrapeLog({
+    apiKeyId,
+    provider,
+    route: routeLabel,
+    flightNumber: flightLabel,
+    departureDate: requestedDates.join(','),
+    cabinClass: req.cabinClass,
+    fareTier: req.fareTier,
+    passengers,
+    carryOnBags,
+    checkedBags,
+    status,
+    statusCode: httpStatus,
+    itineraryCount: 0,
+    lowestPrice: null,
+    currency: req.currency,
+    errorMessage: check.reason,
+    durationMs: 0,
+    queriedAt: new Date().toISOString(),
+  });
+
+  return { httpStatus, response };
+}
+
+function collectGoogleFailbackReasons(
+  googleResult: ScrapeExecutionResult
+): string[] {
+  const reasons = new Set<string>(
+    googleResult.response.meta.failbackReasons ?? []
+  );
+  if (googleResult.response.status === 'RateLimited') {
+    reasons.add(
+      googleResult.response.errorMessage ||
+        'Google Flights rate-limited or tripped circuit breaker.'
+    );
+  } else if (googleResult.response.status === 'Error') {
+    reasons.add(
+      googleResult.response.errorMessage ||
+        'Google Flights encountered an upstream error.'
+    );
+  }
+  return Array.from(reasons);
+}
+
+function combineRawPayloads(a: string | null, b: string | null): string | null {
+  if (a && b) return `${a}\n---ENGINE---\n${b}`;
+  return a ?? b ?? null;
+}
+
+export async function executeOrchestratedScrape(
+  req: ScrapeRequest,
+  apiKeyId: number | null,
+  overrides?: Partial<OrchestratorDeps>
+): Promise<ScrapeExecutionResult> {
+  const deps: OrchestratorDeps = { ...defaultDeps, ...overrides };
+  const settings = deps.getSettings();
+  const decision = resolveRoutingDecision(req, settings);
+
+  // Fast-fail before queueing if globally paused or all eligible engines are blocked
+  const googleImmediate = deps.checkAllowance('google');
+  if (googleImmediate.paused) {
+    return buildBlockedResult(req, apiKeyId, decision.primary, googleImmediate);
+  }
+
+  const kayakImmediate = deps.checkAllowance('kayak');
+  if (decision.runBoth) {
+    if (!googleImmediate.allowed && !kayakImmediate.allowed) {
+      return buildBlockedResult(req, apiKeyId, 'google', googleImmediate);
+    }
+  } else if (decision.primary === 'kayak') {
+    if (!kayakImmediate.allowed) {
+      return buildBlockedResult(req, apiKeyId, 'kayak', kayakImmediate);
+    }
+  } else {
+    if (!googleImmediate.allowed && (!decision.allowFailback || !kayakImmediate.allowed)) {
+      return buildBlockedResult(req, apiKeyId, 'google', googleImmediate);
+    }
+  }
+
+  return deps.enqueue(async () => {
+    const startedAt = Date.now();
+    const currentSettings = deps.getSettings();
+    const requestedDates = resolveRequestedDates(req);
+    const passengers = Math.max(1, Math.min(9, Math.round(req.passengers ?? 1)));
+    const carryOnBags = Math.max(0, Math.min(1, Math.round(req.carryOnBags ?? 0)));
+    const checkedBags = Math.max(0, Math.min(2, Math.round(req.checkedBags ?? 0)));
+
+    // 1. Direct KAYAK route
+    if (decision.primary === 'kayak' && !decision.runBoth) {
+      return deps.runKayak(req, apiKeyId);
+    }
+
+    // 2. Both engines sequentially with jitter + cross-provider deduplicated merge
+    if (decision.runBoth) {
+      const googleCheck = deps.checkAllowance('google');
+      const kayakCheck = deps.checkAllowance('kayak');
+
+      let googleRes: ScrapeExecutionResult | null = null;
+      let kayakRes: ScrapeExecutionResult | null = null;
+      let transitionJitterMs = 0;
+
+      if (googleCheck.allowed) {
+        googleRes = await deps.runGoogle(req, apiKeyId);
+      }
+
+      if (kayakCheck.allowed) {
+        if (googleRes) {
+          transitionJitterMs = randomBetween(
+            currentSettings.kayakMinJitterMs,
+            currentSettings.kayakMaxJitterMs
+          );
+          await deps.sleep(transitionJitterMs);
+        }
+        kayakRes = await deps.runKayak(req, apiKeyId);
+      }
+
+      if (!googleRes && !kayakRes) {
+        return buildBlockedResult(req, apiKeyId, 'google', googleCheck);
+      }
+      if (googleRes && !kayakRes) {
+        return googleRes;
+      }
+      if (!googleRes && kayakRes) {
+        return kayakRes;
+      }
+
+      const gRes = googleRes!;
+      const kRes = kayakRes!;
+      const mergedItineraries = mergeCrossProviderItineraries([
+        gRes.response.itineraries,
+        kRes.response.itineraries,
+      ]);
+
+      const totalJitterMs =
+        (gRes.response.meta.jitterMs ?? 0) +
+        transitionJitterMs +
+        (kRes.response.meta.jitterMs ?? 0);
+      const totalNavigations =
+        (gRes.response.meta.navigationsRun ?? 0) +
+        (kRes.response.meta.navigationsRun ?? 0);
+      const durationMs = Date.now() - startedAt;
+
+      if (mergedItineraries.length > 0) {
+        const best = mergedItineraries[0];
+        const bestTotalPrice =
+          best.totalPrice ?? Math.round(best.price * passengers * 100) / 100;
+
+        return {
+          httpStatus: 200,
+          response: {
+            status: 'Success',
+            price: best.price,
+            totalPrice: bestTotalPrice,
+            currency: req.currency,
+            leadingAirline: best.airline,
+            leadingFlightNumber: best.flightNumber || null,
+            itineraries: mergedItineraries,
+            errorMessage: null,
+            meta: {
+              durationMs,
+              retryAfter: null,
+              rawPayload: combineRawPayloads(
+                gRes.response.meta.rawPayload,
+                kRes.response.meta.rawPayload
+              ),
+              provider: 'both',
+              failbackUsed: false,
+              jitterMs: totalJitterMs,
+              navigationsRun: totalNavigations,
+              passengers,
+              carryOnBags,
+              checkedBags,
+              requestedDates,
+            },
+          },
+        };
+      }
+
+      const bothSoldOut =
+        gRes.response.status === 'SoldOut' || kRes.response.status === 'SoldOut';
+      const combinedError = [
+        gRes.response.errorMessage,
+        kRes.response.errorMessage,
+      ]
+        .filter(Boolean)
+        .join(' | ');
+
+      return {
+        httpStatus: bothSoldOut ? 200 : Math.max(gRes.httpStatus, kRes.httpStatus),
+        response: {
+          status: bothSoldOut ? 'SoldOut' : kRes.response.status,
+          price: null,
+          totalPrice: null,
+          currency: req.currency,
+          leadingAirline: null,
+          leadingFlightNumber: null,
+          itineraries: [],
+          errorMessage: bothSoldOut ? null : combinedError || null,
+          meta: {
+            durationMs,
+            retryAfter:
+              kRes.response.meta.retryAfter ?? gRes.response.meta.retryAfter,
+            rawPayload: combineRawPayloads(
+              gRes.response.meta.rawPayload,
+              kRes.response.meta.rawPayload
+            ),
+            provider: 'both',
+            failbackUsed: false,
+            jitterMs: totalJitterMs,
+            navigationsRun: totalNavigations,
+            passengers,
+            carryOnBags,
+            checkedBags,
+            requestedDates,
+          },
+        },
+      };
+    }
+
+    // 3. Google Primary with optional Unified Capability & Cooldown Failback to KAYAK
+    const googleCheck = deps.checkAllowance('google');
+    if (!googleCheck.allowed) {
+      if (
+        !googleCheck.paused &&
+        decision.allowFailback &&
+        deps.checkAllowance('kayak').allowed
+      ) {
+        const failbackReason =
+          googleCheck.reason || 'Google Flights unavailable (cooldown/quota).';
+        const kayakRes = await deps.runKayak(req, apiKeyId);
+        return {
+          httpStatus: kayakRes.httpStatus,
+          response: {
+            ...kayakRes.response,
+            meta: {
+              ...kayakRes.response.meta,
+              provider: 'kayak',
+              failbackUsed: true,
+              failbackReasons: [failbackReason],
+            },
+          },
+        };
+      }
+      return buildBlockedResult(req, apiKeyId, 'google', googleCheck);
+    }
+
+    const googleRes = await deps.runGoogle(req, apiKeyId);
+    const failbackReasons = collectGoogleFailbackReasons(googleRes);
+
+    if (
+      decision.allowFailback &&
+      failbackReasons.length > 0 &&
+      deps.checkAllowance('kayak').allowed
+    ) {
+      const failbackJitterMs = randomBetween(
+        currentSettings.kayakMinJitterMs,
+        currentSettings.kayakMaxJitterMs
+      );
+      await deps.sleep(failbackJitterMs);
+
+      const kayakRes = await deps.runKayak(req, apiKeyId);
+      const totalJitterMs =
+        (googleRes.response.meta.jitterMs ?? 0) +
+        failbackJitterMs +
+        (kayakRes.response.meta.jitterMs ?? 0);
+      const totalNavigations =
+        (googleRes.response.meta.navigationsRun ?? 0) +
+        (kayakRes.response.meta.navigationsRun ?? 0);
+      const totalDurationMs = Date.now() - startedAt;
+
+      const kayakSucceeded =
+        kayakRes.response.status === 'Success' ||
+        kayakRes.response.status === 'SoldOut';
+
+      if (kayakSucceeded || googleRes.response.itineraries.length === 0) {
+        return {
+          httpStatus: kayakRes.httpStatus,
+          response: {
+            ...kayakRes.response,
+            meta: {
+              ...kayakRes.response.meta,
+              durationMs: totalDurationMs,
+              provider: 'kayak',
+              failbackUsed: true,
+              failbackReasons,
+              jitterMs: totalJitterMs,
+              navigationsRun: totalNavigations,
+            },
+          },
+        };
+      }
+
+      // KAYAK failed/blocked while Google had usable itineraries: return Google with telemetry
+      return {
+        httpStatus: googleRes.httpStatus,
+        response: {
+          ...googleRes.response,
+          meta: {
+            ...googleRes.response.meta,
+            durationMs: totalDurationMs,
+            failbackUsed: false,
+            failbackReasons,
+            jitterMs: totalJitterMs,
+            navigationsRun: totalNavigations,
+          },
+        },
+      };
+    }
+
+    return googleRes;
+  }, decision.primary);
+}

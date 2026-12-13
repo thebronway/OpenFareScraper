@@ -57,6 +57,37 @@ export function buildOpenApiSpec(serverUrl: string = DEFAULT_SERVER_URL) {
             dailyLimit: { type: 'integer', minimum: 1 },
           },
         },
+        EnginePacingTelemetry: {
+          type: 'object',
+          required: ['minJitterMs', 'maxJitterMs', 'settleDelayMs'],
+          properties: {
+            minJitterMs: { type: 'integer', minimum: 500 },
+            maxJitterMs: { type: 'integer', minimum: 500 },
+            settleDelayMs: { type: 'integer', minimum: 500 },
+          },
+        },
+        EngineHealthTelemetry: {
+          type: 'object',
+          required: [
+            'state',
+            'circuitBreakerActive',
+            'rateLimited',
+            'statusReason',
+            'retryAfter',
+            'usage',
+          ],
+          properties: {
+            state: {
+              type: 'string',
+              enum: ['ready', 'rate_limited', 'cooldown', 'paused'],
+            },
+            circuitBreakerActive: { type: 'boolean' },
+            rateLimited: { type: 'boolean' },
+            statusReason: { type: ['string', 'null'] },
+            retryAfter: { type: ['string', 'null'], format: 'date-time' },
+            usage: { $ref: '#/components/schemas/UsageQuotaStats' },
+          },
+        },
         HealthResponse: {
           type: 'object',
           required: [
@@ -74,6 +105,10 @@ export function buildOpenApiSpec(serverUrl: string = DEFAULT_SERVER_URL) {
             'retryAfter',
             'queueDepth',
             'usage',
+            'routingMode',
+            'googleFailbackToKayak',
+            'pacing',
+            'engines',
           ],
           properties: {
             status: {
@@ -99,6 +134,27 @@ export function buildOpenApiSpec(serverUrl: string = DEFAULT_SERVER_URL) {
             retryAfter: { type: ['string', 'null'], format: 'date-time' },
             queueDepth: { type: 'integer', minimum: 0 },
             usage: { $ref: '#/components/schemas/UsageQuotaStats' },
+            routingMode: {
+              type: 'string',
+              enum: ['us_ca_google_else_kayak', 'google_only', 'kayak_only', 'both'],
+            },
+            googleFailbackToKayak: { type: 'boolean' },
+            pacing: {
+              type: 'object',
+              required: ['google', 'kayak'],
+              properties: {
+                google: { $ref: '#/components/schemas/EnginePacingTelemetry' },
+                kayak: { $ref: '#/components/schemas/EnginePacingTelemetry' },
+              },
+            },
+            engines: {
+              type: 'object',
+              required: ['google', 'kayak'],
+              properties: {
+                google: { $ref: '#/components/schemas/EngineHealthTelemetry' },
+                kayak: { $ref: '#/components/schemas/EngineHealthTelemetry' },
+              },
+            },
           },
         },
       },
@@ -126,14 +182,15 @@ export function buildOpenApiSpec(serverUrl: string = DEFAULT_SERVER_URL) {
       '/api/v1/scrape': {
         post: {
           tags: ['Scraper'],
-          summary: 'Execute a one-way Google Flights scrape query',
+          summary:
+            'Execute a one-way multi-engine flight scrape query (Google Flights & KAYAK)',
           requestBody: {
             required: true,
             content: {
               'application/json': {
                 schema: {
                   type: 'object',
-                  required: ['origin', 'destination', 'departureDate'],
+                  required: ['origin', 'destination'],
                   properties: {
                     origin: {
                       oneOf: [
@@ -158,6 +215,12 @@ export function buildOpenApiSpec(serverUrl: string = DEFAULT_SERVER_URL) {
                       ],
                     },
                     departureDate: { type: 'string', format: 'date' },
+                    departureDates: {
+                      type: 'array',
+                      minItems: 1,
+                      maxItems: 7,
+                      items: { type: 'string', format: 'date' },
+                    },
                     cabinClass: {
                       type: 'string',
                       enum: ['economy', 'premium_economy', 'business', 'first'],
@@ -169,6 +232,28 @@ export function buildOpenApiSpec(serverUrl: string = DEFAULT_SERVER_URL) {
                       default: 'Standard',
                     },
                     currency: { type: 'string', pattern: '^[A-Z]{3}$', default: 'USD' },
+                    passengers: {
+                      type: 'integer',
+                      minimum: 1,
+                      maximum: 9,
+                      default: 1,
+                    },
+                    carryOnBags: {
+                      type: 'integer',
+                      minimum: 0,
+                      maximum: 1,
+                      default: 0,
+                    },
+                    checkedBags: {
+                      type: 'integer',
+                      minimum: 0,
+                      maximum: 2,
+                      default: 0,
+                    },
+                    provider: {
+                      type: 'string',
+                      enum: ['google', 'kayak'],
+                    },
                     maxStops: { type: 'integer', minimum: 0, maximum: 3 },
                     airline: { type: 'string', pattern: '^[A-Z0-9]{2}$' },
                     flightNumber: { type: 'string' },
@@ -190,11 +275,14 @@ export function buildOpenApiSpec(serverUrl: string = DEFAULT_SERVER_URL) {
             },
           },
           responses: {
-            '200': { description: 'Scrape completed (Success or SoldOut)' },
+            '200': {
+              description:
+                'Scrape completed (Success or SoldOut) with per-person price, totalPrice, and meta.jitterMs / meta.navigationsRun telemetry',
+            },
             '400': { description: 'Request payload failed Zod validation' },
             '401': { description: 'Unauthorized' },
             '429': { description: 'Rolling quota exhausted or circuit breaker active' },
-            '502': { description: 'Upstream Google Flights block or navigation error' },
+            '502': { description: 'Upstream provider block or navigation error' },
             '503': { description: 'Global pause active' },
           },
         },

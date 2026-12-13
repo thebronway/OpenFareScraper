@@ -1,7 +1,7 @@
 import type { Page } from 'playwright';
 import { getRollingUsageCounts } from '@/db/logs';
-import { getSettings, tripGoogleCircuitBreaker } from '@/db/settings';
-import type { UsageQuotaStats } from '@/types';
+import { getSettings, tripGoogleCircuitBreaker, tripKayakCircuitBreaker } from '@/db/settings';
+import type { ScraperProvider, UsageQuotaStats } from '@/types';
 
 export interface RateCheckResult {
   allowed: boolean;
@@ -11,20 +11,29 @@ export interface RateCheckResult {
   usage: UsageQuotaStats;
 }
 
-export function getUsageStats(): UsageQuotaStats {
+export function getUsageStats(provider: ScraperProvider = 'google'): UsageQuotaStats {
   const settings = getSettings();
-  const counts = getRollingUsageCounts();
+  const counts = getRollingUsageCounts(provider);
+  const isKayak = provider === 'kayak';
   return {
     hourlyUsed: counts.hourlyUsed,
-    hourlyLimit: settings.googleMaxRequestsPerHour,
+    hourlyLimit: isKayak
+      ? settings.kayakMaxRequestsPerHour
+      : settings.googleMaxRequestsPerHour,
     dailyUsed: counts.dailyUsed,
-    dailyLimit: settings.googleMaxRequestsPerDay,
+    dailyLimit: isKayak
+      ? settings.kayakMaxRequestsPerDay
+      : settings.googleMaxRequestsPerDay,
   };
 }
 
-export function checkPreScrapeAllowance(): RateCheckResult {
+export function checkPreScrapeAllowance(
+  provider: ScraperProvider = 'google'
+): RateCheckResult {
   const settings = getSettings();
-  const usage = getUsageStats();
+  const usage = getUsageStats(provider);
+  const isKayak = provider === 'kayak';
+  const engineLabel = isKayak ? 'KAYAK' : 'Google Flights';
 
   if (settings.globalPaused) {
     return {
@@ -36,38 +45,45 @@ export function checkPreScrapeAllowance(): RateCheckResult {
     };
   }
 
-  if (settings.googleCircuitBreakerUntil) {
-    const expiresAt = Date.parse(settings.googleCircuitBreakerUntil);
+  const circuitUntil = isKayak
+    ? settings.kayakCircuitBreakerUntil
+    : settings.googleCircuitBreakerUntil;
+  const circuitReason = isKayak
+    ? settings.kayakCircuitBreakerReason
+    : settings.googleCircuitBreakerReason;
+
+  if (circuitUntil) {
+    const expiresAt = Date.parse(circuitUntil);
     if (!Number.isNaN(expiresAt) && Date.now() < expiresAt) {
       return {
         allowed: false,
         paused: false,
         reason:
-          settings.googleCircuitBreakerReason ||
-          'Circuit breaker active due to upstream rate limiting.',
-        retryAfter: settings.googleCircuitBreakerUntil,
+          circuitReason ||
+          `${engineLabel} circuit breaker active due to upstream rate limiting.`,
+        retryAfter: circuitUntil,
         usage,
       };
     }
   }
 
-  if (usage.hourlyUsed >= settings.googleMaxRequestsPerHour) {
+  if (usage.hourlyUsed >= usage.hourlyLimit) {
     const retryAfter = new Date(Date.now() + 15 * 60 * 1000).toISOString();
     return {
       allowed: false,
       paused: false,
-      reason: `Hourly scrape limit reached (${usage.hourlyUsed}/${settings.googleMaxRequestsPerHour}).`,
+      reason: `${engineLabel} hourly scrape limit reached (${usage.hourlyUsed}/${usage.hourlyLimit}).`,
       retryAfter,
       usage,
     };
   }
 
-  if (usage.dailyUsed >= settings.googleMaxRequestsPerDay) {
+  if (usage.dailyUsed >= usage.dailyLimit) {
     const retryAfter = new Date(Date.now() + 60 * 60 * 1000).toISOString();
     return {
       allowed: false,
       paused: false,
-      reason: `Daily scrape limit reached (${usage.dailyUsed}/${settings.googleMaxRequestsPerDay}).`,
+      reason: `${engineLabel} daily scrape limit reached (${usage.dailyUsed}/${usage.dailyLimit}).`,
       retryAfter,
       usage,
     };
@@ -127,6 +143,54 @@ export async function inspectForUpstreamBlock(
     if (hasRecaptcha > 0) {
       const reason = 'Google served a reCAPTCHA challenge with no flight payload.';
       const retryAfter = tripGoogleCircuitBreaker(reason);
+      return { blocked: true, reason, retryAfter };
+    }
+  }
+
+  return { blocked: false, reason: null, retryAfter: null };
+}
+
+export async function inspectForKayakUpstreamBlock(
+  page: Page,
+  httpStatus: number | null,
+  hasParsedFlights: boolean
+): Promise<{ blocked: boolean; reason: string | null; retryAfter: string | null }> {
+  if (httpStatus === 429 || httpStatus === 403) {
+    const reason = `KAYAK returned HTTP ${httpStatus}.`;
+    const retryAfter = tripKayakCircuitBreaker(reason);
+    return { blocked: true, reason, retryAfter };
+  }
+
+  const currentUrl = page.url().toLowerCase();
+  const title = (await page.title().catch(() => '')).toLowerCase();
+
+  if (
+    currentUrl.includes('sitecaptcha') ||
+    currentUrl.includes('/security/check') ||
+    title.includes('access denied') ||
+    title.includes('robot') ||
+    title.includes('security check')
+  ) {
+    const reason = `KAYAK anti-bot challenge triggered (${currentUrl || title}).`;
+    const retryAfter = tripKayakCircuitBreaker(reason);
+    return { blocked: true, reason, retryAfter };
+  }
+
+  if (!hasParsedFlights) {
+    const bodySnippet = await page
+      .evaluate(() => (document.body?.innerText || '').slice(0, 1500).toLowerCase())
+      .catch(() => '');
+
+    if (
+      bodySnippet.includes('confirm that you are a real') ||
+      bodySnippet.includes('please verify you are a human') ||
+      bodySnippet.includes('access to this page has been denied') ||
+      bodySnippet.includes('reference #') ||
+      bodySnippet.includes('perimeterx') ||
+      bodySnippet.includes('px-captcha')
+    ) {
+      const reason = 'KAYAK Akamai/PerimeterX human verification challenge triggered.';
+      const retryAfter = tripKayakCircuitBreaker(reason);
       return { blocked: true, reason, retryAfter };
     }
   }

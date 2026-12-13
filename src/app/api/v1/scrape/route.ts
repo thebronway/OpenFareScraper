@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { executeQueuedScrape } from '@/scraper/googleFlightsScraper';
+import { executeOrchestratedScrape } from '@/scraper/scrapeOrchestrator';
 import { authenticateApiKey } from '@/utils/apiKeyAuth';
 import { scrapeRequestSchema } from '@/utils/validation';
 
@@ -32,7 +32,7 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const { httpStatus, response } = await executeQueuedScrape(
+  const { httpStatus, response } = await executeOrchestratedScrape(
     parsed.data,
     auth.keyId
   );
