@@ -1,12 +1,149 @@
 # OpenFareScraper Roadmap
 
-*Last updated: 2026-12-08*  
-*Current Version: v0.6.0*
+*Last updated: 2026-12-13*  
+*Current Version: v0.6.1*
 
 ## Overview
-This roadmap brings **OpenFareScraper** to architectural, security, database, and UI/UX parity with **FlightSentry** and `DESIGN_GUIDE.md` v1.5. Releases are sequenced so portable Backup & Restore lands *before* the greenfield SQLite schema cutover, followed by security hardening, zero-flash SSR/UI alignment, the Guided Onboarding Wizard, live diagnostics, modular breakups, in-app documentation, and multi-arch CI/CD.
+Tracks planned features, improvements, and technical debt for OpenFareScraper.
 
-### Release v0.6.1: Dependency Security Updates, Lockfile Enforcement (`npm ci`) & Clean OpenAPI Export
+### Release v0.6.2-v0.6.9
+
+Work was stopped midway through. Let's plan out how to do this correctly. Over multiple releases. I also wanna account for multi-day itineraries, so we need to create tests for those two and see how they work. Kayak natively supports multi-day itineraries, but Google Flights individual queries will need to be made.
+
+I want it broken up into multiple releases. It doesn't need to use all the available releases in v0.6.X, but I want at least two releases, maybe more. I want this to be bite size and chunkable. Plus we still needed to do research on multi-day.
+
+# OpenFareScraper — KAYAK Integration, Multi-Passenger & Baggage Implementation Plan
+
+**Completed:** Phase 1 & 1B (`scripts/probes/` CLI harness for Google Flights & KAYAK verified live).  More are needed for multiday.
+
+## Locked-In Architectural Rules
+
+- **Routing Modes (`scraperRoutingMode`):**
+  - `us_ca_google_else_kayak` *(Default)*: Uses Google Flights on US, US-territory, and Canada routes where Google natively supports `"Exclude Basic Economy"` (`supportsBasicEconomyExclusion`); routes all other origins/destinations to KAYAK.
+  - `google_only`, `kayak_only`, `both` (sequential FIFO execution with jitter + merged deduplicated itineraries).
+- **Unified Capability Failback (`googleFailbackToKayak`, default `true`):** Automatically fails back to KAYAK whenever Google Flights cannot enforce requested `"Exclude Basic Economy"`, cannot apply requested carry-on/checked bags, or is in circuit-breaker cooldown while KAYAK is healthy.
+- **Pricing & Passengers:** `passengers` (`1–9` adults, default `1`). `price` on `ScrapeResponse` and `RouteItinerary` is always normalized **per person**, with `totalPrice` (`perPerson × passengers`) also exposed.
+- **Baggage (Per Person):** `carryOnBags` (`0–1`, default `0`) and `checkedBags` (`0–2`, default `0`).
+- **KAYAK Booking Providers:**
+  - **Airlines Direct:** Always ON (locked `true`).
+  - **Major OTAs:** Optional toggle (default `false`).
+  - **All Other OTAs / Hacker Fares:** Optional toggle (default `false`).
+- **2-Layer Deduplication & Tie-Breaker:**
+  - Layer 1 (within a result): Lowest price among enabled tiers; price ties break `airlines > major_otas > other_otas`.
+  - Layer 2 (across codeshares/OTAs): Collapse identical physical flights (same route, timestamps, stops, layovers) while preserving `codeshares[]` so specific flight-number tracking still matches.
+- **Independent Guardrails:** Separate rate caps, jitter, and circuit breakers for Google Flights vs. KAYAK.
+
+---
+
+## Phase 2: Vitest Test Infrastructure, Docker Maintenance Scripts & `tsx` OpenAPI Export
+
+- Add `vitest` and `tsx` to `devDependencies` in `package.json`; add `prebuild`, `pretest`, `test`, and `tsx`-driven `openapi:export` scripts.
+- Replace `scripts/export-openapi.mjs` with `scripts/export-openapi.ts` and add `vitest.config.ts`.
+- Add Docker-only scripts using `node:20-bookworm-slim` (matching `Dockerfile`'s Debian `glibc` runtime for `better-sqlite3`):
+  - `scripts/sync-lockfile.sh` (`npm install --package-lock-only`)
+  - `scripts/test.sh` (`npm ci --dry-run`, lockfile-hash-checked cached `node_modules` volume, `tsc --noEmit --incremental false`, `npm test`)
+  - `scripts/build.sh` (`./scripts/test.sh` then `docker compose up -d --build`)
+- Update `Dockerfile` to copy `package-lock.json` and enforce `npm ci`; update `.dockerignore` to exclude `tests`, `vitest.config.ts`, `data/research`, and `*.tsbuildinfo`.
+- Add baseline unit test suite (`tests/BaselineParity.test.ts`).
+- **Validation:** `./scripts/sync-lockfile.sh`, `./scripts/test.sh`, `./scripts/build.sh`.
+
+---
+
+## Phase 3: Database Schema, Settings, Backup/Restore & Zod Validation
+
+- Split/expand `src/types/` cleanly to add routing mode, failback flag, KAYAK provider toggles, KAYAK guardrails/circuit breaker fields, `passengers`, `carryOnBags`, `checkedBags`, and provider attribution fields.
+- Update `src/db/schema.ts`, `src/db/init.ts`, `src/db/settings.ts`, and `src/db/logs.ts`:
+  - Add `scraperRoutingMode`, `googleFailbackToKayak`, `kayakAllowMajorOtas`, `kayakAllowOtherOtas` (Airlines always ON), KAYAK pacing/hourly/daily caps, and `kayakCircuitBreakerUntil` / `kayakCircuitBreakerReason`.
+  - Add `provider`, `passengers`, `carryOnBags`, `checkedBags` columns to `scrape_logs` for per-engine rolling quota tracking.
+- Update `src/services/backup/{exportBackup,importBackup,types}.ts` and `src/utils/validation.ts` (`updateSettingsSchema`, `scrapeRequestSchema`).
+- **DB Migration Step:** Export Portable JSON Backup from Settings → Backup & Data, reset SQLite `.db` for greenfield schema, and re-import JSON backup.
+- **Validation:** Vitest unit tests for SQLite `CHECK` constraints, settings updates, JSON backup round-trip, and Zod schemas via `./scripts/test.sh`.
+
+---
+
+## Phase 4: Google Flights Multi-Passenger, Domestic Bag Stepper & Capability Inspector
+
+- Update `src/scraper/urlBuilder.ts` (isomorphic) to encode `1–9` adult passengers (`repeated field 8 = 1`) and `field 13` bag hints.
+- Create `src/scraper/googleBaggageGuard.ts` to inspect Google's hydrated `"Bags"` popover, click Carry-On / Checked Bag steppers when available on US/Canada routes, capture post-bag `GetShoppingResults` XHR, and emit deterministic capability flags (`basicExclusionActive`, `carryOnApplied`, `checkedBagApplied`, `requiresFailback`, `failbackReasons`).
+- Update `src/scraper/flightParser.ts` to normalize `price` to **per person** (`rawGroupPrice / passengers`) and populate `totalPrice`.
+- **Validation:** Unit tests for `buildGoogleFlightsUrl` (1–9 passengers, bags, exclude-basic) and per-person parser math via `./scripts/test.sh`.
+
+---
+
+## Phase 5: KAYAK Production Scraper Modules (`src/scraper/kayak/`)
+
+- Add `openIsolatedKayakPage()` in `src/scraper/browserManager.ts` with KAYAK/R9CDN domain allowlisting and ad/tracker blocking.
+- Create modular single-responsibility files under `src/scraper/kayak/`:
+  - `kayakUrlBuilder.ts` (isomorphic URL builder for Playwright + UI `"Verify on KAYAK"` links)
+  - `kayakProviderClassifier.ts` (Airlines always ON + optional Major OTAs / Other OTAs + Layer 1 tie-breaker)
+  - `kayakPollParser.ts` (`/flights/poll` JSON parser, `{ id }` segment resolution, `RouteSegment[]` legs, `maxLayoverMinutes`, Layer 2 physical-metal deduplication, `codeshares[]` preservation)
+  - `kayakDomParser.ts` (scoped DOM fallback)
+  - `kayakScraper.ts` (Playwright runner, poll-completion waiter past `'first-phase'`, Akamai/`/sitecaptcha` detector tripping `kayakCircuitBreaker`)
+- **Validation:** Unit tests against real KAYAK poll JSON fixtures (`inlineAd` rejection, `{ id }` segments, codeshares, bag fees, 3-tier filtering) via `./scripts/test.sh`.
+
+---
+
+## Phase 6: Multi-Provider Router, Failback Orchestrator & Public REST API (`/api/v1/*`)
+
+- Create `src/scraper/scrapeOrchestrator.ts` and `src/scraper/itineraryMerger.ts` to handle all 4 routing modes, automatic capability/cooldown failback from Google to KAYAK, and dual-engine itinerary merging.
+- Update `src/scraper/rateLimiter.ts` and `/api/admin/circuit-breaker` for independent Google vs. KAYAK quotas and cooldown resets.
+- Update `POST /api/v1/scrape`, `GET /api/v1/health` (per-engine readiness/quotas/cooldowns), and `src/utils/openapi.ts` (`docs/openapi.json`).
+- **Validation:** Orchestrator routing/failback unit tests via `./scripts/test.sh` + live Docker API verification.
+
+---
+
+## Phase 7: Admin UI Updates (`DESIGN_GUIDE.md` v1.9 & `44px` Mobile Targets)
+
+- Add dedicated **Scrapers** settings tab (`/settings/scrapers`) for Routing Mode, Google-to-KAYAK Failback toggle, and KAYAK Booking Source toggles (Airlines Direct locked ON, Major OTAs & Other OTAs optional).
+- Update **Settings → Guardrails** with independent Google Flights and KAYAK pacing/rate-limit controls.
+- Update **Dashboard → `EngineStatusCard`** with dual-engine status/quota bars and independent Reset Cooldown buttons.
+- Decompose and update **Dashboard → `LiveTestScrapeCard`** with `Provider`, `Passengers (1–9)`, `Carry-On (0–1)`, `Checked Bags (0–2)`, **Verify on Google Flights** + **Verify on KAYAK** buttons, and source/provider/failback badges.
+- Update **`ScrapeLogsCard`**, **`ScrapeLogDetailModal`**, **`/api-docs`**, and **Onboarding Summary** to display engine, passenger, bag, and failback metadata.
+- **Validation:** `./scripts/build.sh`, desktop + `<640px` mobile UI checks, and live Dashboard test scrapes.
+
+---
+
+## Phase 8: Documentation Updates (Final Phase — Only After Phases 2–7 Are Confirmed Working)
+
+- Update `CHANGELOG.md`, `README.md`, `ROADMAP.md`, `/guide` (`guideData.ts`), `/help` (`faqData.ts`), and verify `docs/openapi.json` export.
+
+### Release v0.7.X: Automated Zero-Downtime SQLite Shadow-Database Migration Engine & Pre-Migration Snapshots
+*Eliminates manual JSON export/re-import cutovers on schema upgrades by introducing an atomic, self-verifying shadow-database migration engine with automatic pre-migration snapshots and fail-safe rollback.*
+
+- **Automated SQLite Drift Detection & Shadow-Database Migration Engine (`src/db/migration/`)**
+  - *Problem:* OpenFareScraper relies on a greenfield `CREATE TABLE IF NOT EXISTS` schema (`src/db/schema.ts`), requiring manual Portable JSON Backup export, database reset, and re-import whenever columns, `CHECK` constraints, or tables change across releases—creating upgrade friction and risk of partial or broken schemas if a user upgrades the container directly.
+  - *Proposed Solution:*
+    1. Add `src/db/migration/` to compare `src/db/schema.ts` against the live `/app/data/openfarescraper.db` on startup using an ephemeral `:memory:` reference database to detect structural drift (missing/altered tables, columns, indexes, or `CHECK` constraints).
+    2. Coordinate startup access with an exclusive `/app/data/.db_migration.lock` file guard to prevent concurrent migrations during rapid container restarts or overlapping CLI/process invocations.
+    3. Rebuild `/app/data/openfarescraper.migrating.db` against the target schema via column-intersection copying and declarative row normalizers, copying AES-256-GCM encrypted secrets (`settings.proxyUrl`) verbatim without requiring decryption.
+
+- **Automatic Pre-Migration Binary Snapshots & Admin Management UI**
+  - *Problem:* Operators upgrading container images do not have an automatic point-in-time binary fallback captured immediately before a schema transition, nor a way to inspect, download, or prune pre-migration snapshots from the Admin Console.
+  - *Proposed Solution:*
+    1. Automatically capture a consistent `VACUUM INTO` binary snapshot at `/app/data/backups/openfarescraper-pre-v<version>-<timestamp>.db` (`0600` file permissions) prior to every migration, automatically pruning older files to retain the 5 most recent snapshots.
+    2. Add authenticated admin endpoints (`GET /api/admin/backup/snapshots` to list snapshots; `GET` and `DELETE /api/admin/backup/snapshots/[filename]` with strict filename/path-traversal validation) guarded by `requireAdminAuth()`.
+    3. Add an **Automatic Pre-Migration Snapshots** card under **Settings → Backup & Data** (`/settings/data`) to view, download, or delete retained snapshots.
+
+- **Atomic Verification, Fail-Safe Rollback & Recovery Banner**
+  - *Problem:* A failed or partially written schema migration could corrupt `openfarescraper.db` or allow incoming API scrapes to write against an inconsistent database state.
+  - *Proposed Solution:*
+    1. Execute `PRAGMA foreign_key_check` and `PRAGMA integrity_check` against `openfarescraper.migrating.db` before performing an atomic `fs.renameSync` swap over `openfarescraper.db`.
+    2. On any validation or copy failure, abort safely—leaving the original `openfarescraper.db` untouched, pausing scrape execution so no writes occur against a drifted schema, and surfacing an authenticated recovery notice in `SystemBanners.tsx`.
+
+- **Migration & Snapshot Regression Test Suite**
+  - *Problem:* Automated schema rebuilds, lock contention, snapshot retention, and rollback paths are high-risk infrastructure that must be verified before release.
+  - *Proposed Solution:*
+    1. Add Vitest unit and API regression suites covering drift detection, lock guards, snapshot pruning, shadow migration, rollback safety, and admin snapshot routes in `tests/db/driftAndLock.test.ts`, `tests/db/snapshots.test.ts`, `tests/db/shadowMigration.test.ts`, and `tests/backup/autoSnapshotsApi.test.ts`.
+
+- **Strictly Necessary FlightSentry Reference Files (6):**
+  - `src/db/migration/` (drift detector, lock guard, shadow builder, and snapshot manager)
+  - `src/db/index.ts`
+  - `src/app/api/settings/backup/snapshots/route.ts`
+  - `src/app/api/settings/backup/snapshots/[filename]/route.ts`
+  - `src/components/settings/data/` (Automatic Pre-Migration Snapshots card)
+  - `src/components/layout/SystemBanners.tsx`
+
+### Release v0.7.X: Dependency Security Updates, Lockfile Enforcement (`npm ci`) & Clean OpenAPI Export
 *Patches upstream framework advisories, enforces deterministic lockfile builds, and replaces custom VM OpenAPI script transpilation with `tsx`.*
 
 - **Framework & WebAuthn Dependency Security Upgrades**
@@ -34,7 +171,7 @@ This roadmap brings **OpenFareScraper** to architectural, security, database, an
   - `scripts/build.sh`
   - `MAINTENANCE.md`
 
-### Release v0.6.2: Multi-Stage Production `Dockerfile`, Unauthenticated `/api/health` & `.env.example`
+### Release v0.7.X: Multi-Stage Production `Dockerfile`, Unauthenticated `/api/health` & `.env.example`
 *Hardens container image size, non-root entrypoint supervision, container liveness probes, and environment documentation.*
 
 - **Multi-Stage `Dockerfile` & Standardized `docker-entrypoint.sh`**
@@ -60,7 +197,7 @@ This roadmap brings **OpenFareScraper** to architectural, security, database, an
   - `.env.example`
   - `src/app/api/health/route.ts`
 
-### Release v0.6.3: Vitest Unit/Regression Test Suite & Automated Multi-Arch CI/CD
+### Release v0.7.X: Vitest Unit/Regression Test Suite & Automated Multi-Arch CI/CD
 *Establishes automated regression coverage and multi-architecture (`linux/amd64` & `linux/arm64`) Docker Hub publishing ahead of structural refactoring.*
 
 - **Vitest Unit & Regression Test Suite**
@@ -89,7 +226,7 @@ This roadmap brings **OpenFareScraper** to architectural, security, database, an
   - `tests/publicApi/openapi.test.ts`
   - `tests/backup/backupService.test.ts`
 
-### Release v0.6.4: FlightSentry Code-Pattern, URL-State, `*Db` & Spec-Driven `/api-docs` Alignment
+### Release v0.7.X: FlightSentry Code-Pattern, URL-State, `*Db` & Spec-Driven `/api-docs` Alignment
 *Aligns internal routing, server auth helpers, database module conventions, and OpenAPI documentation rendering so OpenFareScraper's code structure matches FlightSentry.*
 
 - **Shared `?wizard=<step>` Setup Wizard URL State (`useWizardUrlState`)**
@@ -122,7 +259,7 @@ This roadmap brings **OpenFareScraper** to architectural, security, database, an
   - `src/components/layout/SystemBanners.tsx`
   - `src/db/auth.ts`
 
-### Release v0.6.5: Monolithic Breakups & Canonical Folder Reorganization
+### Release v0.8.X: Monolithic Breakups & Canonical Folder Reorganization
 *Decomposes oversized scraper, component, type, and validation monoliths into `DESIGN_GUIDE.md` v1.7 domain folders, guarded by the Vitest suite.*
 
 - **Component, Type, Validation & Auth Service Folder Reorganization**
@@ -154,7 +291,7 @@ This roadmap brings **OpenFareScraper** to architectural, security, database, an
   - `src/utils/validation/index.ts`
   - `src/types/index.ts`
 
-### Release v0.6.6: Paired Sister-App Field Testing & Final Pre-Launch Polish
+### Release v0.9.X: Paired Sister-App Field Testing & Final Pre-Launch Polish
 - **End-to-End FlightSentry + OpenFareScraper Homelab Dogfooding**
   - *Problem:* Live multi-day testing of the refactored scraper alongside FlightSentry across multi-stop scrapes, proxy rotation, remote pause/cooldown failover (`429`/`503`), reverse-proxy passkeys, multi-arch (`amd64`/`arm64`) containers, and mobile viewports can surface subtle edge cases ahead of public launch.
   - *Proposed Solution:*

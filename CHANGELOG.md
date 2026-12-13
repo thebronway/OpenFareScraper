@@ -1,9 +1,14 @@
 # OpenFareScraper Changelog
 
 *Last updated: 2026-12-07*  
-*Current Version: v0.6.0*
+*Current Version: v0.6.1*
 
 ## Changelog
+
+### Release v0.6.1
+- Added a standalone Docker CLI diagnostic suite under `scripts/probe/` (`cli.mjs`, `cliArgs.mjs`, `browserHarness.mjs`, `googleUrlAndBags.mjs`, `googleProbe.mjs`, `kayakProbe.mjs`) for live Google Flights and KAYAK testing.
+- Added multi-passenger (`1–9` adults) `tfs` protobuf encoding, domestic bag-filter UI inspection, per-person price normalization, and automatic Google-to-KAYAK capability failback checks in `googleProbe.mjs` and `googleUrlAndBags.mjs`.
+- Added KAYAK `/flights/poll` JSON interception, carry-on (`cfc`) and checked bag (`bfc`) URL encoding, 3-tier booking provider classification (`airlines`, `major_otas`, `other_otas`), and physical-flight deduplication with airline-direct tie-breaking in `kayakProbe.mjs`.
 
 ### Release v0.6.0
 - Added `DocsSectionTabs` and `src/utils/docsLinks.ts`, added `Guide & Help` to `Navbar`, aligned `Footer` to FlightSentry's two-row link layout (`Guide`, `Help & FAQ`, `API Docs`), and expanded `AppVersionSupportCard` with a 2×3 documentation and support grid.

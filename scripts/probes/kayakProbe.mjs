@@ -1,0 +1,594 @@
+import { inspectPageBlockState } from './browserHarness.mjs';
+
+const MAJOR_OTA_PATTERNS = [
+  /\bexpedia\b/i,
+  /\bpriceline\b/i,
+  /\bbooking\.com\b/i,
+  /\borbitz\b/i,
+  /\btravelocity\b/i,
+  /\bcheaptickets\b/i,
+  /\bamex\b/i,
+  /\bchase\b/i,
+  /\bcapital\s*one\b/i,
+];
+
+function mapKayakCabinSegment(cabin) {
+  switch (cabin) {
+    case 'premium_economy':
+      return 'premium';
+    case 'business':
+      return 'business';
+    case 'first':
+      return 'first';
+    case 'economy':
+    default:
+      return 'economy';
+  }
+}
+
+export function buildResearchKayakUrl(opts) {
+  const originPart = opts.origin.join(',');
+  const destPart = opts.destination.join(',');
+  const cabinSeg = mapKayakCabinSegment(opts.cabinClass);
+  const adultSeg = `${opts.adults}adults`;
+
+  const fsTokens = [];
+  if (opts.carryOnBags > 0) {
+    fsTokens.push(`cfc=${opts.carryOnBags}`);
+  }
+  if (opts.checkedBags > 0) {
+    fsTokens.push(`bfc=${opts.checkedBags}`);
+  }
+  if (opts.maxStops === 0) {
+    fsTokens.push('stops=~0');
+  } else if (opts.maxStops === 1) {
+    fsTokens.push('stops=~0,1');
+  } else if (opts.maxStops === 2) {
+    fsTokens.push('stops=~0,1,2');
+  }
+
+  const url = new URL(
+    `https://www.kayak.com/flights/${originPart}-${destPart}/${opts.departureDate}/${cabinSeg}/${adultSeg}`
+  );
+  url.searchParams.set('sort', 'price_a');
+  if (fsTokens.length > 0) {
+    url.searchParams.set('fs', fsTokens.join(';'));
+  }
+  if (opts.currency && opts.currency !== 'USD') {
+    url.searchParams.set('curr', opts.currency);
+  }
+  return url.toString();
+}
+
+function formatDuration(minutes) {
+  const m = Math.max(0, Math.round(Number(minutes) || 0));
+  const hrs = Math.floor(m / 60);
+  const mins = m % 60;
+  if (hrs === 0) return `${mins}m`;
+  if (mins === 0) return `${hrs}h`;
+  return `${hrs}h ${mins}m`;
+}
+
+const TIER_PRIORITY = {
+  airlines: 1,
+  major_otas: 2,
+  other_otas: 3,
+};
+
+const IATA_CARRIER_CODE_REGEX = /^(?=[A-Z0-9]*[A-Z])[A-Z0-9]{2}$/;
+
+export function classifyKayakProvider(
+  providerName,
+  providerCode,
+  isAirlineFlag,
+  isHackerFare,
+  knownAirlinesMap = null
+) {
+  if (isHackerFare) {
+    return 'other_otas';
+  }
+  const cleanCode = String(providerCode || '').trim().toUpperCase();
+  if (
+    isAirlineFlag ||
+    (IATA_CARRIER_CODE_REGEX.test(cleanCode) &&
+      knownAirlinesMap &&
+      knownAirlinesMap.has(cleanCode))
+  ) {
+    return 'airlines';
+  }
+  const combined = `${providerName || ''} ${cleanCode}`.trim();
+  if (MAJOR_OTA_PATTERNS.some((rx) => rx.test(combined))) {
+    return 'major_otas';
+  }
+  if (
+    /airline|airways|air\s+lines|\bdelta\b|\bunited\b|\bamerican\b|\bjetblue\b|\balaska\b|\bsouthwest\b|\bbritish\b|\blufthansa\b|\bair\s+france\b|\bklm\b|\bvirgin\b|\bemirates\b|\bqatar\b|\bicelandair\b|\baer\s+lingus\b/i.test(
+      String(providerName || '')
+    )
+  ) {
+    return 'airlines';
+  }
+  return 'other_otas';
+}
+
+function extractPriceNumber(priceObj) {
+  if (typeof priceObj === 'number' && Number.isFinite(priceObj)) return priceObj;
+  if (!priceObj || typeof priceObj !== 'object') return null;
+  if (typeof priceObj.price === 'number') return priceObj.price;
+  if (typeof priceObj.amount === 'number') return priceObj.amount;
+  if (typeof priceObj.totalPrice === 'number') return priceObj.totalPrice;
+  if (typeof priceObj.localizedPrice === 'string') {
+    const m = priceObj.localizedPrice.replace(/,/g, '').match(/(\d+(?:\.\d+)?)/);
+    if (m) return Number(m[1]);
+  }
+  if (typeof priceObj.displayPrice === 'string') {
+    const m = priceObj.displayPrice.replace(/,/g, '').match(/(\d+(?:\.\d+)?)/);
+    if (m) return Number(m[1]);
+  }
+  return null;
+}
+
+function parseKayakPollPayloads(pollObjects, opts) {
+  const legsById = new Map();
+  const segmentsById = new Map();
+  const airlinesMap = new Map();
+  const providersMap = new Map();
+  const resultsById = new Map();
+
+  for (const payload of pollObjects) {
+    if (!payload || typeof payload !== 'object') continue;
+
+    if (payload.airlines && typeof payload.airlines === 'object') {
+      for (const [k, v] of Object.entries(payload.airlines)) {
+        airlinesMap.set(k, typeof v === 'string' ? v : v?.name || k);
+      }
+    }
+    if (payload.providers && typeof payload.providers === 'object') {
+      for (const [k, v] of Object.entries(payload.providers)) {
+        providersMap.set(k, v);
+      }
+    }
+    if (payload.segments && typeof payload.segments === 'object') {
+      for (const [k, v] of Object.entries(payload.segments)) {
+        segmentsById.set(k, v);
+      }
+    }
+    if (payload.legs && typeof payload.legs === 'object') {
+      if (Array.isArray(payload.legs)) {
+        for (const leg of payload.legs) {
+          if (leg?.id) legsById.set(leg.id, leg);
+        }
+      } else {
+        for (const [k, v] of Object.entries(payload.legs)) {
+          legsById.set(k, v);
+        }
+      }
+    }
+
+    const rawResults = Array.isArray(payload.results)
+      ? payload.results
+      : payload.results && typeof payload.results === 'object'
+        ? Object.values(payload.results)
+        : [];
+
+    for (const res of rawResults) {
+      if (!res || typeof res !== 'object') continue;
+      if (res.type && res.type !== 'core' && res.type !== 'flight') continue;
+      const id = res.resultId || res.id || JSON.stringify(res.legs || '').slice(0, 80);
+      resultsById.set(id, res);
+    }
+  }
+
+  const itineraries = [];
+
+  for (const res of resultsById.values()) {
+    const isHackerFare = Boolean(res.isHackerFare || res.multiTicket || res.fareType === 'HACKER');
+    const rawOptions = Array.isArray(res.bookingOptions)
+      ? res.bookingOptions
+      : Array.isArray(res.options)
+        ? res.options
+        : res.cheapestProvider
+          ? [res.cheapestProvider]
+          : [];
+
+    const matchingOptions = [];
+    for (const opt of rawOptions) {
+      if (!opt || typeof opt !== 'object') continue;
+      const pCode = opt.providerCode || opt.provider || opt.code || '';
+      const providerMeta = providersMap.get(pCode) || {};
+      const pName =
+        opt.providerName ||
+        opt.displayName ||
+        providerMeta.name ||
+        providerMeta.displayName ||
+        pCode ||
+        'Unknown Provider';
+      const isAirlineFlag = Boolean(
+        opt.isAirline || providerMeta.isAirline || providerMeta.type === 'airline'
+      );
+      const tier = classifyKayakProvider(
+        pName,
+        pCode,
+        isAirlineFlag,
+        isHackerFare || Boolean(opt.isHackerFare),
+        airlinesMap
+      );
+
+      if (!opts.kayakTiers.has(tier)) continue;
+
+      const unitOrTotal =
+        extractPriceNumber(opt.DisplayPrice) ??
+        extractPriceNumber(opt.displayPrice) ??
+        extractPriceNumber(opt.perPersonPrice) ??
+        extractPriceNumber(opt.price) ??
+        extractPriceNumber(opt.fees?.totalPrice);
+
+      if (unitOrTotal && unitOrTotal > 0) {
+        const explicitTotal = extractPriceNumber(opt.totalPrice);
+        let perPersonPrice = unitOrTotal;
+        let totalGroupPrice = explicitTotal ?? unitOrTotal * opts.adults;
+        if (
+          opts.adults > 1 &&
+          explicitTotal &&
+          Math.abs(unitOrTotal - explicitTotal) < 1 &&
+          opt.perPersonPrice
+        ) {
+          perPersonPrice = extractPriceNumber(opt.perPersonPrice) || unitOrTotal / opts.adults;
+        }
+        matchingOptions.push({
+          providerName: pName,
+          providerCode: String(pCode || '').toUpperCase(),
+          tier,
+          tierRank: TIER_PRIORITY[tier] ?? 9,
+          legFarings: Array.isArray(opt.legFarings) ? opt.legFarings : [],
+          perPersonPrice: Math.round(perPersonPrice * 100) / 100,
+          totalGroupPrice: Math.round(totalGroupPrice * 100) / 100,
+          rawReportedPrice: unitOrTotal,
+        });
+      }
+    }
+
+    if (matchingOptions.length === 0) continue;
+    // Layer 1 Tie-Breaker: Lowest price wins; on equal price, prefer airlines > major_otas > other_otas
+    matchingOptions.sort(
+      (a, b) => a.perPersonPrice - b.perPersonPrice || a.tierRank - b.tierRank
+    );
+    const winningOption = matchingOptions[0];
+
+    // Resolve one-way leg from res.legs[0] OR winningOption.legFarings[0].legId
+    const legRef = Array.isArray(res.legs) && res.legs.length > 0 ? res.legs[0] : null;
+    const faringLegId = winningOption.legFarings[0]?.legId || null;
+    const legId = typeof legRef === 'string' ? legRef : legRef?.id || faringLegId;
+    const legObj =
+      (legId && legsById.get(legId)) ||
+      (legRef && typeof legRef === 'object' && Array.isArray(legRef.segments) ? legRef : null);
+    if (!legObj) continue;
+
+    // Resolve segments whether legObj.segments holds string IDs or { id: "..." } wrapper objects
+    const segRefs = Array.isArray(legObj.segments) ? legObj.segments : [];
+    let resolvedSegments = segRefs
+      .map((s) => {
+        if (typeof s === 'string') return segmentsById.get(s);
+        if (s && typeof s === 'object') {
+          if (typeof s.id === 'string' && segmentsById.has(s.id)) {
+            return segmentsById.get(s.id);
+          }
+          if (s.airline || s.flightNumber) return s;
+        }
+        return null;
+      })
+      .filter(Boolean);
+
+    if (resolvedSegments.length === 0 && Array.isArray(winningOption.legFarings[0]?.segmentFarings)) {
+      resolvedSegments = winningOption.legFarings[0].segmentFarings
+        .map((sf) => (sf?.segmentId ? segmentsById.get(sf.segmentId) : null))
+        .filter(Boolean);
+    }
+
+    const designators = [];
+    const layoverAirports = [];
+    let primaryCarrier = 'XX';
+    let isCodeshare = false;
+
+    for (let i = 0; i < resolvedSegments.length; i++) {
+      const seg = resolvedSegments[i];
+      const carrier = String(seg.airline || seg.carrier || seg.airlineCode || 'XX').toUpperCase();
+      const num = String(seg.flightNumber || seg.number || '').trim();
+      if (primaryCarrier === 'XX' && carrier !== 'XX') primaryCarrier = carrier;
+      if (seg.operationalDisplay) {
+        const carrierName = String(airlinesMap.get(carrier) || '').toLowerCase();
+        const opName = String(seg.operationalDisplay).toLowerCase();
+        if (carrierName && !opName.includes(carrierName)) {
+          isCodeshare = true;
+        }
+      }
+      designators.push(`${carrier}${num}`);
+      if (i < resolvedSegments.length - 1 && seg.destination) {
+        layoverAirports.push(String(seg.destination).toUpperCase());
+      }
+    }
+
+    const firstSeg = resolvedSegments[0] || {};
+    const lastSeg = resolvedSegments[resolvedSegments.length - 1] || firstSeg;
+    const origin = String(legObj.origin || firstSeg.origin || opts.origin[0] || '').toUpperCase();
+    const destination = String(
+      legObj.destination || lastSeg.destination || opts.destination[0] || ''
+    ).toUpperCase();
+
+    const durationMinutes = Number(legObj.duration || legObj.durationMinutes || 0);
+    const stops =
+      typeof legObj.stops === 'number'
+        ? legObj.stops
+        : Math.max(0, resolvedSegments.length - 1);
+
+    if (opts.maxStops !== undefined && stops > opts.maxStops) continue;
+
+    const departureTime = String(
+      legObj.departure || legObj.departureTime || firstSeg.departure || ''
+    ).replace('T', ' ').slice(0, 16);
+    const arrivalTime = String(
+      legObj.arrival || legObj.arrivalTime || lastSeg.arrival || ''
+    ).replace('T', ' ').slice(0, 16);
+
+    itineraries.push({
+      source: 'kayak',
+      airline: primaryCarrier,
+      airlineName: airlinesMap.get(primaryCarrier) || primaryCarrier,
+      flightDesignator: designators.join('/') || primaryCarrier,
+      isCodeshare,
+      layoverAirports,
+      origin,
+      destination,
+      departureTime,
+      arrivalTime,
+      duration: formatDuration(durationMinutes),
+      durationMinutes,
+      stops,
+      perPersonPrice: winningOption.perPersonPrice,
+      totalGroupPrice: winningOption.totalGroupPrice,
+      rawReportedPrice: winningOption.rawReportedPrice,
+      providerLabel: `${winningOption.providerName} [${winningOption.tier}]`,
+      providerTier: winningOption.tier,
+      tierRank: winningOption.tierRank,
+      allOptionsCount: matchingOptions.length,
+    });
+  }
+
+  // Layer 2 Physical-Metal Deduplication:
+  // Collapse codeshare/OTA duplicate cards sharing the exact same route, timestamps, stops, and layovers.
+  const rawCount = itineraries.length;
+  const physicalGroups = new Map();
+
+  for (const item of itineraries) {
+    const physicalKey = [
+      item.origin,
+      item.destination,
+      item.departureTime,
+      item.arrivalTime,
+      item.stops,
+      item.layoverAirports.join(','),
+    ].join('|');
+
+    const existing = physicalGroups.get(physicalKey);
+    if (!existing) {
+      physicalGroups.set(physicalKey, {
+        best: item,
+        codeshares: new Set([item.flightDesignator]),
+      });
+      continue;
+    }
+
+    existing.codeshares.add(item.flightDesignator);
+
+    const itemIsBetter =
+      item.perPersonPrice < existing.best.perPersonPrice ||
+      (item.perPersonPrice === existing.best.perPersonPrice &&
+        (item.tierRank < existing.best.tierRank ||
+          (item.tierRank === existing.best.tierRank &&
+            !item.isCodeshare &&
+            existing.best.isCodeshare)));
+
+    if (itemIsBetter) {
+      existing.best = item;
+    }
+  }
+
+  const deduped = [];
+  for (const group of physicalGroups.values()) {
+    const aliases = Array.from(group.codeshares).filter(
+      (code) => code !== group.best.flightDesignator
+    );
+    deduped.push({
+      ...group.best,
+      codeshareAliases: aliases,
+      rawPreDedupeCount: rawCount,
+    });
+  }
+
+  return deduped.sort(
+    (a, b) => a.perPersonPrice - b.perPersonPrice || a.tierRank - b.tierRank
+  );
+}
+
+async function parseKayakDomFallback(page, opts) {
+  const cards = await page
+    .evaluate(() => {
+      const nodes = Array.from(
+        document.querySelectorAll('[data-resultid], div.nrc6, div[class*="resultInner"]')
+      );
+      return nodes.slice(0, 30).map((el) => ({
+        resultId: el.getAttribute('data-resultid') || '',
+        text: el instanceof HTMLElement ? el.innerText : '',
+      }));
+    })
+    .catch(() => []);
+
+  const parsed = [];
+  for (const card of cards) {
+    const priceMatch = card.text.replace(/,/g, '').match(/(?:\$|€|£|USD|CAD|GBP|EUR)\s*(\d+)/i);
+    if (!priceMatch) continue;
+    const perPersonPrice = Number(priceMatch[1]);
+    if (!perPersonPrice || perPersonPrice <= 0) continue;
+
+    const lines = card.text
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean);
+    const timeLine = lines.find((l) => /\d{1,2}:\d{2}\s*(?:am|pm)?\s*[–—-]/i.test(l)) || '';
+    const stopLine = lines.find((l) => /nonstop|\b\d+\s*stops?\b/i.test(l)) || 'nonstop';
+    const stops = /nonstop/i.test(stopLine) ? 0 : Number(stopLine.match(/(\d+)\s*stop/i)?.[1] || 0);
+    if (opts.maxStops !== undefined && stops > opts.maxStops) continue;
+
+    const durLine = lines.find((l) => /\b\d+h\s*\d*m?\b/i.test(l)) || '';
+    const providerLine =
+      lines.find((l) => /expedia|priceline|booking\.com|gotogate|kiwi|airlines|delta|united|american|british|lufthansa|virgin/i.test(l)) ||
+      'DOM Card';
+
+    const tier = classifyKayakProvider(
+      providerLine,
+      '',
+      false,
+      /hacker\s*fare|self-transfer/i.test(card.text)
+    );
+    if (!opts.kayakTiers.has(tier)) continue;
+
+    parsed.push({
+      source: 'kayak-dom',
+      airline: 'DOM',
+      airlineName: lines[1] || 'KAYAK DOM Card',
+      flightDesignator: card.resultId.slice(0, 14) || 'DOM-CARD',
+      origin: opts.origin[0],
+      destination: opts.destination[0],
+      departureTime: timeLine,
+      arrivalTime: '',
+      duration: durLine,
+      durationMinutes: 0,
+      stops,
+      perPersonPrice,
+      totalGroupPrice: perPersonPrice * opts.adults,
+      rawReportedPrice: perPersonPrice,
+      providerLabel: `${providerLine} [${tier}]`,
+      providerTier: tier,
+    });
+  }
+  return parsed.sort((a, b) => a.perPersonPrice - b.perPersonPrice);
+}
+
+export async function runKayakResearchProbe(session, opts) {
+  const startedAt = Date.now();
+  const url = buildResearchKayakUrl(opts);
+  const page = await session.openKayakPage();
+  const pollPayloads = [];
+  const observedApiUrls = [];
+  let pollCompleteSeen = false;
+
+  let lastPollReceivedAt = 0;
+  let lastPollStatus = null;
+
+  const onResponse = async (res) => {
+    const rUrl = res.url();
+    const ct = (res.headers()['content-type'] || '').toLowerCase();
+    if (!ct.includes('json')) return;
+    if (!/\/flights\/poll|\/search\/.*flights|\/i\/api\/|graphql/i.test(rUrl)) return;
+
+    observedApiUrls.push(`${res.status()} ${rUrl.slice(0, 140)}`);
+    try {
+      const json = await res.json();
+      if (json && typeof json === 'object') {
+        pollPayloads.push(json);
+        if (json.results !== undefined || json.legs !== undefined) {
+          lastPollReceivedAt = Date.now();
+          if (typeof json.status === 'string') {
+            lastPollStatus = json.status;
+          }
+        }
+        const statusStr = String(json.status || '').toLowerCase();
+        if (
+          statusStr === 'complete' ||
+          statusStr === 'finished' ||
+          json.isComplete === true
+        ) {
+          pollCompleteSeen = true;
+        }
+      }
+    } catch {
+      // Ignore non-JSON or aborted poll responses
+    }
+  };
+
+  page.on('response', onResponse);
+
+  try {
+    const navRes = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 40000 });
+    const httpStatus = navRes ? navRes.status() : null;
+
+    // Wait up to 28s for KAYAK's multi-stage /flights/poll stream to reach status="complete"
+    // or achieve 4s of poll quiescence after moving past "first-phase"
+    const deadline = Date.now() + 28000;
+    while (Date.now() < deadline && !pollCompleteSeen) {
+      await page.waitForTimeout(750);
+      const quietMs = lastPollReceivedAt > 0 ? Date.now() - lastPollReceivedAt : 0;
+      if (
+        pollPayloads.length >= 2 &&
+        lastPollStatus &&
+        lastPollStatus !== 'first-phase' &&
+        quietMs >= 3500
+      ) {
+        break;
+      }
+      if (pollPayloads.length >= 4 && quietMs >= 5500) {
+        break;
+      }
+    }
+
+    await page.waitForTimeout(Math.min(opts.settleMs, 1500));
+
+    let itineraries = parseKayakPollPayloads(pollPayloads, opts);
+    let usedDomFallback = false;
+    if (itineraries.length === 0) {
+      itineraries = await parseKayakDomFallback(page, opts);
+      usedDomFallback = itineraries.length > 0;
+    }
+
+    const blockState = await inspectPageBlockState(
+      page,
+      'kayak',
+      httpStatus,
+      itineraries.length > 0
+    );
+
+    const lastPoll = pollPayloads[pollPayloads.length - 1] || null;
+    const topLevelPollKeys = lastPoll ? Object.keys(lastPoll) : [];
+
+    return {
+      provider: 'kayak',
+      url,
+      finalUrl: page.url(),
+      httpStatus,
+      durationMs: Date.now() - startedAt,
+      blocked: blockState.blocked,
+      blockReason: blockState.reason,
+      pollCount: pollPayloads.length,
+      pollCompleteSeen,
+      lastPollStatus,
+      rawPreDedupeCount: itineraries[0]?.rawPreDedupeCount ?? itineraries.length,
+      topLevelPollKeys,
+      usedDomFallback,
+      itineraries,
+      rawDump: opts.dumpRaw
+        ? {
+            url,
+            finalUrl: page.url(),
+            httpStatus,
+            pollCount: pollPayloads.length,
+            pollCompleteSeen,
+            observedApiUrls,
+            topLevelPollKeys,
+            lastPollSample: lastPoll,
+          }
+        : null,
+    };
+  } finally {
+    page.off('response', onResponse);
+    await page.close().catch(() => null);
+  }
+}
