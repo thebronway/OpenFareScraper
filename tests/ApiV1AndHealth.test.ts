@@ -1,7 +1,10 @@
+import crypto from 'node:crypto';
 import { afterEach, describe, expect, it } from 'vitest';
 import { NextRequest } from 'next/server';
-import { GET as getV1Health } from '@/app/api/v1/health/route';
+import { GET as getAdminAuth } from '@/app/api/admin/auth/route';
 import { POST as resetCircuitBreakerRoute } from '@/app/api/admin/circuit-breaker/route';
+import { GET as getAdminLogs } from '@/app/api/admin/logs/route';
+import { GET as getV1Health } from '@/app/api/v1/health/route';
 import { createApiKey } from '@/db/apiKeys';
 import { setInitialAdminCredentials } from '@/db/authConfig';
 import { createAdminSession } from '@/db/sessions';
@@ -9,6 +12,7 @@ import { getPublicSettings, resetGoogleCircuitBreaker, resetKayakCircuitBreaker,
 import { generateApiKey } from '@/utils/apiKeyAuth';
 import { ADMIN_COOKIE_NAME, hashPassword, hashSessionToken } from '@/utils/auth';
 import { buildOpenApiSpec } from '@/utils/openapi';
+import { areDualEngineUsageEqual } from '@/utils/telemetryDiff';
 
 function mintTestApiKey(): string {
   const { rawKey, keyPrefix, keyHash } = generateApiKey();
@@ -19,7 +23,7 @@ function mintTestApiKey(): string {
 function mintAdminSessionToken(): string {
   const { passwordHash, passwordSalt } = hashPassword('VitestStrongPass123!');
   setInitialAdminCredentials('admin', passwordHash, passwordSalt);
-  const rawToken = 'a'.repeat(64);
+  const rawToken = crypto.randomBytes(32).toString('hex');
   createAdminSession({
     tokenHash: hashSessionToken(rawToken),
     username: 'admin',
@@ -150,5 +154,44 @@ describe('v0.6.4 OpenAPI 3.1 Spec Coverage', () => {
     expect(scrapeProps.carryOnBags).toBeDefined();
     expect(scrapeProps.checkedBags).toBeDefined();
     expect(scrapeProps.provider).toBeDefined();
+  });
+});
+
+describe('v0.6.5 Admin Dual-Engine Telemetry (/api/admin/auth & /api/admin/logs)', () => {
+  it('redacts engineUsage when unauthenticated and returns independent Google/KAYAK quotas when authenticated', async () => {
+    const unauthReq = new NextRequest('http://localhost:4001/api/admin/auth');
+    const unauthRes = await getAdminAuth(unauthReq);
+    expect(unauthRes.status).toBe(200);
+    const unauthBody = await unauthRes.json();
+    expect(unauthBody.authenticated).toBe(false);
+    expect(unauthBody.engineUsage).toBeNull();
+
+    const sessionToken = mintAdminSessionToken();
+    const authReq = new NextRequest('http://localhost:4001/api/admin/auth', {
+      headers: { Cookie: `${ADMIN_COOKIE_NAME}=${sessionToken}` },
+    });
+    const authRes = await getAdminAuth(authReq);
+    expect(authRes.status).toBe(200);
+    const authBody = await authRes.json();
+    expect(authBody.authenticated).toBe(true);
+    expect(authBody.engineUsage.google.hourlyLimit).toBe(20);
+    expect(authBody.engineUsage.google.dailyLimit).toBe(150);
+    expect(authBody.engineUsage.kayak.hourlyLimit).toBe(15);
+    expect(authBody.engineUsage.kayak.dailyLimit).toBe(100);
+
+    const logsReq = new NextRequest('http://localhost:4001/api/admin/logs?limit=10', {
+      headers: { Cookie: `${ADMIN_COOKIE_NAME}=${sessionToken}` },
+    });
+    const logsRes = await getAdminLogs(logsReq);
+    expect(logsRes.status).toBe(200);
+    const logsBody = await logsRes.json();
+    expect(logsBody.engineUsage).toEqual(authBody.engineUsage);
+    expect(areDualEngineUsageEqual(logsBody.engineUsage, authBody.engineUsage)).toBe(true);
+    expect(
+      areDualEngineUsageEqual(logsBody.engineUsage, {
+        ...authBody.engineUsage,
+        kayak: { ...authBody.engineUsage.kayak, hourlyUsed: 99 },
+      })
+    ).toBe(false);
   });
 });

@@ -1,9 +1,17 @@
 # OpenFareScraper Changelog
 
 *Last updated: 2026-12-13*  
-*Current Version: v0.6.4*
+*Current Version: v0.6.5*
 
 ## Changelog
+
+### Release v0.6.5
+- Exposed dual-engine rolling quota telemetry (`engineUsage: { google, kayak }`) on `GET /api/admin/auth` and `GET /api/admin/logs` with SSR preloading and `areDualEngineUsageEqual()` diffing.
+- Added `/settings/scrapers` (`ScrapersTab.tsx`) for Routing Mode, Google-to-KAYAK Failback, and KAYAK Booking Providers (Airlines Direct locked ON, Major OTAs and Other OTAs / Hacker Fares opt-in).
+- Updated `GuardrailsTab.tsx` (`PacingDelaysCard.tsx`, `RateLimitsCard.tsx`, `CircuitLifecycleCard.tsx`), Onboarding (`GuardrailsStep.tsx`, `CompletionStep.tsx`, `useOnboardingAutoSave.ts`), and `JsonImportCard.tsx` for independent Google Flights vs. KAYAK guardrails.
+- Updated `Navbar.tsx`, `EngineStatusCard.tsx`, `DashboardClient.tsx`, `ScrapeLogsCard.tsx`, and `ScrapeLogDetailModal.tsx` for dual-engine readiness, independent quota bars, per-engine Reset Cooldown actions, provider badges, and passenger/bag/multi-date log metadata.
+- Decomposed `LiveTestScrapeCard.tsx` into `useLiveTestScrape.ts`, `TestScrapeForm.tsx`, and `TestScrapeResults.tsx` with engine override, multi-date (`1–7`), passengers (`1–9`), carry-on (`0–1`), checked bags (`0–2`), **Verify on Google Flights** + **Verify on KAYAK** links, and provider/failback/codeshare badges.
+- Updated `/api-docs` (`ApiReferenceViewer.tsx`, `SchemaReferenceSection.tsx`), `/guide` (`guideData.ts`), and `/help` (`faqData.ts`) for dual-engine endpoints, schemas, and operations, and added `tests/LiveTestScrapeHelpers.test.ts`.
 
 ### Release v0.6.4
 - Added `openIsolatedKayakPage()` in `src/scraper/browserManager.ts` allowing KAYAK/R9CDN assets while blocking ad/tracker domains.

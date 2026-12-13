@@ -1,4 +1,4 @@
-import type { ApiKeyRecord, OverallApiKeyUsage, PublicScraperSettings, ScrapeLogEntry, UsageQuotaStats } from '@/types';
+import type { ApiKeyRecord, DualEngineUsageStats, OverallApiKeyUsage, PublicScraperSettings, ScrapeLogEntry, UsageQuotaStats } from '@/types';
 
 export interface BrowserSessionStats {
   active: boolean;
@@ -87,6 +87,19 @@ export function areUsageQuotaEqual(
     a.hourlyLimit === b.hourlyLimit &&
     a.dailyUsed === b.dailyUsed &&
     a.dailyLimit === b.dailyLimit
+  );
+}
+
+export function areDualEngineUsageEqual(
+  a: DualEngineUsageStats | null,
+  b: DualEngineUsageStats | null
+): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+
+  return (
+    areUsageQuotaEqual(a.google, b.google) &&
+    areUsageQuotaEqual(a.kayak, b.kayak)
   );
 }
 

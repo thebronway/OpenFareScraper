@@ -73,7 +73,7 @@ export default function RawPayloadAccordion({
             <Code2 className="w-4 h-4 text-gunmetal-muted flex-shrink-0" />
           )}
           <span className="font-bold text-xs text-slate-100">
-            Raw Upstream Payload (GetShoppingResults / ds:1)
+            Raw Upstream Payload (Google Flights / KAYAK)
           </span>
           <span className="text-[11px] font-mono text-gunmetal-muted">
             ({sizeLabel})

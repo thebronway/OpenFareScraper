@@ -10,6 +10,7 @@ import type { AdminPasskeyRecord, AdminSessionRecord, ApiKeyRecord, PublicScrape
 import DataTab from './DataTab';
 import GeneralTab from './GeneralTab';
 import GuardrailsTab from './GuardrailsTab';
+import ScrapersTab from './ScrapersTab';
 import SecurityTab from './SecurityTab';
 import { DEFAULT_SETTINGS_TAB, normalizeSettingsTab, SETTINGS_TABS, type SettingsTabId } from './settingsTabs';
 
@@ -154,6 +155,14 @@ export default function SettingsForm({
             timezone={timezone}
             onSettingsUpdated={handleSettingsUpdated}
             onLaunchSetupWizard={() => setShowSetupWizard(true)}
+            onNotify={showToast}
+          />
+        )}
+
+        {activeTab === 'scrapers' && (
+          <ScrapersTab
+            settings={settings}
+            onSettingsUpdated={handleSettingsUpdated}
             onNotify={showToast}
           />
         )}

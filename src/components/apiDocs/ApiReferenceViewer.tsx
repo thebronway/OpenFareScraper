@@ -19,9 +19,9 @@ const ENDPOINTS: ApiEndpointDoc[] = [
     method: 'GET',
     path: '/api/v1/health',
     summary:
-      'Get engine liveness, update/announcement notices, queue depth & rolling quota telemetry',
+      'Get dual-engine liveness, pacing, update/announcement notices & per-engine quota telemetry',
     description:
-      'Returns service liveness, version metadata, GitHub update availability (latestVersion, updateAvailable), active security/release announcements (announcements[]), global pause and circuit-breaker state, current serial FIFO queue depth, and rolling 1-hour / 24-hour quota usage. Poll this endpoint before dispatching scrapes to route traffic or fail over to a metered provider.',
+      'Returns service liveness, version metadata, active routingMode and googleFailbackToKayak policy, configured per-engine pacing (pacing.google / pacing.kayak), independent engine states and quotas (engines.google / engines.kayak), GitHub update availability, active announcements, and FIFO queue depth. Poll this endpoint before dispatching scrapes so companion apps know engine health and expected jitter.',
     parameters: [],
     responseCodes: [
       { status: 200, description: 'Telemetry returned' },
@@ -34,9 +34,9 @@ const ENDPOINTS: ApiEndpointDoc[] = [
     tag: 'Scraper',
     method: 'POST',
     path: '/api/v1/scrape',
-    summary: 'Execute a one-way Google Flights scrape query',
+    summary: 'Execute a one-way dual-engine flight scrape query (Google Flights & KAYAK)',
     description:
-      'Encodes a Google Flights protobuf (tfs) query for a single airport or 1–8 airport IATA array, executes it through the serial FIFO Chromium queue, expands multi-stop results when maxStops !== 0, applies native Standard vs. Basic fare filtering, and returns sorted itineraries.',
+      'Routes requests across Google Flights and KAYAK using the configured routing mode (or explicit provider override) inside the serial FIFO Chromium queue. Supports 1–8 origin/destination airports, 1–7 departure dates, 1–9 passengers, carry-on/checked bag filters, automatic Google-to-KAYAK capability/cooldown failback, 2-layer deduplication preserving codeshares[], and per-person price normalization.',
     parameters: [],
     bodyFields: [
       {
@@ -56,8 +56,16 @@ const ENDPOINTS: ApiEndpointDoc[] = [
       {
         name: 'departureDate',
         type: 'YYYY-MM-DD',
-        required: true,
-        description: 'One-way departure date in ISO 8601 calendar format.',
+        required: false,
+        description:
+          'Single one-way departure date in ISO 8601 format. Required unless departureDates[] is supplied.',
+      },
+      {
+        name: 'departureDates',
+        type: 'YYYY-MM-DD[]',
+        required: false,
+        description:
+          'Optional array of 1–7 departure dates to compare in one request (uses KAYAK native flexible windows or sequential Google queries with jitter).',
       },
       {
         name: 'cabinClass',
@@ -72,14 +80,45 @@ const ENDPOINTS: ApiEndpointDoc[] = [
         required: false,
         defaultLabel: '"Standard"',
         description:
-          '"Standard" (Economy exclude Basic with intercontinental fallback) or "Basic".',
+          '"Standard" (Economy exclude Basic with automatic KAYAK failback when unsupported) or "Basic".',
       },
       {
         name: 'currency',
         type: 'string',
         required: false,
         defaultLabel: '"USD"',
-        description: '3-letter ISO 4217 currency code passed to Google Flights.',
+        description: '3-letter ISO 4217 currency code passed to the active engine(s).',
+      },
+      {
+        name: 'passengers',
+        type: 'integer',
+        required: false,
+        defaultLabel: '1',
+        description:
+          'Adult passenger count (1–9). Returned price is always normalized per person; totalPrice exposes perPerson × passengers.',
+      },
+      {
+        name: 'carryOnBags',
+        type: 'integer',
+        required: false,
+        defaultLabel: '0',
+        description:
+          'Carry-on bags per passenger (0–1). Automatically fails back to KAYAK if unavailable on Google Flights.',
+      },
+      {
+        name: 'checkedBags',
+        type: 'integer',
+        required: false,
+        defaultLabel: '0',
+        description:
+          'Checked bags per passenger (0–2). Automatically fails back to KAYAK if unavailable on Google Flights.',
+      },
+      {
+        name: 'provider',
+        type: 'string',
+        required: false,
+        description:
+          'Optional per-request engine override: "google" or "kayak" (bypasses default routingMode).',
       },
       {
         name: 'maxStops',
@@ -125,7 +164,7 @@ const ENDPOINTS: ApiEndpointDoc[] = [
         required: false,
         defaultLabel: 'false',
         description:
-          'Include up to 51,200 bytes of raw GetShoppingResults / ds:1 payload in meta.rawPayload.',
+          'Include up to 51,200 bytes of raw upstream payload (Google GetShoppingResults / ds:1 or KAYAK /flights/poll) in meta.rawPayload.',
       },
     ],
     exampleBody: JSON.stringify(
@@ -136,6 +175,9 @@ const ENDPOINTS: ApiEndpointDoc[] = [
         cabinClass: 'economy',
         fareTier: 'Standard',
         currency: 'USD',
+        passengers: 1,
+        carryOnBags: 0,
+        checkedBags: 0,
       },
       null,
       2
@@ -145,7 +187,7 @@ const ENDPOINTS: ApiEndpointDoc[] = [
       { status: 400, description: 'Zod validation error' },
       { status: 401, description: 'Unauthorized' },
       { status: 429, description: 'RateLimited (Quota or Cooldown)' },
-      { status: 502, description: 'Upstream Google Flights block/error' },
+      { status: 502, description: 'Upstream provider block or navigation error' },
       { status: 503, description: 'Global Pause active' },
     ],
   },
@@ -213,7 +255,7 @@ export default function ApiReferenceViewer({ specVersion }: Props) {
             </span>
           </div>
           <p className="text-xs sm:text-sm text-gunmetal-muted">
-            Authenticated Google Flights REST API (<code className="text-slate-300">/api/v1/*</code>) for FlightSentry and custom flight trackers.
+            Authenticated dual-engine Google Flights &amp; KAYAK REST API (<code className="text-slate-300">/api/v1/*</code>) for FlightSentry and custom flight trackers.
           </p>
         </div>
 

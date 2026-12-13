@@ -138,6 +138,11 @@ export interface UsageQuotaStats {
   dailyLimit: number;
 }
 
+export interface DualEngineUsageStats {
+  google: UsageQuotaStats;
+  kayak: UsageQuotaStats;
+}
+
 export interface EnginePacingTelemetry {
   minJitterMs: number;
   maxJitterMs: number;

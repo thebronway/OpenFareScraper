@@ -14,20 +14,30 @@ const HEALTH_RESPONSE_FIELDS = [
   { field: 'statusReason', type: 'string | null', nullable: 'Yes', desc: 'Diagnostic reason when paused, rate_limited, or cooldown; null when ready.' },
   { field: 'retryAfter', type: 'string | null', nullable: 'Yes', desc: 'ISO 8601 UTC timestamp when cooldown or rate limit resets, or null.' },
   { field: 'queueDepth', type: 'integer', nullable: 'No', desc: 'Number of scrape jobs waiting or executing in the serial FIFO queue.' },
-  { field: 'usage', type: 'UsageQuotaStats', nullable: 'No', desc: 'Rolling 1h/24h quota counters (hourlyUsed, hourlyLimit, dailyUsed, dailyLimit).' },
+  { field: 'usage', type: 'UsageQuotaStats', nullable: 'No', desc: 'Primary engine rolling 1h/24h quota counters (hourlyUsed, hourlyLimit, dailyUsed, dailyLimit).' },
+  { field: 'routingMode', type: 'string', nullable: 'No', desc: 'Active dual-engine routing policy: "us_ca_google_else_kayak", "google_only", "kayak_only", or "both".' },
+  { field: 'googleFailbackToKayak', type: 'boolean', nullable: 'No', desc: 'true when automatic Google-to-KAYAK capability and cooldown failback is enabled.' },
+  { field: 'pacing', type: 'object', nullable: 'No', desc: 'Configured per-engine pacing ({ google, kayak } with minJitterMs, maxJitterMs, settleDelayMs).' },
+  { field: 'engines', type: 'object', nullable: 'No', desc: 'Independent per-engine status, circuit breaker, retryAfter, and rolling usage ({ google, kayak }).' },
 ];
 
 const SCRAPE_RESPONSE_FIELDS = [
   { field: 'status', type: 'string', nullable: 'No', desc: 'Execution outcome enum: "Success", "SoldOut", "RateLimited", "Paused", or "Error".' },
-  { field: 'price', type: 'number | null', nullable: 'Yes', desc: 'Lowest price among sorted itineraries, or null when empty.' },
+  { field: 'price', type: 'number | null', nullable: 'Yes', desc: 'Lowest per-person fare among sorted itineraries, or null when empty.' },
+  { field: 'totalPrice', type: 'number | null', nullable: 'Yes', desc: 'Group total fare (price × passengers) for itineraries[0], or null when empty.' },
   { field: 'currency', type: 'string', nullable: 'No', desc: 'Normalized 3-letter ISO 4217 currency code of returned prices.' },
   { field: 'leadingAirline', type: 'string | null', nullable: 'Yes', desc: 'Operating 2-character IATA carrier code of itineraries[0], or null when empty.' },
   { field: 'leadingFlightNumber', type: 'string | null', nullable: 'Yes', desc: 'Flight designator of itineraries[0] (first segment), or null when empty.' },
-  { field: 'itineraries', type: 'RouteItinerary[]', nullable: 'No', desc: 'Matching flight options sorted ascending by price.' },
+  { field: 'itineraries', type: 'RouteItinerary[]', nullable: 'No', desc: 'Deduplicated matching flight options sorted ascending by per-person price.' },
   { field: 'errorMessage', type: 'string | null', nullable: 'Yes', desc: 'Diagnostic error or rate-limit message when status is RateLimited, Paused, or Error.' },
   { field: 'meta.durationMs', type: 'integer', nullable: 'No', desc: 'Server-side scrape execution duration in milliseconds (excluding queue wait).' },
+  { field: 'meta.provider', type: 'string', nullable: 'No', desc: 'Engine(s) that produced the result: "google", "kayak", or "both".' },
+  { field: 'meta.failbackUsed', type: 'boolean', nullable: 'No', desc: 'true when the orchestrator automatically failed back from Google Flights to KAYAK.' },
+  { field: 'meta.failbackReasons', type: 'string[]', nullable: 'No', desc: 'Diagnostic capability or cooldown reasons that triggered failback (empty when none).' },
+  { field: 'meta.jitterMs', type: 'integer', nullable: 'No', desc: 'Actual inter-navigation / failback jitter wait time in milliseconds.' },
+  { field: 'meta.navigationsRun', type: 'integer', nullable: 'No', desc: 'Total browser navigations executed across multi-date windows or failback.' },
   { field: 'meta.retryAfter', type: 'string | null', nullable: 'Yes', desc: 'ISO 8601 UTC timestamp indicating when caller may retry on RateLimited.' },
-  { field: 'meta.rawPayload', type: 'string | null', nullable: 'Yes', desc: 'Truncated raw GetShoppingResults / ds:1 payload snippet (max 51,200 bytes) when includeRaw: true.' },
+  { field: 'meta.rawPayload', type: 'string | null', nullable: 'Yes', desc: 'Truncated raw upstream payload snippet (max 51,200 bytes) when includeRaw: true.' },
 ];
 
 const ROUTE_ITINERARY_FIELDS = [
@@ -36,7 +46,8 @@ const ROUTE_ITINERARY_FIELDS = [
   { field: 'flightNumber', type: 'string', nullable: 'No', desc: 'Primary flight designator (or slash-delimited multi-leg string).' },
   { field: 'origin', type: 'string', nullable: 'No', desc: '3-letter uppercase IATA departure airport code.' },
   { field: 'destination', type: 'string', nullable: 'No', desc: '3-letter uppercase IATA final arrival airport code.' },
-  { field: 'price', type: 'number', nullable: 'No', desc: 'Total one-way fare in requested currency.' },
+  { field: 'price', type: 'number', nullable: 'No', desc: 'Normalized per-person one-way fare in requested currency.' },
+  { field: 'totalPrice', type: 'number', nullable: 'Yes', desc: 'Total group fare (perPerson × passengers) in requested currency.' },
   { field: 'departureTime', type: 'string', nullable: 'No', desc: 'Local departure timestamp formatted as "YYYY-MM-DD HH:MM".' },
   { field: 'arrivalTime', type: 'string', nullable: 'No', desc: 'Local arrival timestamp formatted as "YYYY-MM-DD HH:MM".' },
   { field: 'duration', type: 'string', nullable: 'No', desc: 'Human-readable total elapsed duration (e.g. "6h 22m").' },
@@ -45,6 +56,10 @@ const ROUTE_ITINERARY_FIELDS = [
   { field: 'isNonstop', type: 'boolean', nullable: 'No', desc: 'Convenience boolean equal to stops === 0.' },
   { field: 'layoverAirports', type: 'string[]', nullable: 'No', desc: 'Ordered 3-letter uppercase IATA codes for intermediate connection airports.' },
   { field: 'maxLayoverMinutes', type: 'integer | null', nullable: 'Yes', desc: 'Longest connection duration in minutes when stops >= 1; null when nonstop.' },
+  { field: 'provider', type: 'string', nullable: 'Yes', desc: 'Source engine for this itinerary: "google" or "kayak".' },
+  { field: 'bookingProvider', type: 'string', nullable: 'Yes', desc: 'Winning KAYAK booking provider name (e.g. "British Airways", "Expedia").' },
+  { field: 'bookingProviderTier', type: 'string', nullable: 'Yes', desc: 'KAYAK tier classification: "airlines", "major_otas", or "other_otas".' },
+  { field: 'codeshares', type: 'string[]', nullable: 'Yes', desc: 'Alternate codeshare flight designators collapsed into this physical flight.' },
   { field: 'legs', type: 'RouteSegment[]', nullable: 'No', desc: 'Ordered operating flight segments (airline, flightNumber, origin, destination, departureTime, arrivalTime, durationMinutes).' },
 ];
 
@@ -58,7 +73,7 @@ const SCRAPE_LEG_INPUT_FIELDS = [
 
 const STATUS_MATRIX = [
   { http: '200 OK', status: '"Success"', badge: 'bg-emerald-950/60 text-emerald-300 border-emerald-800/60', condition: 'Scrape succeeded and itineraries.length > 0.', action: 'Persist prices, update lowest fare, and evaluate alert rules.' },
-  { http: '200 OK', status: '"SoldOut"', badge: 'bg-slate-800/70 text-slate-300 border-slate-700', condition: 'Google Flights loaded cleanly, but 0 itineraries matched filters.', action: 'Record SoldOut check; keep provider marked healthy.' },
+  { http: '200 OK', status: '"SoldOut"', badge: 'bg-slate-800/70 text-slate-300 border-slate-700', condition: 'Active engine loaded cleanly, but 0 itineraries matched filters.', action: 'Record SoldOut check; keep provider marked healthy.' },
   { http: '400 Bad Request', status: '"Error"', badge: 'bg-rose-950/60 text-rose-300 border-rose-800/60', condition: 'Request JSON failed Zod schema validation.', action: 'Fix caller payload; do not retry unchanged request.' },
   { http: '401 Unauthorized', status: '"Error"', badge: 'bg-rose-950/60 text-rose-300 border-rose-800/60', condition: 'Missing, malformed, or revoked Bearer / X-API-Key token.', action: 'Surface authentication error until API key is updated.' },
   { http: '429 Too Many Requests', status: '"RateLimited"', badge: 'bg-amber-950/60 text-amber-300 border-amber-800/60', condition: 'Rolling hourly/daily quota exhausted or circuit breaker active.', action: 'Respect Retry-After header and fail over to next data source.' },

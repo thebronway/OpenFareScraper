@@ -34,7 +34,12 @@ export default function RootLayout({
   const token = cookies().get(ADMIN_COOKIE_NAME)?.value;
   const initialAuthenticated = isAdminSessionValid(token);
   const initialSettings = initialAuthenticated ? getPublicSettings() : null;
-  const initialUsage = initialAuthenticated ? getUsageStats() : null;
+  const initialEngineUsage = initialAuthenticated
+    ? {
+        google: getUsageStats('google'),
+        kayak: getUsageStats('kayak'),
+      }
+    : null;
   const initialUpdateStatus = initialAuthenticated ? buildUpdateBannerStatus() : null;
 
   return (
@@ -43,7 +48,7 @@ export default function RootLayout({
         <Navbar
           initialAuthenticated={initialAuthenticated}
           initialSettings={initialSettings}
-          initialUsage={initialUsage}
+          initialEngineUsage={initialEngineUsage}
         />
         <SystemBanners initialStatus={initialUpdateStatus} />
         <main className="flex-grow w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">

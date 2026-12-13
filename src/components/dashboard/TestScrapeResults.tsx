@@ -1,0 +1,168 @@
+'use client';
+
+import { ArrowRightLeft } from 'lucide-react';
+import type { ScrapeResponse } from '@/types';
+import RawPayloadAccordion from './RawPayloadAccordion';
+
+interface TestScrapeResultsProps {
+  result: ScrapeResponse;
+  lastRequestIncludedRaw: boolean;
+}
+
+function providerBadgeMeta(provider?: 'google' | 'kayak' | 'both'): {
+  label: string;
+  classes: string;
+} {
+  if (provider === 'kayak') {
+    return {
+      label: 'KAYAK',
+      classes: 'bg-amber-950/60 text-amber-300 border-amber-800/60',
+    };
+  }
+  if (provider === 'both') {
+    return {
+      label: 'Google + KAYAK',
+      classes: 'bg-emerald-950/60 text-emerald-300 border-emerald-800/60',
+    };
+  }
+  return {
+    label: 'Google Flights',
+    classes: 'bg-sky-950/60 text-sky-300 border-sky-800/60',
+  };
+}
+
+export default function TestScrapeResults({
+  result,
+  lastRequestIncludedRaw,
+}: TestScrapeResultsProps) {
+  const providerBadge = providerBadgeMeta(result.meta.provider);
+  const passengers = result.meta.passengers ?? 1;
+  const failbackReasons = result.meta.failbackReasons ?? [];
+
+  return (
+    <div className="mt-4 p-3.5 rounded-lg bg-gunmetal-canvas border border-gunmetal-border text-xs space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="font-semibold text-slate-100">
+            Status: {result.status}
+          </span>
+          <span
+            className={`px-2 py-0.5 rounded border text-[11px] font-semibold ${providerBadge.classes}`}
+          >
+            {providerBadge.label}
+          </span>
+          {result.meta.failbackUsed && (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[11px] font-semibold bg-amber-950/60 text-amber-300 border-amber-800/60">
+              <ArrowRightLeft className="w-3 h-3" />
+              <span>Failback Used</span>
+            </span>
+          )}
+          {result.price !== null && (
+            <span className="text-emerald-300 font-semibold font-mono">
+              Lowest: {result.currency} {result.price}/pp
+              {passengers > 1 && result.totalPrice !== null && result.totalPrice !== undefined
+                ? ` (${result.currency} ${result.totalPrice} total)`
+                : ''}
+            </span>
+          )}
+        </div>
+
+        <span className="text-gunmetal-muted font-mono">
+          {result.itineraries.length} itineraries · {result.meta.durationMs}ms
+          {typeof result.meta.navigationsRun === 'number'
+            ? ` · ${result.meta.navigationsRun} nav`
+            : ''}
+          {typeof result.meta.jitterMs === 'number' && result.meta.jitterMs > 0
+            ? ` · ${result.meta.jitterMs}ms jitter`
+            : ''}
+        </span>
+      </div>
+
+      {failbackReasons.length > 0 && (
+        <div className="p-2.5 rounded-md bg-amber-950/30 border border-amber-800/60 text-amber-200 text-[11px] space-y-1">
+          <span className="font-semibold text-amber-100 block">
+            {result.meta.failbackUsed
+              ? 'Automatic Failback Reasons:'
+              : 'Capability Notices:'}
+          </span>
+          <ul className="list-disc pl-4 space-y-0.5">
+            {failbackReasons.map((reason, idx) => (
+              <li key={idx}>{reason}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {result.errorMessage && (
+        <p className="text-rose-300">{result.errorMessage}</p>
+      )}
+
+      {result.itineraries.length > 0 && (
+        <div className="max-h-72 overflow-y-auto divide-y divide-gunmetal-border/70 border border-gunmetal-border rounded-lg">
+          {result.itineraries.slice(0, 15).map((itin, idx) => {
+            const itinProvider = providerBadgeMeta(itin.provider);
+            return (
+              <div
+                key={`${itin.airline}-${itin.flightNumber}-${itin.departureTime}-${idx}`}
+                className="px-3 py-2.5 flex items-start justify-between gap-3"
+              >
+                <div className="min-w-0 space-y-0.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="font-semibold text-slate-100">
+                      {itin.airline} {itin.flightNumber}
+                    </span>
+                    <span className="text-gunmetal-muted">
+                      ({itin.origin} → {itin.destination})
+                    </span>
+                    <span
+                      className={`px-1.5 py-0.5 rounded border text-[10px] font-semibold ${itinProvider.classes}`}
+                    >
+                      {itinProvider.label}
+                    </span>
+                    {itin.bookingProvider && (
+                      <span className="px-1.5 py-0.5 rounded border border-gunmetal-border bg-gunmetal-card text-[10px] text-slate-300">
+                        {itin.bookingProvider}
+                        {itin.bookingProviderTier ? ` (${itin.bookingProviderTier})` : ''}
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-gunmetal-muted">
+                    {itin.departureTime} → {itin.arrivalTime} • {itin.duration} •{' '}
+                    {itin.isNonstop
+                      ? 'Nonstop'
+                      : `${itin.stops} stop${itin.stops > 1 ? 's' : ''}${
+                          itin.layoverAirports.length > 0
+                            ? ` via ${itin.layoverAirports.join(', ')}`
+                            : ''
+                        }`}
+                  </div>
+                  {itin.codeshares && itin.codeshares.length > 0 && (
+                    <div className="text-[11px] font-mono text-slate-400">
+                      Codeshares: {itin.codeshares.join(', ')}
+                    </div>
+                  )}
+                </div>
+
+                <div className="text-right shrink-0 font-mono">
+                  <div className="font-semibold text-emerald-300">
+                    {result.currency} {itin.price}
+                    {passengers > 1 ? '/pp' : ''}
+                  </div>
+                  {passengers > 1 && itin.totalPrice !== undefined && (
+                    <div className="text-[10px] text-gunmetal-muted">
+                      {result.currency} {itin.totalPrice} total
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {(lastRequestIncludedRaw || result.meta.rawPayload !== null) && (
+        <RawPayloadAccordion rawPayload={result.meta.rawPayload} />
+      )}
+    </div>
+  );
+}

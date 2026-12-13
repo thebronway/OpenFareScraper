@@ -63,6 +63,7 @@ export function ScrapeLogsCard({
             <thead className="bg-gunmetal-canvas/60 sticky top-0 border-b border-gunmetal-border text-[11px] font-bold uppercase tracking-wider text-slate-400">
               <tr>
                 <th className="py-2.5 px-3">Time</th>
+                <th className="py-2.5 px-3">Engine</th>
                 <th className="py-2.5 px-3">Route</th>
                 <th className="py-2.5 px-3">Date / Cabin</th>
                 <th className="py-2.5 px-3">Status</th>
@@ -72,6 +73,23 @@ export function ScrapeLogsCard({
             </thead>
             <tbody className="divide-y divide-gunmetal-border/60">
               {logs.map((log) => {
+                const isKayak = log.provider === 'kayak';
+                const paxCount = log.passengers ?? 1;
+                const carryOn = log.carryOnBags ?? 0;
+                const checked = log.checkedBags ?? 0;
+                const datesList = log.departureDate.split(',').filter(Boolean);
+                const dateLabel =
+                  datesList.length > 1
+                    ? `${datesList[0]} (+${datesList.length - 1}d)`
+                    : log.departureDate;
+                const metaSuffix = [
+                  paxCount > 1 ? `${paxCount}p` : null,
+                  carryOn > 0 ? `${carryOn}c` : null,
+                  checked > 0 ? `${checked}b` : null,
+                ]
+                  .filter(Boolean)
+                  .join('/');
+
                 const resultPreview =
                   log.status === 'Success' && log.lowestPrice !== null
                     ? `${log.currency ?? ''} ${log.lowestPrice} (${log.itineraryCount} flights)`
@@ -97,12 +115,24 @@ export function ScrapeLogsCard({
                         hour12: timeFormat !== '24h',
                       })}
                     </td>
+                    <td className="py-2 px-3 whitespace-nowrap">
+                      <span
+                        className={`inline-block px-2 py-0.5 rounded border text-[10px] font-semibold uppercase ${
+                          isKayak
+                            ? 'bg-amber-950/60 text-amber-300 border-amber-800/60'
+                            : 'bg-sky-950/60 text-sky-300 border-sky-800/60'
+                        }`}
+                      >
+                        {isKayak ? 'KAYAK' : 'Google'}
+                      </span>
+                    </td>
                     <td className="py-2 px-3 font-medium text-slate-100 whitespace-nowrap">
                       {log.route}
                       {log.flightNumber ? ` (${log.flightNumber})` : ''}
                     </td>
                     <td className="py-2 px-3 text-gunmetal-muted whitespace-nowrap">
-                      {log.departureDate} • {log.cabinClass} ({log.fareTier})
+                      {dateLabel} • {log.cabinClass} ({log.fareTier})
+                      {metaSuffix ? ` • ${metaSuffix}` : ''}
                     </td>
                     <td className="py-2 px-3 whitespace-nowrap">
                       <span

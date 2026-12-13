@@ -82,12 +82,13 @@ export const FAQ_ITEMS: FaqItem[] = [
     category: 'flightsentry-integration',
     question: 'How does GET /api/v1/health prevent wasted scrape attempts?',
     answer:
-      'GET /api/v1/health returns live engine state (ready, paused, cooldown, or rate_limited), current FIFO queue depth, and rolling 1h/24h quota counters.',
+      'GET /api/v1/health returns overall readiness, active routingMode, per-engine pacing (pacing.google / pacing.kayak), independent engine states/quotas (engines.google / engines.kayak), and FIFO queue depth.',
     details: [
-      'Clients should check state before dispatching POST /api/v1/scrape so they can fail over to a metered provider when OpenFareScraper is paused or in cooldown.',
+      'Clients can inspect engines.google and engines.kayak individually—overall state stays ready if one engine is in cooldown while the other is healthy and failback is enabled.',
+      'The pacing object lets companion apps like FlightSentry anticipate inter-navigation jitter delays on multi-date or failback searches.',
       'The health payload also exposes latestVersion, updateAvailable, and active announcements for monitoring.',
     ],
-    keywords: ['health', 'polling', 'queueDepth', 'failover', 'state', 'ready'],
+    keywords: ['health', 'polling', 'queueDepth', 'failover', 'state', 'ready', 'pacing', 'engines', 'routingMode'],
     action: { label: 'Test /api/v1/health in API Docs', href: '/api-docs' },
   },
 
@@ -120,11 +121,50 @@ export const FAQ_ITEMS: FaqItem[] = [
     action: { label: 'View Scrape Schema', href: '/api-docs' },
   },
   {
+    id: 'dual-engine-routing-failback',
+    category: 'scraper-fare-filtering',
+    question: 'How do Dual-Engine Routing Modes and Google-to-KAYAK Failback work?',
+    answer:
+      'By default (us_ca_google_else_kayak), OpenFareScraper uses Google Flights on US, US-territory, and Canada routes where Exclude-Basic is natively supported, and routes all other routes to KAYAK.',
+    details: [
+      'You can switch between us_ca_google_else_kayak, google_only, kayak_only, and both (sequential execution + merged deduplicated results) in Settings → Scrapers.',
+      'With Unified Capability Failback enabled (default ON), requests automatically fail over from Google Flights to KAYAK if Google cannot enforce Exclude-Basic, cannot apply requested carry-on/checked bags, or is in circuit-breaker cooldown while KAYAK is healthy.',
+    ],
+    keywords: ['routing', 'kayak', 'google', 'failback', 'both', 'us_ca_google_else_kayak', 'bags'],
+    action: { label: 'Configure Routing & Failback', href: '/settings/scrapers' },
+  },
+  {
+    id: 'kayak-tiers-deduplication',
+    category: 'scraper-fare-filtering',
+    question: 'How do KAYAK Booking Provider Tiers and 2-Layer Deduplication work?',
+    answer:
+      'Airlines Direct is always enabled (locked ON), while Major OTAs and All Other OTAs / Hacker Fares are optional toggles (default OFF) in Settings → Scrapers.',
+    details: [
+      'Layer 1 (within a flight): Picks the lowest price among enabled tiers; price ties break Airlines Direct > Major OTAs > Other OTAs.',
+      'Layer 2 (across codeshares/OTAs): Collapses identical physical flights (same route, timestamps, stops, layovers) into one entry while preserving alternate flight numbers in codeshares[] so specific flight tracking still matches.',
+    ],
+    keywords: ['kayak', 'ota', 'airlines direct', 'hacker fare', 'deduplication', 'codeshares', 'tie-breaker'],
+    action: { label: 'Configure KAYAK Providers', href: '/settings/scrapers' },
+  },
+  {
+    id: 'multi-date-passengers-pricing',
+    category: 'scraper-fare-filtering',
+    question: 'How are multi-date queries, passengers, and baggage prices normalized?',
+    answer:
+      'You can pass 1–7 departure dates via departureDates[], 1–9 adult passengers, 0–1 carry-on bags, and 0–2 checked bags per person.',
+    details: [
+      'price on ScrapeResponse and RouteItinerary is always normalized per person, with totalPrice (perPerson × passengers) also exposed.',
+      'KAYAK uses native flexible-date URL windows to cover up to 7-day spans in a single navigation, while Google Flights executes sequential per-date queries with randomized jitter.',
+    ],
+    keywords: ['multi-date', 'departureDates', 'passengers', 'bags', 'carryOnBags', 'checkedBags', 'totalPrice', 'per person'],
+    action: { label: 'Try Multi-Date in Live Test Scrape', href: '/dashboard' },
+  },
+  {
     id: 'soldout-vs-error',
     category: 'scraper-fare-filtering',
     question: 'When does a scrape return SoldOut (200) vs. Error (502)?',
     answer:
-      'SoldOut is returned only when Google Flights loads cleanly and either confirms no flights exist for that route/date or returns itineraries that do not match your request filters.',
+      'SoldOut is returned only when the active engine loads cleanly and confirms no flights exist or returns itineraries that do not match your request filters.',
     details: [
       'If Google Flights returns 0 parseable itineraries without an explicit empty-results banner, OpenFareScraper returns HTTP 502 (Error) with diagnostic details instead of a false SoldOut.',
     ],

@@ -1,7 +1,7 @@
 'use client';
 
 import CircuitLifecycleCard from '@/components/settings/guardrails/CircuitLifecycleCard';
-import type { GuardrailValues } from '@/components/settings/guardrails/guardrailsConfig';
+import { DEFAULT_GUARDRAILS, type GuardrailValues } from '@/components/settings/guardrails/guardrailsConfig';
 import PacingDelaysCard from '@/components/settings/guardrails/PacingDelaysCard';
 import RateLimitsCard from '@/components/settings/guardrails/RateLimitsCard';
 import type { PublicScraperSettings } from '@/types';
@@ -19,6 +19,15 @@ export default function GuardrailsStep({ settings, onChange }: Props) {
     googleMaxRequestsPerHour: settings.googleMaxRequestsPerHour,
     googleMaxRequestsPerDay: settings.googleMaxRequestsPerDay,
     googleCooldownMinutes: settings.googleCooldownMinutes,
+    kayakMinJitterMs: settings.kayakMinJitterMs ?? DEFAULT_GUARDRAILS.kayakMinJitterMs,
+    kayakMaxJitterMs: settings.kayakMaxJitterMs ?? DEFAULT_GUARDRAILS.kayakMaxJitterMs,
+    kayakSettleDelayMs: settings.kayakSettleDelayMs ?? DEFAULT_GUARDRAILS.kayakSettleDelayMs,
+    kayakMaxRequestsPerHour:
+      settings.kayakMaxRequestsPerHour ?? DEFAULT_GUARDRAILS.kayakMaxRequestsPerHour,
+    kayakMaxRequestsPerDay:
+      settings.kayakMaxRequestsPerDay ?? DEFAULT_GUARDRAILS.kayakMaxRequestsPerDay,
+    kayakCooldownMinutes:
+      settings.kayakCooldownMinutes ?? DEFAULT_GUARDRAILS.kayakCooldownMinutes,
     browserRecycleScrapes: settings.browserRecycleScrapes,
   };
 

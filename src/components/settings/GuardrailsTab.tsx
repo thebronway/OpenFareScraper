@@ -24,6 +24,15 @@ function extractGuardrails(settings: PublicScraperSettings): GuardrailValues {
     googleMaxRequestsPerHour: settings.googleMaxRequestsPerHour,
     googleMaxRequestsPerDay: settings.googleMaxRequestsPerDay,
     googleCooldownMinutes: settings.googleCooldownMinutes,
+    kayakMinJitterMs: settings.kayakMinJitterMs ?? DEFAULT_GUARDRAILS.kayakMinJitterMs,
+    kayakMaxJitterMs: settings.kayakMaxJitterMs ?? DEFAULT_GUARDRAILS.kayakMaxJitterMs,
+    kayakSettleDelayMs: settings.kayakSettleDelayMs ?? DEFAULT_GUARDRAILS.kayakSettleDelayMs,
+    kayakMaxRequestsPerHour:
+      settings.kayakMaxRequestsPerHour ?? DEFAULT_GUARDRAILS.kayakMaxRequestsPerHour,
+    kayakMaxRequestsPerDay:
+      settings.kayakMaxRequestsPerDay ?? DEFAULT_GUARDRAILS.kayakMaxRequestsPerDay,
+    kayakCooldownMinutes:
+      settings.kayakCooldownMinutes ?? DEFAULT_GUARDRAILS.kayakCooldownMinutes,
     browserRecycleScrapes: settings.browserRecycleScrapes,
   };
 }
@@ -38,6 +47,12 @@ const GUARDRAIL_TOAST_FORMATTERS: Record<
   googleMaxRequestsPerHour: (v) => `Google hourly request cap updated to ${v} / hr`,
   googleMaxRequestsPerDay: (v) => `Google daily request cap updated to ${v} / day`,
   googleCooldownMinutes: (v) => `Google circuit breaker cooldown updated to ${v} min`,
+  kayakMinJitterMs: (v) => `KAYAK min jitter updated to ${v}ms`,
+  kayakMaxJitterMs: (v) => `KAYAK max jitter updated to ${v}ms`,
+  kayakSettleDelayMs: (v) => `KAYAK settle delay updated to ${v}ms`,
+  kayakMaxRequestsPerHour: (v) => `KAYAK hourly request cap updated to ${v} / hr`,
+  kayakMaxRequestsPerDay: (v) => `KAYAK daily request cap updated to ${v} / day`,
+  kayakCooldownMinutes: (v) => `KAYAK circuit breaker cooldown updated to ${v} min`,
   browserRecycleScrapes: (v) => `Browser recycle threshold updated to ${v} scrapes`,
 };
 

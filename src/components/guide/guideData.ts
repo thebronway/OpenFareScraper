@@ -59,63 +59,64 @@ export const GUIDE_SECTIONS: WorkflowSection[] = [
   },
   {
     id: 'protobuf-fare-filtering',
-    jumpLabel: 'Fare Filtering',
-    badge: 'PROTOBUF ENGINE',
+    jumpLabel: 'Dual-Engine & Tiers',
+    badge: 'DUAL ENGINE',
     accent: 'emerald',
-    title: 'How Standard vs. Basic Economy Protobuf Filtering Works',
+    title: 'Dual-Engine Routing, Failback & KAYAK Booking Providers',
     summary:
-      'Unlike basic scrapers that only read headline prices, OpenFareScraper encodes Google Flights native protobuf (tfs) parameters to accurately exclude Basic Economy fares.',
+      'OpenFareScraper pairs Google Flights native protobuf (tfs) scraping with a full KAYAK engine, automatic capability/cooldown failback, and 2-layer deduplication.',
     highlights: [
       {
-        title: 'Native Exclude-Basic Encoding',
+        title: 'Smart Routing & Capability Failback',
         detail:
-          'For Economy Standard requests, OpenFareScraper sets protobuf field 25 = 1 alongside tfu=EgYIABAAGAA so carriers with free carry-on bags (AA, DL, AS, B6, WN) still filter out Basic fares.',
+          'Default mode (us_ca_google_else_kayak) uses Google Flights on US/US-territory/Canada routes with native Exclude-Basic support and routes international searches to KAYAK. Unified failback automatically switches to KAYAK if Google cannot apply bags/Exclude-Basic or enters cooldown.',
       },
       {
-        title: 'Shopping Token Inspection',
+        title: 'KAYAK Provider Tiers',
         detail:
-          'Intercepted GetShoppingResults XHR payloads are decoded and inspected to reject pre-filter responses and wait for verified post-filter results.',
+          'Airlines Direct is always ON (locked true), while Major OTAs and Other OTAs / Hacker Fares are opt-in toggles under Settings → Scrapers.',
       },
       {
-        title: 'Intercontinental Fallback',
+        title: '2-Layer Deduplication',
         detail:
-          'Google Flights enforces Basic Economy exclusion across the US, US territories, and Canada. On outside intercontinental routes that return 0 filtered results, the engine automatically retries unfiltered Economy.',
+          'Layer 1 picks the lowest price among enabled tiers (breaking ties airlines > major_otas > other_otas). Layer 2 collapses identical physical flights across codeshares/OTAs while preserving codeshares[].',
       },
     ],
     proTip:
-      'Use the "Verify on Google Flights" button in the Dashboard Live Test Scrape card to open the exact generated tfs/tfu URL in your browser and visually compare fares.',
+      'Use both "Verify on Google Flights" and "Verify on KAYAK" in the Dashboard Live Test Scrape card to open the exact generated search URLs in your browser.',
     actions: [
+      { label: 'Configure Scrapers', href: '/settings/scrapers' },
       { label: 'Run Live Test Scrape', href: '/dashboard' },
       { label: 'Scraper & Filtering FAQs', href: '/help#scraper-fare-filtering' },
     ],
   },
   {
     id: 'multi-airport-multi-stop',
-    jumpLabel: 'Routes & Stops',
+    jumpLabel: 'Routes, Dates & Bags',
     badge: 'EXTRACTION',
     accent: 'sky',
-    title: 'Multi-Airport & Multi-Stop Scraping',
+    title: 'Multi-Airport, Multi-Date, Passengers & Baggage',
     summary:
-      'Query entire metro areas in a single browser navigation and extract complete multi-leg itineraries with layover metadata.',
+      'Compare up to 7 departure dates, query 1–8 airports per side, apply per-person bag filters, and extract complete multi-leg itineraries.',
     highlights: [
       {
-        title: '1–8 Airport IATA Arrays',
+        title: 'Multi-Date Departure Queries',
         detail:
-          'Pass single 3-letter IATA codes or arrays of up to 8 unique origin/destination airports (e.g., ["DCA", "IAD", "BWI"]) in one request—consuming only 1 quota unit.',
+          'Supply departureDates[] (1–7 dates) in one request. KAYAK fetches up to 7-day spans in a single native flexible-date navigation, while Google Flights runs sequential per-date queries with jitter.',
       },
       {
-        title: 'Automatic "Other Flights" Expansion',
+        title: 'Passengers, Bags & Per-Person Pricing',
         detail:
-          'Whenever maxStops !== 0, Chromium scrolls and expands "View more flights" across all cabins so 1-stop, 2-stop, and 3-stop (up to 4 legs) itineraries are captured.',
+          'Supports 1–9 adults, 0–1 carry-on bags, and 0–2 checked bags per person. Returned price is always normalized per person, with totalPrice (perPerson × passengers) also exposed.',
       },
       {
-        title: 'Exact Leg & Codeshare Matching',
+        title: 'Multi-Stop & Codeshare Matching',
         detail:
-          'Pass legs[] with operating airline and optional bookingAirline codeshares, or comma-separated flightNumber values, to match specific multi-segment itineraries.',
+          'Expands "View more flights" on Google and parses full KAYAK leg/segment graphs for 1-stop to 3-stop itineraries, matching legs[], bookingAirline, and collapsed codeshares[].',
       },
     ],
     proTip:
-      'Enable "Include Raw Payload (50 KB)" in Live Test Scrape when debugging unusual routes to inspect the truncated ds:1 / GetShoppingResults response inline.',
+      'Enable "Include Raw Payload (50 KB)" in Live Test Scrape when debugging unusual routes to inspect the truncated Google or KAYAK upstream payload inline.',
     actions: [
       { label: 'OpenAPI Schema Reference', href: '/api-docs' },
       { label: 'Scraper & Filtering FAQs', href: '/help#scraper-fare-filtering' },
@@ -126,28 +127,28 @@ export const GUIDE_SECTIONS: WorkflowSection[] = [
     jumpLabel: 'Guardrails',
     badge: 'ANTI-BOT',
     accent: 'amber',
-    title: 'Tuning Anti-Bot Guardrails & Pacing',
+    title: 'Independent Dual-Engine Guardrails & Pacing Telemetry',
     summary:
-      'Protect your egress IP from Google throttling with serial FIFO execution, randomized jitter delays, rolling caps, and automatic circuit-breaker cooldowns.',
+      'Google Flights and KAYAK enforce separate jitter ranges, rolling 1h/24h caps, and independent circuit breakers inside the shared serial FIFO queue.',
     highlights: [
       {
-        title: 'Serial FIFO Queue & Jitter',
+        title: 'Independent Quotas & Cooldowns',
         detail:
-          'Scrapes run strictly one at a time (concurrency = 1) with a randomized pause between Min Jitter and Max Jitter to avoid fixed-interval bot fingerprinting.',
+          'A Google 429 or /sorry/index cooldown never blocks KAYAK, and a KAYAK anti-bot challenge never blocks Google. Each engine can be reset individually from the Dashboard.',
       },
       {
-        title: 'Rolling 1h & 24h Caps',
+        title: 'API Pacing & Jitter Telemetry',
         detail:
-          'Hard sliding-window limits return HTTP 429 immediately before launching Chromium. Global Pause halts all traffic with HTTP 503 without consuming quota.',
+          'GET /api/v1/health exposes per-engine pacing settings and engine states, while POST /api/v1/scrape reports actual meta.jitterMs waited and meta.navigationsRun.',
       },
       {
-        title: 'Circuit Breaker & Browser Recycling',
+        title: 'Shared Chromium Lifecycle',
         detail:
-          'HTTP 429/403, /sorry/index, or reCAPTCHA responses trip an automatic cooldown. Chromium recycles its persistent profile every N scrapes while pruning disk caches over 250 MB.',
+          'Both engines share the serial FIFO worker (concurrency = 1) and recycle the persistent Chromium profile every N scrapes while pruning disk caches over 250 MB.',
       },
     ],
     proTip:
-      'If you see frequent cooldowns on a home IP, raise Min/Max Jitter (e.g., 6000–12000 ms) and lower the hourly cap before resetting the circuit breaker from the Dashboard.',
+      'If one engine hits frequent cooldowns on a home IP, raise its Min/Max Jitter and lower its hourly cap under Settings → Guardrails while leaving the other engine untouched.',
     actions: [
       { label: 'Configure Guardrails', href: '/settings/guardrails' },
       { label: 'Guardrails & Quotas FAQs', href: '/help#guardrails-quotas' },

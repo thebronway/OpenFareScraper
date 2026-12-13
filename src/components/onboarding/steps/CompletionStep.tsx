@@ -46,8 +46,14 @@ export default function CompletionStep({
       tab: 'security',
     },
     {
-      label: 'Anti-Bot Guardrails',
-      detail: `${settings.googleMinJitterMs}–${settings.googleMaxJitterMs}ms jitter · ${settings.googleMaxRequestsPerHour}/hr & ${settings.googleMaxRequestsPerDay}/day caps · ${settings.googleCooldownMinutes}m cooldown`,
+      label: 'Dual-Engine Routing & KAYAK Providers',
+      detail: `Mode: ${settings.scraperRoutingMode ?? 'us_ca_google_else_kayak'} · Failback: ${settings.googleFailbackToKayak ?? true ? 'ON' : 'OFF'} · KAYAK: Airlines Direct${settings.kayakAllowMajorOtas ? ' + Major OTAs' : ''}${settings.kayakAllowOtherOtas ? ' + Other OTAs' : ''}`,
+      ready: true,
+      tab: 'scrapers',
+    },
+    {
+      label: 'Anti-Bot Guardrails (Google & KAYAK)',
+      detail: `Google: ${settings.googleMaxRequestsPerHour}/hr, ${settings.googleMaxRequestsPerDay}/day (${settings.googleCooldownMinutes}m cooldown) · KAYAK: ${settings.kayakMaxRequestsPerHour ?? 15}/hr, ${settings.kayakMaxRequestsPerDay ?? 100}/day (${settings.kayakCooldownMinutes ?? 90}m cooldown)`,
       ready: true,
       tab: 'guardrails',
     },

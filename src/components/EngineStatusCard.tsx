@@ -1,12 +1,13 @@
 'use client';
 
 import { useState } from 'react';
-import { Activity, AlertTriangle, Pause, PauseCircle, Play, RotateCcw } from 'lucide-react';
-import type { PublicScraperSettings, UsageQuotaStats } from '@/types';
+import Link from 'next/link';
+import { Activity, AlertTriangle, Pause, PauseCircle, Play, RotateCcw, Route } from 'lucide-react';
+import type { DualEngineUsageStats, PublicScraperSettings, ScraperProvider, ScraperRoutingMode, UsageQuotaStats } from '@/types';
 
 interface EngineStatusCardProps {
   settings: PublicScraperSettings;
-  usage: UsageQuotaStats;
+  engineUsage: DualEngineUsageStats;
   browserStats?: {
     active: boolean;
     scrapesSinceLaunch: number;
@@ -14,101 +15,150 @@ interface EngineStatusCardProps {
   onSettingsUpdated: (settings: PublicScraperSettings) => void;
 }
 
-export function EngineStatusCard({
-  settings,
-  usage,
-  browserStats,
-  onSettingsUpdated,
-}: EngineStatusCardProps) {
-  const [resetting, setResetting] = useState(false);
-  const [togglingPause, setTogglingPause] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+const ROUTING_MODE_LABELS: Record<ScraperRoutingMode, string> = {
+  us_ca_google_else_kayak: 'US/CA → Google, Intl → KAYAK',
+  google_only: 'Google Flights Only',
+  kayak_only: 'KAYAK Only',
+  both: 'Both Engines (Merged)',
+};
 
+function getQuotaStyles(
+  pct: number,
+  paused: boolean,
+  cooldown: boolean
+): { bar: string; text: string } {
+  if (paused) return { bar: 'bg-amber-600', text: 'text-amber-300' };
+  if (cooldown) return { bar: 'bg-amber-600', text: 'text-slate-200' };
+  if (pct >= 90) return { bar: 'bg-rose-500', text: 'text-rose-400' };
+  if (pct >= 75) return { bar: 'bg-amber-400', text: 'text-amber-300' };
+  return { bar: 'bg-sky-500', text: 'text-slate-200' };
+}
+
+function EngineQuotaPanel({
+  label,
+  badgeClass,
+  paused,
+  circuitActive,
+  usage,
+}: {
+  label: string;
+  badgeClass: string;
+  paused: boolean;
+  circuitActive: boolean;
+  usage: UsageQuotaStats;
+}) {
   const hourlyPct = Math.min(
     100,
-    Math.round((usage.hourlyUsed / Math.max(1, settings.googleMaxRequestsPerHour)) * 100)
+    Math.round((usage.hourlyUsed / Math.max(1, usage.hourlyLimit)) * 100)
   );
   const dailyPct = Math.min(
     100,
-    Math.round((usage.dailyUsed / Math.max(1, settings.googleMaxRequestsPerDay)) * 100)
+    Math.round((usage.dailyUsed / Math.max(1, usage.dailyLimit)) * 100)
   );
   const isRateLimited =
-    !settings.globalPaused &&
-    !settings.googleCircuitBreakerActive &&
-    (usage.hourlyUsed >= settings.googleMaxRequestsPerHour ||
-      usage.dailyUsed >= settings.googleMaxRequestsPerDay);
+    !paused &&
+    !circuitActive &&
+    (usage.hourlyUsed >= usage.hourlyLimit || usage.dailyUsed >= usage.dailyLimit);
 
-  const engineStatusLabel = settings.globalPaused
+  const statusLabel = paused
     ? 'Paused'
-    : settings.googleCircuitBreakerActive
+    : circuitActive
       ? 'Cooldown'
       : isRateLimited
         ? 'Rate Limited'
         : 'Ready';
 
-  const engineCardBorder = settings.globalPaused
-    ? 'border-amber-500/40'
-    : settings.googleCircuitBreakerActive
+  const cardBorder =
+    paused || circuitActive
       ? 'border-amber-500/40'
       : isRateLimited
         ? 'border-rose-500/40'
-        : 'border-emerald-500/30';
+        : 'border-gunmetal-border';
 
-  const engineStatusDotColor = settings.globalPaused
-    ? 'bg-amber-400'
-    : settings.googleCircuitBreakerActive
+  const dotColor =
+    paused || circuitActive
       ? 'bg-amber-400'
       : isRateLimited
         ? 'bg-rose-400'
         : 'bg-emerald-400';
 
-  const engineStatusTextColor = settings.globalPaused
-    ? 'text-amber-300'
-    : settings.googleCircuitBreakerActive
+  const textColor =
+    paused || circuitActive
       ? 'text-amber-300'
       : isRateLimited
         ? 'text-rose-300'
         : 'text-emerald-300';
 
-  const hourlyBarColor = settings.globalPaused
-    ? 'bg-amber-600'
-    : settings.googleCircuitBreakerActive
-      ? 'bg-amber-600'
-      : hourlyPct >= 90
-        ? 'bg-rose-500'
-        : hourlyPct >= 75
-          ? 'bg-amber-400'
-          : 'bg-sky-500';
+  const hourlyStyles = getQuotaStyles(hourlyPct, paused, circuitActive);
+  const dailyStyles = getQuotaStyles(dailyPct, paused, circuitActive);
 
-  const hourlyUsedColor = settings.globalPaused
-    ? 'text-amber-300'
-    : settings.googleCircuitBreakerActive
-      ? 'text-slate-200'
-      : hourlyPct >= 90
-        ? 'text-rose-400'
-        : hourlyPct >= 75
-          ? 'text-amber-300'
-          : 'text-slate-200';
+  return (
+    <div
+      className={`p-3.5 rounded-lg bg-gunmetal-canvas border transition-colors space-y-3 ${cardBorder}`}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <span
+          className={`px-2 py-0.5 rounded border text-[11px] font-semibold ${badgeClass}`}
+        >
+          {label}
+        </span>
+        <span
+          className={`inline-flex items-center gap-1.5 text-xs font-semibold ${textColor}`}
+        >
+          <span className={`h-2 w-2 rounded-full shrink-0 ${dotColor}`} />
+          {statusLabel}
+        </span>
+      </div>
 
-  const dailyBarColor = settings.globalPaused
-    ? 'bg-amber-600'
-    : settings.googleCircuitBreakerActive
-      ? 'bg-amber-600'
-      : dailyPct >= 90
-        ? 'bg-rose-500'
-        : dailyPct >= 75
-          ? 'bg-amber-400'
-          : 'bg-sky-500';
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <div className="flex items-center justify-between text-xs">
+            <span className="text-gunmetal-muted">1-Hour Quota</span>
+            <span className="text-slate-200 font-medium font-mono">
+              <span className={hourlyStyles.text}>{usage.hourlyUsed}</span> /{' '}
+              {usage.hourlyLimit}
+            </span>
+          </div>
+          <div className="mt-1.5 h-2 rounded-full bg-gunmetal-card border border-gunmetal-border overflow-hidden">
+            <div
+              className={`h-full rounded-full transition-all ${hourlyStyles.bar}`}
+              style={{ width: `${hourlyPct}%` }}
+            />
+          </div>
+        </div>
 
-  const dailyUsedColor = settings.globalPaused
-    ? 'text-amber-300'
-    : settings.googleCircuitBreakerActive
-      ? 'text-slate-200'
-      : dailyPct >= 90
-        ? 'text-rose-400'
-        : dailyPct >= 75
-          ? 'text-amber-300'
-          : 'text-slate-200';
+        <div>
+          <div className="flex items-center justify-between text-xs">
+            <span className="text-gunmetal-muted">24-Hour Quota</span>
+            <span className="text-slate-200 font-medium font-mono">
+              <span className={dailyStyles.text}>{usage.dailyUsed}</span> /{' '}
+              {usage.dailyLimit}
+            </span>
+          </div>
+          <div className="mt-1.5 h-2 rounded-full bg-gunmetal-card border border-gunmetal-border overflow-hidden">
+            <div
+              className={`h-full rounded-full transition-all ${dailyStyles.bar}`}
+              style={{ width: `${dailyPct}%` }}
+            />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function EngineStatusCard({
+  settings,
+  engineUsage,
+  browserStats,
+  onSettingsUpdated,
+}: EngineStatusCardProps) {
+  const [resettingProvider, setResettingProvider] = useState<ScraperProvider | null>(null);
+  const [togglingPause, setTogglingPause] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const routingMode = settings.scraperRoutingMode ?? 'us_ca_google_else_kayak';
+  const kayakCircuitActive = Boolean(settings.kayakCircuitBreakerActive);
 
   async function handleToggleGlobalPause() {
     setTogglingPause(true);
@@ -132,44 +182,54 @@ export function EngineStatusCard({
     }
   }
 
-  async function handleResetCooldown() {
-    setResetting(true);
+  async function handleResetCooldown(provider: ScraperProvider) {
+    setResettingProvider(provider);
     setError(null);
     try {
       const res = await fetch('/api/admin/circuit-breaker', {
         method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ provider }),
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error ?? 'Failed to reset cooldown.');
+        setError(data.error ?? `Failed to reset ${provider} cooldown.`);
         return;
       }
       onSettingsUpdated(data.settings);
     } catch {
-      setError('Network error resetting cooldown.');
+      setError(`Network error resetting ${provider} cooldown.`);
     } finally {
-      setResetting(false);
+      setResettingProvider(null);
     }
   }
 
   return (
     <section
-      className={`bg-gunmetal-card border rounded-lg shadow-sm p-4 sm:p-5 transition-colors ${
+      className={`bg-gunmetal-card border rounded-lg shadow-sm p-4 sm:p-5 transition-colors space-y-4 ${
         settings.globalPaused
           ? 'border-amber-500/40'
           : 'border-gunmetal-border'
       }`}
     >
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-        <div className="flex items-center gap-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           <Activity
             className={`h-4 w-4 ${
               settings.globalPaused ? 'text-amber-400' : 'text-slate-300'
             }`}
           />
           <h3 className="text-sm font-bold text-slate-100">
-            Engine Status &amp; Circuit Breaker
+            Dual-Engine Status &amp; Circuit Breakers
           </h3>
+          <Link
+            href="/settings/scrapers"
+            className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded border border-gunmetal-border bg-gunmetal-canvas hover:border-slate-500 text-[11px] font-semibold text-slate-300 hover:text-white transition-colors"
+            title="Configure routing mode & failback in Settings → Scrapers"
+          >
+            <Route className="w-3 h-3 text-sky-400" />
+            <span>{ROUTING_MODE_LABELS[routingMode]}</span>
+          </Link>
         </div>
 
         <button
@@ -197,7 +257,7 @@ export function EngineStatusCard({
       </div>
 
       {settings.globalPaused && (
-        <div className="mb-4 p-3.5 rounded-lg bg-amber-950/35 border border-amber-700/70 flex items-start gap-2.5">
+        <div className="p-3.5 rounded-lg bg-amber-950/35 border border-amber-700/70 flex items-start gap-2.5">
           <PauseCircle className="h-4 w-4 text-amber-400 shrink-0 mt-0.5" />
           <div className="text-xs">
             <p className="font-semibold text-amber-200">
@@ -222,12 +282,12 @@ export function EngineStatusCard({
       )}
 
       {settings.googleCircuitBreakerActive && (
-        <div className="mb-4 p-3.5 rounded-lg bg-amber-950/35 border border-amber-700/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="p-3.5 rounded-lg bg-amber-950/35 border border-amber-700/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-start gap-2.5">
             <AlertTriangle className="h-4 w-4 text-amber-400 shrink-0 mt-0.5" />
             <div className="text-xs">
               <p className="font-semibold text-amber-200">
-                Circuit Breaker Active — Scraping Paused
+                Google Flights Circuit Breaker Active
               </p>
               <p className="text-amber-200/85 mt-0.5 leading-relaxed">
                 {settings.googleCircuitBreakerReason || 'Upstream rate limit detected.'}
@@ -247,84 +307,105 @@ export function EngineStatusCard({
 
           <button
             type="button"
-            onClick={handleResetCooldown}
-            disabled={resetting}
+            onClick={() => void handleResetCooldown('google')}
+            disabled={resettingProvider !== null}
             className="min-h-[44px] sm:min-h-[36px] px-3 py-1.5 rounded-md text-xs inline-flex items-center justify-center gap-1.5 font-semibold bg-amber-950/60 hover:bg-amber-900/75 border border-amber-700/80 text-amber-200 hover:text-white disabled:opacity-45 disabled:pointer-events-none shrink-0 transition-colors cursor-pointer"
           >
             <RotateCcw className="h-3.5 w-3.5 text-amber-400" />
-            {resetting ? 'Resetting...' : 'Reset Cooldown'}
+            {resettingProvider === 'google'
+              ? 'Resetting...'
+              : 'Reset Google Cooldown'}
+          </button>
+        </div>
+      )}
+
+      {kayakCircuitActive && (
+        <div className="p-3.5 rounded-lg bg-amber-950/35 border border-amber-700/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="h-4 w-4 text-amber-400 shrink-0 mt-0.5" />
+            <div className="text-xs">
+              <p className="font-semibold text-amber-200">
+                KAYAK Circuit Breaker Active
+              </p>
+              <p className="text-amber-200/85 mt-0.5 leading-relaxed">
+                {settings.kayakCircuitBreakerReason || 'Upstream anti-bot challenge detected.'}
+                {settings.kayakCircuitBreakerUntil && (
+                  <>
+                    {' '}
+                    Resumes at{' '}
+                    <span className="underline">
+                      {new Date(settings.kayakCircuitBreakerUntil).toLocaleString()}
+                    </span>
+                    .
+                  </>
+                )}
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => void handleResetCooldown('kayak')}
+            disabled={resettingProvider !== null}
+            className="min-h-[44px] sm:min-h-[36px] px-3 py-1.5 rounded-md text-xs inline-flex items-center justify-center gap-1.5 font-semibold bg-amber-950/60 hover:bg-amber-900/75 border border-amber-700/80 text-amber-200 hover:text-white disabled:opacity-45 disabled:pointer-events-none shrink-0 transition-colors cursor-pointer"
+          >
+            <RotateCcw className="h-3.5 w-3.5 text-amber-400" />
+            {resettingProvider === 'kayak'
+              ? 'Resetting...'
+              : 'Reset KAYAK Cooldown'}
           </button>
         </div>
       )}
 
       {error && (
-        <div className="mb-4 text-xs text-rose-200 bg-rose-950/45 border border-rose-700/70 rounded-md px-3 py-2">
+        <div className="text-xs text-rose-200 bg-rose-950/45 border border-rose-700/70 rounded-md px-3 py-2">
           {error}
         </div>
       )}
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div
-          className={`p-3.5 rounded-lg bg-gunmetal-canvas border transition-colors ${engineCardBorder}`}
-        >
-          <div className="flex items-center justify-between gap-2 text-xs">
-            <span className="text-gunmetal-muted">Chromium Engine</span>
+      <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-lg bg-gunmetal-canvas border border-gunmetal-border text-xs">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <span className="text-gunmetal-muted">
+            Shared Chromium Session:{' '}
             <span
               title="Scrapes executed in current Chromium session before automatic recycle"
-              className="font-mono text-slate-300"
+              className="font-mono font-semibold text-slate-200"
             >
               {browserStats?.scrapesSinceLaunch ?? 0} /{' '}
               {settings.browserRecycleScrapes} scrapes
             </span>
-          </div>
-          <div className="mt-1 flex items-center justify-between gap-2">
-            <span
-              className={`inline-flex items-center gap-2 text-sm font-semibold ${engineStatusTextColor}`}
-            >
-              <span
-                className={`h-2 w-2 rounded-full shrink-0 ${engineStatusDotColor}`}
-              />
-              {engineStatusLabel}
+          </span>
+          <span className="text-gunmetal-muted">
+            Failback:{' '}
+            <span className="font-semibold text-slate-200">
+              {settings.googleFailbackToKayak ?? true ? 'Google → KAYAK ON' : 'OFF'}
             </span>
-            {settings.hasProxy && (
-              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-sky-500/10 border border-sky-500/30 text-sky-300">
-                Proxy On
-              </span>
-            )}
-          </div>
+          </span>
         </div>
 
-        <div className="p-3.5 rounded-lg bg-gunmetal-canvas border border-gunmetal-border">
-          <div className="flex items-center justify-between text-xs">
-            <span className="text-gunmetal-muted">Rolling 1-Hour Quota</span>
-            <span className="text-slate-200 font-medium">
-              <span className={hourlyUsedColor}>{usage.hourlyUsed}</span> /{' '}
-              {settings.googleMaxRequestsPerHour}
-            </span>
-          </div>
-          <div className="mt-2 h-2 rounded-full bg-gunmetal-card border border-gunmetal-border overflow-hidden">
-            <div
-              className={`h-full rounded-full transition-all ${hourlyBarColor}`}
-              style={{ width: `${hourlyPct}%` }}
-            />
-          </div>
-        </div>
+        {settings.hasProxy && (
+          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-sky-500/10 border border-sky-500/30 text-sky-300">
+            Proxy On
+          </span>
+        )}
+      </div>
 
-        <div className="p-3.5 rounded-lg bg-gunmetal-canvas border border-gunmetal-border">
-          <div className="flex items-center justify-between text-xs">
-            <span className="text-gunmetal-muted">Rolling 24-Hour Quota</span>
-            <span className="text-slate-200 font-medium">
-              <span className={dailyUsedColor}>{usage.dailyUsed}</span> /{' '}
-              {settings.googleMaxRequestsPerDay}
-            </span>
-          </div>
-          <div className="mt-2 h-2 rounded-full bg-gunmetal-card border border-gunmetal-border overflow-hidden">
-            <div
-              className={`h-full rounded-full transition-all ${dailyBarColor}`}
-              style={{ width: `${dailyPct}%` }}
-            />
-          </div>
-        </div>
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <EngineQuotaPanel
+          label="Google Flights"
+          badgeClass="bg-sky-950/60 text-sky-300 border-sky-800/60"
+          paused={settings.globalPaused}
+          circuitActive={settings.googleCircuitBreakerActive}
+          usage={engineUsage.google}
+        />
+
+        <EngineQuotaPanel
+          label="KAYAK"
+          badgeClass="bg-amber-950/60 text-amber-300 border-amber-800/60"
+          paused={settings.globalPaused}
+          circuitActive={kayakCircuitActive}
+          usage={engineUsage.kayak}
+        />
       </div>
     </section>
   );

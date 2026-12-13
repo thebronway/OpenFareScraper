@@ -6,28 +6,30 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { AlertOctagon, HelpCircle, LayoutDashboard, LogOut, PauseCircle, Settings, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { isAnyModalOpen } from '@/components/common/modalState';
-import type { PublicScraperSettings, UsageQuotaStats } from '@/types';
-import { arePublicSettingsEqual, areUsageQuotaEqual } from '@/utils/telemetryDiff';
+import type { DualEngineUsageStats, PublicScraperSettings } from '@/types';
+import { areDualEngineUsageEqual, arePublicSettingsEqual } from '@/utils/telemetryDiff';
 
 export const SETTINGS_UPDATED_EVENT = 'ofs:settings-updated';
 
 interface NavbarProps {
   initialAuthenticated?: boolean;
   initialSettings?: PublicScraperSettings | null;
-  initialUsage?: UsageQuotaStats | null;
+  initialEngineUsage?: DualEngineUsageStats | null;
 }
 
 export function Navbar({
   initialAuthenticated = false,
   initialSettings = null,
-  initialUsage = null,
+  initialEngineUsage = null,
 }: NavbarProps) {
   const pathname = usePathname();
   const isLoginPage = pathname === '/login';
 
   const [authenticated, setAuthenticated] = useState(initialAuthenticated);
   const [settings, setSettings] = useState<PublicScraperSettings | null>(initialSettings);
-  const [usage, setUsage] = useState<UsageQuotaStats | null>(initialUsage);
+  const [engineUsage, setEngineUsage] = useState<DualEngineUsageStats | null>(
+    initialEngineUsage
+  );
   const [signingOut, setSigningOut] = useState(false);
 
   const fetchSessionStatus = useCallback(async () => {
@@ -38,13 +40,13 @@ export function Navbar({
       const data = await res.json();
       const nextAuth = Boolean(data.authenticated);
       const nextSettings: PublicScraperSettings | null = data.settings ?? null;
-      const nextUsage: UsageQuotaStats | null = data.usage ?? null;
+      const nextEngineUsage: DualEngineUsageStats | null = data.engineUsage ?? null;
       setAuthenticated((prev) => (prev === nextAuth ? prev : nextAuth));
       setSettings((prev) =>
         arePublicSettingsEqual(prev, nextSettings) ? prev : nextSettings
       );
-      setUsage((prev) =>
-        areUsageQuotaEqual(prev, nextUsage) ? prev : nextUsage
+      setEngineUsage((prev) =>
+        areDualEngineUsageEqual(prev, nextEngineUsage) ? prev : nextEngineUsage
       );
     } catch {
       // Ignore transient network errors
@@ -105,13 +107,63 @@ export function Navbar({
   }
 
   const globalPaused = Boolean(settings?.globalPaused);
-  const circuitBreakerActive = Boolean(settings?.googleCircuitBreakerActive);
-  const rateLimited = Boolean(
+  const routingMode = settings?.scraperRoutingMode ?? 'us_ca_google_else_kayak';
+  const googleFailback = settings?.googleFailbackToKayak ?? true;
+
+  const googleCircuitActive = Boolean(settings?.googleCircuitBreakerActive);
+  const kayakCircuitActive = Boolean(settings?.kayakCircuitBreakerActive);
+
+  const googleRateLimited = Boolean(
     settings &&
-      usage &&
-      (usage.hourlyUsed >= settings.googleMaxRequestsPerHour ||
-        usage.dailyUsed >= settings.googleMaxRequestsPerDay)
+      engineUsage &&
+      (engineUsage.google.hourlyUsed >= settings.googleMaxRequestsPerHour ||
+        engineUsage.google.dailyUsed >= settings.googleMaxRequestsPerDay)
   );
+  const kayakRateLimited = Boolean(
+    settings &&
+      engineUsage &&
+      (engineUsage.kayak.hourlyUsed >= (settings.kayakMaxRequestsPerHour ?? 15) ||
+        engineUsage.kayak.dailyUsed >= (settings.kayakMaxRequestsPerDay ?? 100))
+  );
+
+  const googleReady = !globalPaused && !googleCircuitActive && !googleRateLimited;
+  const kayakReady = !globalPaused && !kayakCircuitActive && !kayakRateLimited;
+
+  let circuitBreakerActive = false;
+  let rateLimited = false;
+  let statusTitle = 'Google Flights & KAYAK engines ready';
+
+  if (!globalPaused && settings) {
+    if (routingMode === 'kayak_only') {
+      circuitBreakerActive = kayakCircuitActive;
+      rateLimited = !kayakCircuitActive && kayakRateLimited;
+      statusTitle = kayakReady
+        ? 'KAYAK engine ready'
+        : kayakCircuitActive
+          ? 'KAYAK circuit breaker cooldown active'
+          : 'KAYAK rolling quota reached';
+    } else if (routingMode === 'google_only' && !googleFailback) {
+      circuitBreakerActive = googleCircuitActive;
+      rateLimited = !googleCircuitActive && googleRateLimited;
+      statusTitle = googleReady
+        ? 'Google Flights engine ready'
+        : googleCircuitActive
+          ? 'Google Flights circuit breaker cooldown active'
+          : 'Google Flights rolling quota reached';
+    } else if (googleReady || kayakReady) {
+      if (!googleReady) {
+        statusTitle = 'KAYAK ready (Google Flights in cooldown or rate limited)';
+      } else if (!kayakReady) {
+        statusTitle = 'Google Flights ready (KAYAK in cooldown or rate limited)';
+      }
+    } else if (googleCircuitActive || kayakCircuitActive) {
+      circuitBreakerActive = true;
+      statusTitle = 'Both engines unavailable (circuit breaker cooldown active)';
+    } else {
+      rateLimited = true;
+      statusTitle = 'Both engines reached rolling hourly or daily quota';
+    }
+  }
 
   return (
     <nav className="bg-gunmetal-nav shadow-sm border-b border-gunmetal-border sticky top-0 z-30 transition-colors">
@@ -158,7 +210,7 @@ export function Navbar({
                 </span>
               ) : (
                 <span
-                  title="Scraper engine ready"
+                  title={statusTitle}
                   className="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded border bg-emerald-950/60 border-emerald-800/60 text-emerald-300"
                 >
                   <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />

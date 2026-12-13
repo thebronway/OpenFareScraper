@@ -1,7 +1,7 @@
 # OpenFareScraper Roadmap
 
 *Last updated: 2026-12-13*  
-*Current Version: v0.6.4*
+*Current Version: v0.6.5*
 
 ## Overview
 Tracks planned features, improvements, and technical debt for OpenFareScraper.
@@ -24,20 +24,12 @@ Tracks planned features, improvements, and technical debt for OpenFareScraper.
   - Layer 2 (across codeshares/OTAs): Collapse identical physical flights (same route, timestamps, stops, layovers) while preserving `codeshares[]` so specific flight-number tracking still matches.
 - **Independent Guardrails:** Separate rate caps, jitter, and circuit breakers for Google Flights vs. KAYAK.
 
-### Release v0.6.5: Dual-Engine Admin Console UI, Settings, Live Test Scrape & Guides
-- **Settings → Scrapers Tab (`/settings/scrapers`), Dual-Engine Guardrails & Onboarding:**
-  - Add `/settings/scrapers` (`ScrapersTab.tsx`) for Routing Mode, Google-to-KAYAK Failback, and KAYAK Booking Providers (Airlines Direct locked ON).
-  - Update `GuardrailsTab.tsx` and sub-cards for independent Google vs. KAYAK guardrails; update Onboarding `GuardrailsStep.tsx` and `CompletionStep.tsx` (`DESIGN_GUIDE.md` v1.9, `44px` mobile touch targets).
-- **Dashboard Dual-Engine Status, Decomposed Live Test Scrape, Logs & `/api-docs`:**
-  - Update `Navbar.tsx` and `EngineStatusCard.tsx` for dual-engine status/quotas and per-engine Reset Cooldown actions.
-  - Decompose `LiveTestScrapeCard.tsx` into focused modules (`LiveTestScrapeCard.tsx`, `TestScrapeForm.tsx`, `TestScrapeResults.tsx`, `useLiveTestScrape.ts`) with Provider, Multi-Date inputs, Passengers (`1–9`), Carry-On (`0–1`), Checked Bags (`0–2`), **Verify on Google Flights** + **Verify on KAYAK** links, and provider/failback badges.
-  - Update `ScrapeLogsCard.tsx`, `ScrapeLogDetailModal.tsx`, and `/api-docs`.
-
 ### Release v0.6.6: Provider-Specific Naming Audit & Generic Google Cleanup
 - **Codebase-Wide Provider Naming Audit:**
   - Audit all `src/` modules, types, API routes, scraper helpers, UI components, guides, FAQs, and tests to eliminate generic or implicitly Google-only naming (`urlBuilder`, `flightParser`, `fareTierGuard`, `shoppingTokenInspector`, generic UI copy, unprefixed helper/variable names).
   - Explicitly label every Google Flights–specific symbol, file, and UI copy with `Google` / `google*` and every KAYAK-specific symbol, file, and UI copy with `Kayak` / `kayak*`, keeping only genuinely shared infrastructure provider-agnostic.
   - Remove leftover single-engine Google assumptions from comments, error diagnostics, OpenAPI descriptions, and documentation.
+  - decompose large files and put into folders when needed.
 - Update README to account for kayak integration
 - Audit api docs to for all both kayak and google flights
 

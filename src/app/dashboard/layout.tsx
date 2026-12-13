@@ -3,10 +3,11 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import DashboardClient from '@/components/dashboard/DashboardClient';
 import { getOverallApiKeyUsage, listApiKeys } from '@/db/apiKeys';
-import { getRecentScrapeLogs, getRollingUsageCounts } from '@/db/logs';
+import { getRecentScrapeLogs } from '@/db/logs';
 import { listPasskeys } from '@/db/passkeys';
 import { getPublicSettings } from '@/db/settings';
 import { getBrowserSessionStats } from '@/scraper/browserManager';
+import { getUsageStats } from '@/scraper/rateLimiter';
 import { ADMIN_COOKIE_NAME, isAdminSessionValid } from '@/utils/auth';
 
 export const dynamic = 'force-dynamic';
@@ -21,7 +22,10 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
   const browserStats = getBrowserSessionStats();
   const overallUsage = getOverallApiKeyUsage();
   const logs = getRecentScrapeLogs(50);
-  const rollingCounts = getRollingUsageCounts();
+  const initialEngineUsage = {
+    google: getUsageStats('google'),
+    kayak: getUsageStats('kayak'),
+  };
   const keys = listApiKeys();
   const passkeys = listPasskeys();
   const timezone =
@@ -34,12 +38,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
         initialBrowserStats={browserStats}
         initialOverallUsage={overallUsage}
         initialLogs={logs}
-        initialUsage={{
-          hourlyUsed: rollingCounts.hourlyUsed,
-          hourlyLimit: settings.googleMaxRequestsPerHour,
-          dailyUsed: rollingCounts.dailyUsed,
-          dailyLimit: settings.googleMaxRequestsPerDay,
-        }}
+        initialEngineUsage={initialEngineUsage}
         initialKeys={keys}
         initialPasskeys={passkeys}
         timezone={timezone}

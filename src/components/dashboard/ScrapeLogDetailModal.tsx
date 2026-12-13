@@ -68,6 +68,15 @@ export default function ScrapeLogDetailModal({
                 {log.route}
               </h2>
               <span
+                className={`inline-flex items-center px-2 py-0.5 rounded border text-[11px] font-semibold ${
+                  log.provider === 'kayak'
+                    ? 'bg-amber-950/60 text-amber-300 border-amber-800/60'
+                    : 'bg-sky-950/60 text-sky-300 border-sky-800/60'
+                }`}
+              >
+                {log.provider === 'kayak' ? 'KAYAK' : 'Google Flights'}
+              </span>
+              <span
                 className={`inline-flex items-center px-2 py-0.5 rounded border text-[11px] font-semibold ${statusBadgeStyle(
                   log.status
                 )}`}
@@ -108,19 +117,21 @@ export default function ScrapeLogDetailModal({
 
           <div className="p-3 rounded-lg bg-gunmetal-canvas border border-gunmetal-border space-y-0.5">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-gunmetal-muted block">
-              Departure Date
+              Departure Date(s)
             </span>
-            <span className="text-sm font-semibold text-slate-100 font-mono block">
-              {log.departureDate}
+            <span className="text-sm font-semibold text-slate-100 font-mono block break-words">
+              {log.departureDate.split(',').join(', ')}
             </span>
           </div>
 
           <div className="p-3 rounded-lg bg-gunmetal-canvas border border-gunmetal-border space-y-0.5">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-gunmetal-muted block">
-              Cabin &amp; Fare Tier
+              Cabin, Tier &amp; Passengers
             </span>
             <span className="text-sm font-semibold text-slate-100 block">
-              {log.cabinClass} ({log.fareTier})
+              {log.cabinClass} ({log.fareTier}) · {log.passengers ?? 1}{' '}
+              {(log.passengers ?? 1) === 1 ? 'adult' : 'adults'} ·{' '}
+              {log.carryOnBags ?? 0} carry-on · {log.checkedBags ?? 0} checked
             </span>
           </div>
 

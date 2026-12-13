@@ -11,8 +11,8 @@ import { SETTINGS_UPDATED_EVENT } from '@/components/Navbar';
 import OnboardingModal from '@/components/onboarding/OnboardingModal';
 import { normalizeOnboardingStep, type OnboardingStepId } from '@/components/onboarding/types';
 import { ScrapeLogsCard } from '@/components/ScrapeLogsCard';
-import type { AdminPasskeyRecord, ApiKeyRecord, OverallApiKeyUsage, PublicScraperSettings, ScrapeLogEntry, UsageQuotaStats } from '@/types';
-import { areApiKeyListsEqual, areBrowserStatsEqual, areOverallUsageEqual, arePublicSettingsEqual, areScrapeLogsEqual } from '@/utils/telemetryDiff';
+import type { AdminPasskeyRecord, ApiKeyRecord, DualEngineUsageStats, OverallApiKeyUsage, PublicScraperSettings, ScrapeLogEntry } from '@/types';
+import { areApiKeyListsEqual, areBrowserStatsEqual, areDualEngineUsageEqual, areOverallUsageEqual, arePublicSettingsEqual, areScrapeLogsEqual } from '@/utils/telemetryDiff';
 
 interface DashboardClientProps {
   initialSettings: PublicScraperSettings;
@@ -22,7 +22,7 @@ interface DashboardClientProps {
   };
   initialOverallUsage: OverallApiKeyUsage;
   initialLogs: ScrapeLogEntry[];
-  initialUsage: UsageQuotaStats;
+  initialEngineUsage: DualEngineUsageStats;
   initialKeys: ApiKeyRecord[];
   initialPasskeys: AdminPasskeyRecord[];
   timezone: string;
@@ -33,7 +33,7 @@ export default function DashboardClient({
   initialBrowserStats,
   initialOverallUsage,
   initialLogs,
-  initialUsage,
+  initialEngineUsage,
   initialKeys,
   initialPasskeys,
   timezone,
@@ -47,7 +47,9 @@ export default function DashboardClient({
   const [browserStats, setBrowserStats] = useState(initialBrowserStats);
   const [overallUsage, setOverallUsage] = useState<OverallApiKeyUsage>(initialOverallUsage);
   const [logs, setLogs] = useState<ScrapeLogEntry[]>(initialLogs);
-  const [usage, setUsage] = useState<UsageQuotaStats>(initialUsage);
+  const [engineUsage, setEngineUsage] = useState<DualEngineUsageStats>(
+    initialEngineUsage
+  );
   const [keys, setKeys] = useState<ApiKeyRecord[]>(initialKeys);
   const [passkeys, setPasskeys] = useState<AdminPasskeyRecord[]>(initialPasskeys);
   const [onboardingOpen, setOnboardingOpen] = useState(isOnboardingRoute);
@@ -138,16 +140,11 @@ export default function DashboardClient({
             areScrapeLogsEqual(prev, logsData.logs) ? prev : logsData.logs
           );
         }
-        if (logsData.usage) {
-          setUsage((prev) =>
-            prev.hourlyUsed === logsData.usage.hourlyUsed &&
-            prev.dailyUsed === logsData.usage.dailyUsed
+        if (logsData.engineUsage) {
+          setEngineUsage((prev) =>
+            areDualEngineUsageEqual(prev, logsData.engineUsage)
               ? prev
-              : {
-                  ...prev,
-                  hourlyUsed: logsData.usage.hourlyUsed,
-                  dailyUsed: logsData.usage.dailyUsed,
-                }
+              : logsData.engineUsage
           );
         }
       }
@@ -255,10 +252,17 @@ export default function DashboardClient({
 
       <EngineStatusCard
         settings={settings}
-        usage={{
-          ...usage,
-          hourlyLimit: settings.googleMaxRequestsPerHour,
-          dailyLimit: settings.googleMaxRequestsPerDay,
+        engineUsage={{
+          google: {
+            ...engineUsage.google,
+            hourlyLimit: settings.googleMaxRequestsPerHour,
+            dailyLimit: settings.googleMaxRequestsPerDay,
+          },
+          kayak: {
+            ...engineUsage.kayak,
+            hourlyLimit: settings.kayakMaxRequestsPerHour ?? 15,
+            dailyLimit: settings.kayakMaxRequestsPerDay ?? 100,
+          },
         }}
         browserStats={browserStats}
         onSettingsUpdated={handleSettingsUpdated}

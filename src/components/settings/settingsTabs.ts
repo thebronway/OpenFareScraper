@@ -1,4 +1,4 @@
-export type SettingsTabId = 'general' | 'guardrails' | 'security' | 'data';
+export type SettingsTabId = 'general' | 'scrapers' | 'guardrails' | 'security' | 'data';
 
 export interface SettingsTabDefinition {
   id: SettingsTabId;
@@ -9,6 +9,7 @@ export const DEFAULT_SETTINGS_TAB: SettingsTabId = 'general';
 
 export const SETTINGS_TABS: SettingsTabDefinition[] = [
   { id: 'general', label: 'General' },
+  { id: 'scrapers', label: 'Scrapers' },
   { id: 'guardrails', label: 'Guardrails' },
   { id: 'security', label: 'Security' },
   { id: 'data', label: 'Backup & Data' },
