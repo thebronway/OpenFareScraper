@@ -1,9 +1,16 @@
 # OpenFareScraper Changelog
 
 *Last updated: 2026-12-13*  
-*Current Version: v0.6.5*
+*Current Version: v0.6.6*
 
 ## Changelog
+
+### Release v0.6.6
+- Added round-trip support (`returnDate`, `returnAirline`, `returnFlightNumber`, `returnLegs`, and paired `returnSlice` on `RouteItinerary`) across Google Flights (`tfs` round-trip slices + direct `field 4` `SelectedLeg` Step 2 resolution) and KAYAK (`legs[0]` + `legs[1]` single-navigation pairing).
+- Added nullable `returnDate` to `scrape_logs` (`src/db/schema.ts`, `src/db/logs.ts`) and Portable JSON Backup export/import (`src/services/backup/`).
+- Updated `src/scraper/queueManager.ts`, `src/scraper/scrapeOrchestrator.ts`, and CLI probes to track jitter strictly per upstream engine (Google → Google and KAYAK → KAYAK; `0ms` cross-engine wait).
+- Enforced Option B date rules across `scrapeRequestSchema`, `buildKayakDatePlans()`, and `scripts/probes/cliArgs.mjs`: one-way queries support up to 7 dates within a `±3` day (7-calendar-day) span (plus `departureFlexDays: 0 | 1 | 2 | 3`), while round-trip queries require an exact `departureDate` and exact `returnDate`.
+- Updated `LiveTestScrapeCard` (`TestScrapeForm.tsx`, `TestScrapeResults.tsx`, `useLiveTestScrape.ts`), `ScrapeLogsCard`, `ScrapeLogDetailModal`, `/api-docs`, `/guide`, `/help`, and `docs/openapi.json` with a One-Way / Round-Trip toggle, Date Flexibility dropdown (`Exact`, `±1–3`, `-1–3 Before`, `+1–3 After`), paired return display, and round-trip verification links.
 
 ### Release v0.6.5
 - Exposed dual-engine rolling quota telemetry (`engineUsage: { google, kayak }`) on `GET /api/admin/auth` and `GET /api/admin/logs` with SSR preloading and `areDualEngineUsageEqual()` diffing.

@@ -126,6 +126,7 @@ export function buildResearchKayakUrl(opts, dateSegmentOverride = null) {
   const cabinSeg = mapKayakCabinSegment(opts.cabinClass);
   const adultSeg = `${opts.adults}adults`;
   const dateSeg = dateSegmentOverride || opts.departureDate;
+  const datePath = opts.returnDate ? `${dateSeg}/${opts.returnDate}` : dateSeg;
 
   const fsTokens = [];
   if (opts.carryOnBags > 0) {
@@ -143,7 +144,7 @@ export function buildResearchKayakUrl(opts, dateSegmentOverride = null) {
   }
 
   const url = new URL(
-    `https://www.kayak.com/flights/${originPart}-${destPart}/${dateSeg}/${cabinSeg}/${adultSeg}`
+    `https://www.kayak.com/flights/${originPart}-${destPart}/${datePath}/${cabinSeg}/${adultSeg}`
   );
   url.searchParams.set('sort', 'price_a');
   if (fsTokens.length > 0) {

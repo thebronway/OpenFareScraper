@@ -149,15 +149,16 @@ export const FAQ_ITEMS: FaqItem[] = [
   {
     id: 'multi-date-passengers-pricing',
     category: 'scraper-fare-filtering',
-    question: 'How are multi-date queries, passengers, and baggage prices normalized?',
+    question: 'How do round-trip queries, ±3 day flexible windows, passengers, and baggage pricing work?',
     answer:
-      'You can pass 1–7 departure dates via departureDates[], 1–9 adult passengers, 0–1 carry-on bags, and 0–2 checked bags per person.',
+      'One-way queries support flexible departure windows up to ±3 days (1–7 dates within a 7-calendar-day span via departureFlexDays or departureDates[]), while round-trip queries pair an exact departureDate with an exact returnDate (plus optional returnFlightNumber / returnLegs[]) for 1–9 adults, 0–1 carry-on bags, and 0–2 checked bags.',
     details: [
-      'price on ScrapeResponse and RouteItinerary is always normalized per person, with totalPrice (perPerson × passengers) also exposed.',
-      'KAYAK uses native flexible-date URL windows to cover up to 7-day spans in a single navigation, while Google Flights executes sequential per-date queries with randomized jitter.',
+      'price on ScrapeResponse and RouteItinerary is always normalized per person (covering the full round-trip when returnDate is set), with totalPrice (perPerson × passengers) also exposed.',
+      'KAYAK returns paired outbound + returnSlice itineraries in a single navigation, while Google Flights encodes native round-trip tfs slices and resolves Returning flights directly via tfs field 4 SelectedLeg without brittle DOM clicking.',
+      'Randomized jitter applies strictly per upstream engine (Google → Google and KAYAK → KAYAK); switching between Google Flights and KAYAK incurs 0ms cross-engine wait.',
     ],
-    keywords: ['multi-date', 'departureDates', 'passengers', 'bags', 'carryOnBags', 'checkedBags', 'totalPrice', 'per person'],
-    action: { label: 'Try Multi-Date in Live Test Scrape', href: '/dashboard' },
+    keywords: ['round-trip', 'returnDate', 'returnSlice', 'multi-date', 'departureDates', 'passengers', 'bags', 'carryOnBags', 'checkedBags', 'totalPrice', 'per person', 'jitter'],
+    action: { label: 'Try Round-Trip in Live Test Scrape', href: '/dashboard' },
   },
   {
     id: 'soldout-vs-error',

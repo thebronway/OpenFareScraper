@@ -95,14 +95,14 @@ export const GUIDE_SECTIONS: WorkflowSection[] = [
     jumpLabel: 'Routes, Dates & Bags',
     badge: 'EXTRACTION',
     accent: 'sky',
-    title: 'Multi-Airport, Multi-Date, Passengers & Baggage',
+    title: 'One-Way & Round-Trip, Multi-Airport, Multi-Date & Baggage',
     summary:
-      'Compare up to 7 departure dates, query 1–8 airports per side, apply per-person bag filters, and extract complete multi-leg itineraries.',
+      'Run one-way or round-trip searches, compare multiple departure dates, query 1–8 airports per side, apply per-person bag filters, and extract paired multi-leg itineraries.',
     highlights: [
       {
-        title: 'Multi-Date Departure Queries',
+        title: 'Exact Round-Trips & One-Way ±3d Windows',
         detail:
-          'Supply departureDates[] (1–7 dates) in one request. KAYAK fetches up to 7-day spans in a single native flexible-date navigation, while Google Flights runs sequential per-date queries with jitter.',
+          'Pass exact departureDate + returnDate for paired round-trip extraction, or compare up to ±3 days (7-calendar-day window via departureFlexDays or departureDates[]) on one-way searches in a single KAYAK navigation.',
       },
       {
         title: 'Passengers, Bags & Per-Person Pricing',
@@ -137,9 +137,9 @@ export const GUIDE_SECTIONS: WorkflowSection[] = [
           'A Google 429 or /sorry/index cooldown never blocks KAYAK, and a KAYAK anti-bot challenge never blocks Google. Each engine can be reset individually from the Dashboard.',
       },
       {
-        title: 'API Pacing & Jitter Telemetry',
+        title: 'Per-Engine Jitter & Pacing Telemetry',
         detail:
-          'GET /api/v1/health exposes per-engine pacing settings and engine states, while POST /api/v1/scrape reports actual meta.jitterMs waited and meta.navigationsRun.',
+          'Jitter applies strictly per upstream host (Google → Google and KAYAK → KAYAK); cross-engine transitions (Google ↔ KAYAK) wait 0ms. GET /api/v1/health and POST /api/v1/scrape expose pacing and meta.jitterMs.',
       },
       {
         title: 'Shared Chromium Lifecycle',

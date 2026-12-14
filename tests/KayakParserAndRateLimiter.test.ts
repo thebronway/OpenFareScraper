@@ -168,6 +168,180 @@ describe('v0.6.4 KAYAK Poll Parser & 2-Layer Deduplication', () => {
     expect(itineraries[0].bookingProvider).toBe('Gotogate');
     expect(itineraries[0].bookingProviderTier).toBe('other_otas');
   });
+
+  it('extracts paired returnSlice on round-trip payloads, keeps distinct return flights separate, and collapses return codeshares', () => {
+    const roundTripPollPayload: Record<string, unknown> = {
+      status: 'complete',
+      airlines: {
+        BA: { name: 'British Airways' },
+        AA: { name: 'American Airlines' },
+      },
+      providers: {
+        BA: { name: 'British Airways', isAirline: true },
+        AA: { name: 'American Airlines', isAirline: true },
+      },
+      segments: {
+        out1: {
+          airline: 'BA',
+          flightNumber: '178',
+          origin: 'JFK',
+          destination: 'LHR',
+          departure: '2027-06-10T18:30:00',
+          arrival: '2027-06-11T06:30:00',
+          duration: 420,
+        },
+        ret1: {
+          airline: 'BA',
+          flightNumber: '117',
+          origin: 'LHR',
+          destination: 'JFK',
+          departure: '2027-06-17T08:25:00',
+          arrival: '2027-06-17T11:10:00',
+          duration: 465,
+        },
+        ret1cs: {
+          airline: 'AA',
+          flightNumber: '6912',
+          operationalDisplay: 'Operated by British Airways',
+          origin: 'LHR',
+          destination: 'JFK',
+          departure: '2027-06-17T08:25:00',
+          arrival: '2027-06-17T11:10:00',
+          duration: 465,
+        },
+        ret2: {
+          airline: 'BA',
+          flightNumber: '177',
+          origin: 'LHR',
+          destination: 'JFK',
+          departure: '2027-06-17T13:10:00',
+          arrival: '2027-06-17T16:00:00',
+          duration: 470,
+        },
+        retWrongDate: {
+          airline: 'BA',
+          flightNumber: '179',
+          origin: 'LHR',
+          destination: 'JFK',
+          departure: '2027-06-18T18:00:00',
+          arrival: '2027-06-18T21:00:00',
+          duration: 480,
+        },
+      },
+      legs: {
+        legOut: {
+          origin: 'JFK',
+          destination: 'LHR',
+          departure: '2027-06-10T18:30:00',
+          arrival: '2027-06-11T06:30:00',
+          duration: 420,
+          stops: 0,
+          segments: ['out1'],
+        },
+        legRet1: {
+          origin: 'LHR',
+          destination: 'JFK',
+          departure: '2027-06-17T08:25:00',
+          arrival: '2027-06-17T11:10:00',
+          duration: 465,
+          stops: 0,
+          segments: ['ret1'],
+        },
+        legRet1Cs: {
+          origin: 'LHR',
+          destination: 'JFK',
+          departure: '2027-06-17T08:25:00',
+          arrival: '2027-06-17T11:10:00',
+          duration: 465,
+          stops: 0,
+          segments: ['ret1cs'],
+        },
+        legRet2: {
+          origin: 'LHR',
+          destination: 'JFK',
+          departure: '2027-06-17T13:10:00',
+          arrival: '2027-06-17T16:00:00',
+          duration: 470,
+          stops: 0,
+          segments: ['ret2'],
+        },
+        legRetWrongDate: {
+          origin: 'LHR',
+          destination: 'JFK',
+          departure: '2027-06-18T18:00:00',
+          arrival: '2027-06-18T21:00:00',
+          duration: 480,
+          stops: 0,
+          segments: ['retWrongDate'],
+        },
+      },
+      results: [
+        {
+          resultId: 'rt-1',
+          type: 'core',
+          legs: ['legOut', 'legRet1'],
+          bookingOptions: [
+            { providerCode: 'BA', displayPrice: { price: 820 }, totalPrice: 1640 },
+          ],
+        },
+        {
+          resultId: 'rt-1-cs',
+          type: 'core',
+          legs: ['legOut', 'legRet1Cs'],
+          bookingOptions: [
+            { providerCode: 'AA', displayPrice: { price: 820 }, totalPrice: 1640 },
+          ],
+        },
+        {
+          resultId: 'rt-2-later-return',
+          type: 'core',
+          legs: ['legOut', 'legRet2'],
+          bookingOptions: [
+            { providerCode: 'BA', displayPrice: { price: 860 }, totalPrice: 1720 },
+          ],
+        },
+        {
+          resultId: 'rt-wrong-return-date',
+          type: 'core',
+          legs: ['legOut', 'legRetWrongDate'],
+          bookingOptions: [
+            { providerCode: 'BA', displayPrice: { price: 700 }, totalPrice: 1400 },
+          ],
+        },
+      ],
+    };
+
+    const rtReq: ScrapeRequest = {
+      origin: 'JFK',
+      destination: 'LHR',
+      departureDate: '2027-06-10',
+      departureDates: ['2027-06-10'],
+      returnDate: '2027-06-17',
+      cabinClass: 'economy',
+      fareTier: 'Standard',
+      currency: 'USD',
+      passengers: 2,
+    };
+
+    const itineraries = parseKayakPollPayloads([roundTripPollPayload], rtReq, {
+      enabledTiers: getEnabledKayakTiers({ allowMajorOtas: false, allowOtherOtas: false }),
+      allowedDates: new Set(['2027-06-10']),
+      allowedReturnDate: '2027-06-17',
+    });
+
+    // rt-1 and rt-1-cs collapse into 1 physical round-trip; rt-2-later-return stays distinct; rt-wrong-return-date is filtered out
+    expect(itineraries).toHaveLength(2);
+    expect(itineraries[0].price).toBe(820);
+    expect(itineraries[0].totalPrice).toBe(1640);
+    expect(itineraries[0].flightNumber).toBe('178');
+    expect(itineraries[0].returnSlice?.airline).toBe('BA');
+    expect(itineraries[0].returnSlice?.flightNumber).toBe('117');
+    expect(itineraries[0].returnSlice?.origin).toBe('LHR');
+    expect(itineraries[0].returnSlice?.destination).toBe('JFK');
+    expect(itineraries[0].returnSlice?.codeshares).toEqual(['AA6912']);
+    expect(itineraries[1].price).toBe(860);
+    expect(itineraries[1].returnSlice?.flightNumber).toBe('177');
+  });
 });
 
 describe('v0.6.4 Independent Google vs. KAYAK Rate Limiter & Circuit Breakers', () => {

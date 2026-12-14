@@ -90,6 +90,58 @@ describe('v0.6.3 Google Flights URL Builder (Multi-Passenger & Bags)', () => {
 
     const sliceBytes = fields.get(3)?.[0]?.bytes;
     expect(sliceBytes?.toString('utf8')).toContain('2027-04-12');
+    expect(fields.get(19)?.[0]?.value).toBe(2); // One-way tripType
+  });
+
+  it('encodes round-trip slices (field 2 = 2, two field 3 slices, field 19 = 1) and selectedOutboundLegs (field 4)', () => {
+    const url = new URL(
+      buildGoogleFlightsUrl(
+        {
+          origin: 'DCA',
+          destination: 'LAX',
+          departureDate: '2027-04-10',
+          returnDate: '2027-04-17',
+          cabinClass: 'economy',
+          fareTier: 'Standard',
+          currency: 'USD',
+          passengers: 2,
+          carryOnBags: 1,
+        },
+        {
+          selectedOutboundLegs: [
+            {
+              origin: 'DCA',
+              destination: 'LAX',
+              date: '2027-04-10',
+              airline: 'AA',
+              flightNumber: '3283',
+            },
+          ],
+        }
+      )
+    );
+
+    const fields = decodeTopLevelProtoFields(url.searchParams.get('tfs')!);
+    expect(fields.get(2)?.[0]?.value).toBe(2);
+    expect(fields.get(19)?.[0]?.value).toBe(1); // Round-trip tripType
+
+    const slices = fields.get(3) ?? [];
+    expect(slices).toHaveLength(2);
+
+    const outboundSliceStr = slices[0].bytes!.toString('utf8');
+    expect(outboundSliceStr).toContain('2027-04-10');
+    expect(outboundSliceStr).toContain('AA');
+    expect(outboundSliceStr).toContain('3283');
+
+    const outboundSliceFields = decodeTopLevelProtoFields(
+      slices[0].bytes!.toString('base64url')
+    );
+    expect(outboundSliceFields.get(4)).toHaveLength(1);
+
+    const returnSliceStr = slices[1].bytes!.toString('utf8');
+    expect(returnSliceStr).toContain('2027-04-17');
+    expect(returnSliceStr).toContain('LAX');
+    expect(returnSliceStr).toContain('DCA');
   });
 });
 

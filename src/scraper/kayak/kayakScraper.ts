@@ -6,6 +6,7 @@ import { formatLocationDisplay } from '@/utils/coLocations';
 import { openIsolatedKayakPage, recordBrowserScrape } from '../browserManager';
 import { applyScrapeFilters } from '../flightParser';
 import type { ScrapeExecutionResult } from '../googleFlightsScraper';
+import { markProviderCompleted } from '../queueManager';
 import { checkPreScrapeAllowance, inspectForKayakUpstreamBlock } from '../rateLimiter';
 import { parseKayakItinerariesFromDom } from './kayakDomParser';
 import { parseKayakPollPayloads } from './kayakPollParser';
@@ -26,13 +27,24 @@ function truncateRawPayload(chunks: string[]): string | null {
 }
 
 function formatFlightLogLabel(req: ScrapeRequest): string | null {
-  if (req.legs && req.legs.length > 0) {
-    return req.legs.map((leg) => `${leg.airline}${leg.flightNumber}`).join('/');
+  const outboundPart =
+    req.legs && req.legs.length > 0
+      ? req.legs.map((leg) => `${leg.airline}${leg.flightNumber}`).join('/')
+      : req.airline || req.flightNumber
+        ? `${req.airline ?? ''}${req.flightNumber ?? ''}`
+        : null;
+
+  const returnPart =
+    req.returnLegs && req.returnLegs.length > 0
+      ? req.returnLegs.map((leg) => `${leg.airline}${leg.flightNumber}`).join('/')
+      : req.returnAirline || req.returnFlightNumber
+        ? `${req.returnAirline ?? ''}${req.returnFlightNumber ?? ''}`
+        : null;
+
+  if (outboundPart && returnPart) {
+    return `${outboundPart} <-> ${returnPart}`;
   }
-  if (req.airline || req.flightNumber) {
-    return `${req.airline ?? ''}${req.flightNumber ?? ''}`;
-  }
-  return null;
+  return outboundPart ?? returnPart ?? null;
 }
 
 function resolveRequestedDates(req: ScrapeRequest): string[] {
@@ -161,6 +173,7 @@ async function runSingleKayakPlan(
       let itineraries = parseKayakPollPayloads(pollPayloads, planReq, {
         enabledTiers,
         allowedDates,
+        allowedReturnDate: req.returnDate ?? null,
       });
 
       if (itineraries.length === 0 && plan.targetDates.length === 1) {
@@ -197,6 +210,7 @@ async function runSingleKayakPlan(
     if (page) {
       await page.close().catch(() => null);
       recordBrowserScrape();
+      markProviderCompleted('kayak');
     }
   }
 }
@@ -209,7 +223,10 @@ export async function runKayakScrape(
   apiKeyId: number | null
 ): Promise<ScrapeExecutionResult> {
   const startedAt = Date.now();
-  const routeLabel = `${formatLocationDisplay(req.origin)} -> ${formatLocationDisplay(req.destination)}`;
+  const returnDate = req.returnDate?.trim() || null;
+  const tripType = returnDate ? 'round_trip' : 'one_way';
+  const arrow = returnDate ? '<->' : '->';
+  const routeLabel = `${formatLocationDisplay(req.origin)} ${arrow} ${formatLocationDisplay(req.destination)}`;
   const flightLabel = formatFlightLogLabel(req);
   const requestedDates = resolveRequestedDates(req);
   const dateLogLabel = requestedDates.join(',');
@@ -237,6 +254,7 @@ export async function runKayakScrape(
         durationMs,
         retryAfter: preCheck.retryAfter,
         rawPayload: null,
+        tripType,
         provider: 'kayak',
         jitterMs: 0,
         navigationsRun: 0,
@@ -244,6 +262,7 @@ export async function runKayakScrape(
         carryOnBags,
         checkedBags,
         requestedDates,
+        returnDate,
       },
     };
 
@@ -253,6 +272,7 @@ export async function runKayakScrape(
       route: routeLabel,
       flightNumber: flightLabel,
       departureDate: dateLogLabel,
+      returnDate,
       cabinClass: req.cabinClass,
       fareTier: req.fareTier,
       passengers,
@@ -321,6 +341,7 @@ export async function runKayakScrape(
             durationMs,
             retryAfter: planResult.retryAfter,
             rawPayload: req.includeRaw ? truncateRawPayload(rawChunks) : null,
+            tripType,
             provider: 'kayak',
             failbackUsed: false,
             jitterMs: totalJitterMs,
@@ -329,6 +350,7 @@ export async function runKayakScrape(
             carryOnBags,
             checkedBags,
             requestedDates,
+            returnDate,
           },
         };
 
@@ -338,6 +360,7 @@ export async function runKayakScrape(
           route: routeLabel,
           flightNumber: flightLabel,
           departureDate: dateLogLabel,
+          returnDate,
           cabinClass: req.cabinClass,
           fareTier: req.fareTier,
           passengers,
@@ -384,6 +407,7 @@ export async function runKayakScrape(
           durationMs,
           retryAfter: null,
           rawPayload: req.includeRaw ? truncateRawPayload(rawChunks) : null,
+          tripType,
           provider: 'kayak',
           failbackUsed: false,
           jitterMs: totalJitterMs,
@@ -392,6 +416,7 @@ export async function runKayakScrape(
           carryOnBags,
           checkedBags,
           requestedDates,
+          returnDate,
         },
       };
 
@@ -401,6 +426,7 @@ export async function runKayakScrape(
         route: routeLabel,
         flightNumber: flightLabel,
         departureDate: dateLogLabel,
+        returnDate,
         cabinClass: req.cabinClass,
         fareTier: req.fareTier,
         passengers,
@@ -436,6 +462,7 @@ export async function runKayakScrape(
         durationMs,
         retryAfter: null,
         rawPayload: req.includeRaw ? truncateRawPayload(rawChunks) : null,
+        tripType,
         provider: 'kayak',
         failbackUsed: false,
         jitterMs: totalJitterMs,
@@ -444,6 +471,7 @@ export async function runKayakScrape(
         carryOnBags,
         checkedBags,
         requestedDates,
+        returnDate,
       },
     };
 
@@ -453,6 +481,7 @@ export async function runKayakScrape(
       route: routeLabel,
       flightNumber: flightLabel,
       departureDate: dateLogLabel,
+      returnDate,
       cabinClass: req.cabinClass,
       fareTier: req.fareTier,
       passengers,
@@ -489,6 +518,7 @@ export async function runKayakScrape(
         durationMs,
         retryAfter: null,
         rawPayload: req.includeRaw ? truncateRawPayload(rawChunks) : null,
+        tripType,
         provider: 'kayak',
         jitterMs: totalJitterMs,
         navigationsRun,
@@ -496,6 +526,7 @@ export async function runKayakScrape(
         carryOnBags,
         checkedBags,
         requestedDates,
+        returnDate,
       },
     };
 
@@ -505,6 +536,7 @@ export async function runKayakScrape(
       route: routeLabel,
       flightNumber: flightLabel,
       departureDate: dateLogLabel,
+      returnDate,
       cabinClass: req.cabinClass,
       fareTier: req.fareTier,
       passengers,

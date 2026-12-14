@@ -1,6 +1,8 @@
 import type { KayakProviderTier, ScraperProvider, ScraperRoutingMode } from './settings';
 import type { AnnouncementItem } from './updates';
 
+export type TripType = 'one_way' | 'round_trip';
+
 export type CabinClass = 'economy' | 'premium_economy' | 'business' | 'first';
 
 export type FareTier = 'Basic' | 'Standard';
@@ -15,11 +17,15 @@ export interface ScrapeLegInput {
   destination: string;
 }
 
+export type DepartureFlexDays = 0 | 1 | 2 | 3;
+
 export interface ScrapeRequest {
   origin: string | string[];
   destination: string | string[];
   departureDate: string;
   departureDates?: string[];
+  departureFlexDays?: DepartureFlexDays;
+  returnDate?: string;
   cabinClass: CabinClass;
   fareTier: FareTier;
   currency: string;
@@ -33,6 +39,9 @@ export interface ScrapeRequest {
   airline?: string;
   flightNumber?: string;
   legs?: ScrapeLegInput[];
+  returnAirline?: string;
+  returnFlightNumber?: string;
+  returnLegs?: ScrapeLegInput[];
   includeRaw?: boolean;
 }
 
@@ -44,6 +53,24 @@ export interface RouteSegment {
   departureTime: string;
   arrivalTime: string;
   durationMinutes: number;
+}
+
+export interface ReturnFlightSlice {
+  airline: string;
+  airlineName: string;
+  flightNumber: string;
+  origin: string;
+  destination: string;
+  departureTime: string;
+  arrivalTime: string;
+  duration: string;
+  durationMinutes: number;
+  stops: number;
+  isNonstop: boolean;
+  layoverAirports: string[];
+  maxLayoverMinutes?: number | null;
+  legs?: RouteSegment[];
+  codeshares?: string[];
 }
 
 export interface RouteItinerary {
@@ -63,6 +90,7 @@ export interface RouteItinerary {
   layoverAirports: string[];
   maxLayoverMinutes?: number | null;
   legs?: RouteSegment[];
+  returnSlice?: ReturnFlightSlice;
   provider?: ScraperProvider;
   bookingProvider?: string;
   bookingProviderTier?: KayakProviderTier;
@@ -86,6 +114,7 @@ export interface ScrapeMeta {
   durationMs: number;
   retryAfter: string | null;
   rawPayload: string | null;
+  tripType?: TripType;
   provider?: ScraperProvider | 'both';
   failbackUsed?: boolean;
   failbackReasons?: string[];
@@ -95,6 +124,7 @@ export interface ScrapeMeta {
   carryOnBags?: number;
   checkedBags?: number;
   requestedDates?: string[];
+  returnDate?: string | null;
 }
 
 export interface ScrapeResponse {
@@ -116,6 +146,7 @@ export interface ScrapeLogEntry {
   route: string;
   flightNumber: string | null;
   departureDate: string;
+  returnDate?: string | null;
   cabinClass: string;
   fareTier: string;
   passengers?: number;

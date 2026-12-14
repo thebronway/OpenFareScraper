@@ -64,15 +64,19 @@ export async function parseKayakItinerariesFromDom(
 
     const timeMatches =
       card.text.match(/\b(\d{1,2}:\d{2}\s*(?:AM|PM)?)\b/gi) ?? [];
-    if (timeMatches.length < 2) continue;
+    const requiredTimes = req.returnDate ? 4 : 2;
+    if (timeMatches.length < requiredTimes) continue;
 
-    const stopLine =
-      lines.find((l) => /nonstop|\b\d+\s*stops?\b/i.test(l)) ?? 'nonstop';
+    const stopLines = lines.filter((l) =>
+      /nonstop|\b\d+\s*stops?\b/i.test(l)
+    );
+    const stopLine = stopLines[0] ?? 'nonstop';
     const stops = /nonstop/i.test(stopLine)
       ? 0
       : Number(stopLine.match(/(\d+)\s*stop/i)?.[1] ?? 0);
 
-    const durLine = lines.find((l) => /\b\d+h\s*\d*m?\b/i.test(l)) ?? '';
+    const durLines = lines.filter((l) => /\b\d+h\s*\d*m?\b/i.test(l));
+    const durLine = durLines[0] ?? '';
     const durationMinutes = parseDurationTextToMinutes(durLine);
     if (durationMinutes <= 0) continue;
 
@@ -102,9 +106,39 @@ export async function parseKayakItinerariesFromDom(
     });
     if (!enabledTiers.has(tier)) continue;
 
-    const airportPairMatch = card.text.match(/\b([A-Z]{3})\s*[–—-]\s*([A-Z]{3})\b/);
-    const origin = airportPairMatch?.[1] ?? fallbackOrigin;
-    const destination = airportPairMatch?.[2] ?? fallbackDestination;
+    const airportPairs = Array.from(
+      card.text.matchAll(/\b([A-Z]{3})\s*[–—-]\s*([A-Z]{3})\b/g)
+    );
+    const origin = airportPairs[0]?.[1] ?? fallbackOrigin;
+    const destination = airportPairs[0]?.[2] ?? fallbackDestination;
+
+    let returnSlice = undefined;
+    if (req.returnDate) {
+      const retStopLine = stopLines[1] ?? 'nonstop';
+      const retStops = /nonstop/i.test(retStopLine)
+        ? 0
+        : Number(retStopLine.match(/(\d+)\s*stop/i)?.[1] ?? 0);
+      const retDurMinutes =
+        parseDurationTextToMinutes(durLines[1] ?? '') || durationMinutes;
+      const retOrigin = airportPairs[1]?.[1] ?? destination;
+      const retDest = airportPairs[1]?.[2] ?? origin;
+
+      returnSlice = {
+        airline,
+        airlineName: resolveAirlineName(airline, candidateAirline),
+        flightNumber: '',
+        origin: retOrigin,
+        destination: retDest,
+        departureTime: `${req.returnDate} ${timeMatches[2]}`,
+        arrivalTime: `${req.returnDate} ${timeMatches[3]}`,
+        duration: formatDuration(retDurMinutes),
+        durationMinutes: retDurMinutes,
+        stops: retStops,
+        isNonstop: retStops === 0,
+        layoverAirports: [],
+        maxLayoverMinutes: null,
+      };
+    }
 
     results.push({
       airline,
@@ -122,6 +156,7 @@ export async function parseKayakItinerariesFromDom(
       isNonstop: stops === 0,
       layoverAirports: [],
       maxLayoverMinutes: null,
+      ...(returnSlice ? { returnSlice } : {}),
       provider: 'kayak',
       bookingProvider: providerLine,
       bookingProviderTier: tier,

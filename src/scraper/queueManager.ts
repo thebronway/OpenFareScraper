@@ -10,7 +10,10 @@ interface QueueItem<T> {
 
 const pendingQueue: QueueItem<unknown>[] = [];
 let activeWorker = false;
-let lastCompletedTimestamp = 0;
+const lastCompletedByProvider: Record<ScraperProvider, number> = {
+  google: 0,
+  kayak: 0,
+};
 
 function randomJitterMs(minMs: number, maxMs: number): number {
   const safeMin = Math.max(0, Math.floor(minMs));
@@ -23,6 +26,47 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+/**
+ * Waits for per-engine human pacing only if the same upstream provider was queried recently.
+ * Switching between Google Flights and KAYAK incurs 0ms cross-engine wait unless the target
+ * provider itself is still inside its own jitter window.
+ */
+export async function waitForProviderPacing(
+  provider: ScraperProvider,
+  sleepFn: (ms: number) => Promise<void> = sleep
+): Promise<number> {
+  const lastCompleted = lastCompletedByProvider[provider];
+  if (lastCompleted <= 0) {
+    return 0;
+  }
+
+  const settings = getSettings();
+  const isKayak = provider === 'kayak';
+  const targetDelay = randomJitterMs(
+    isKayak ? settings.kayakMinJitterMs : settings.googleMinJitterMs,
+    isKayak ? settings.kayakMaxJitterMs : settings.googleMaxJitterMs
+  );
+  const elapsed = Date.now() - lastCompleted;
+  if (elapsed < targetDelay) {
+    const waitMs = targetDelay - elapsed;
+    await sleepFn(waitMs);
+    return waitMs;
+  }
+  return 0;
+}
+
+export function markProviderCompleted(
+  provider: ScraperProvider,
+  timestamp: number = Date.now()
+): void {
+  lastCompletedByProvider[provider] = timestamp;
+}
+
+export function resetProviderPacingState(): void {
+  lastCompletedByProvider.google = 0;
+  lastCompletedByProvider.kayak = 0;
+}
+
 async function processNext(): Promise<void> {
   if (activeWorker) return;
   const next = pendingQueue.shift();
@@ -30,25 +74,11 @@ async function processNext(): Promise<void> {
 
   activeWorker = true;
   try {
-    // Apply randomized human-like jitter delay between consecutive scrapes
-    if (lastCompletedTimestamp > 0) {
-      const settings = getSettings();
-      const isKayak = next.provider === 'kayak';
-      const targetDelay = randomJitterMs(
-        isKayak ? settings.kayakMinJitterMs : settings.googleMinJitterMs,
-        isKayak ? settings.kayakMaxJitterMs : settings.googleMaxJitterMs
-      );
-      const elapsed = Date.now() - lastCompletedTimestamp;
-      if (elapsed < targetDelay) {
-        await sleep(targetDelay - elapsed);
-      }
-    }
+    await waitForProviderPacing(next.provider);
 
     const result = await next.task();
-    lastCompletedTimestamp = Date.now();
     next.resolve(result);
   } catch (err) {
-    lastCompletedTimestamp = Date.now();
     next.reject(err);
   } finally {
     activeWorker = false;

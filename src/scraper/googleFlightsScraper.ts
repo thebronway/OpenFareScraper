@@ -1,17 +1,17 @@
 import type { Page } from 'playwright';
 import { insertScrapeLog } from '@/db/logs';
 import { getSettings } from '@/db/settings';
-import type { GoogleBaggageCapabilities, RouteItinerary, ScrapeRequest, ScrapeResponse } from '@/types';
+import type { GoogleBaggageCapabilities, ReturnFlightSlice, RouteItinerary, ScrapeRequest, ScrapeResponse } from '@/types';
 import { formatLocationDisplay } from '@/utils/coLocations';
 import { supportsBasicEconomyExclusion } from '@/utils/northAmericaAirports';
 import { forceRecycleBrowserContext, openIsolatedGooglePage, recordBrowserScrape } from './browserManager';
 import { applyScrapeFilters, extractDs1JsonFromHtml, parseItinerariesFromDom, parseStructuredPayload } from './flightParser';
 import { ensureStandardEconomyFilterActive, isStandardEconomyActiveInDom } from './fareTierGuard';
 import { inspectAndEnsureGoogleBaggageAndCapabilities } from './googleBaggageGuard';
-import { enqueueScrape } from './queueManager';
+import { enqueueScrape, markProviderCompleted } from './queueManager';
 import { checkPreScrapeAllowance, inspectForUpstreamBlock } from './rateLimiter';
 import { inspectShoppingResponse } from './shoppingTokenInspector';
-import { buildGoogleFlightsUrl } from './urlBuilder';
+import { buildGoogleFlightsUrl, type SelectedGoogleLegInput } from './urlBuilder';
 
 const HARD_SCRAPE_TIMEOUT_MS = 30_000;
 const MAX_RAW_PAYLOAD_BYTES = 50 * 1024; // 50 KB cap
@@ -58,13 +58,79 @@ async function dismissConsentIfPresent(page: Page): Promise<void> {
 }
 
 function formatFlightLogLabel(req: ScrapeRequest): string | null {
-  if (req.legs && req.legs.length > 0) {
-    return req.legs.map((leg) => `${leg.airline}${leg.flightNumber}`).join('/');
+  const outboundPart =
+    req.legs && req.legs.length > 0
+      ? req.legs.map((leg) => `${leg.airline}${leg.flightNumber}`).join('/')
+      : req.airline || req.flightNumber
+        ? `${req.airline ?? ''}${req.flightNumber ?? ''}`
+        : null;
+
+  const returnPart =
+    req.returnLegs && req.returnLegs.length > 0
+      ? req.returnLegs.map((leg) => `${leg.airline}${leg.flightNumber}`).join('/')
+      : req.returnAirline || req.returnFlightNumber
+        ? `${req.returnAirline ?? ''}${req.returnFlightNumber ?? ''}`
+        : null;
+
+  if (outboundPart && returnPart) {
+    return `${outboundPart} <-> ${returnPart}`;
   }
-  if (req.airline || req.flightNumber) {
-    return `${req.airline ?? ''}${req.flightNumber ?? ''}`;
+  return outboundPart ?? returnPart ?? null;
+}
+
+function buildSelectedOutboundLegsFromItinerary(
+  item: RouteItinerary,
+  fallbackDate: string
+): SelectedGoogleLegInput[] {
+  if (item.legs && item.legs.length > 0) {
+    return item.legs
+      .filter((leg) => Boolean(leg.airline && leg.flightNumber))
+      .map((leg) => ({
+        origin: leg.origin,
+        destination: leg.destination,
+        date: /^\d{4}-\d{2}-\d{2}/.test(leg.departureTime)
+          ? leg.departureTime.slice(0, 10)
+          : fallbackDate,
+        airline: leg.airline,
+        flightNumber: leg.flightNumber,
+      }));
   }
-  return null;
+
+  if (item.airline && item.flightNumber) {
+    return [
+      {
+        origin: item.origin,
+        destination: item.destination,
+        date: /^\d{4}-\d{2}-\d{2}/.test(item.departureTime)
+          ? item.departureTime.slice(0, 10)
+          : fallbackDate,
+        airline: item.airline,
+        flightNumber: item.flightNumber,
+      },
+    ];
+  }
+
+  return [];
+}
+
+function toReturnFlightSlice(retItem: RouteItinerary): ReturnFlightSlice {
+  return {
+    airline: retItem.airline,
+    airlineName: retItem.airlineName,
+    flightNumber: retItem.flightNumber,
+    origin: retItem.origin,
+    destination: retItem.destination,
+    departureTime: retItem.departureTime,
+    arrivalTime: retItem.arrivalTime,
+    duration: retItem.duration,
+    durationMinutes: retItem.durationMinutes,
+    stops: retItem.stops,
+    isNonstop: retItem.isNonstop,
+    layoverAirports: retItem.layoverAirports,
+    maxLayoverMinutes: retItem.maxLayoverMinutes,
+    ...(retItem.legs ? { legs: retItem.legs } : {}),
+    ...(retItem.codeshares ? { codeshares: retItem.codeshares } : {}),
+  };
 }
 
 async function expandMoreFlightsIfPresent(page: Page): Promise<boolean> {
@@ -125,7 +191,10 @@ async function performBrowserScrape(
   apiKeyId: number | null
 ): Promise<ScrapeExecutionResult> {
   const startedAt = Date.now();
-  const routeLabel = `${formatLocationDisplay(req.origin)} -> ${formatLocationDisplay(req.destination)}`;
+  const returnDate = req.returnDate?.trim() || null;
+  const tripType = returnDate ? 'round_trip' : 'one_way';
+  const arrow = returnDate ? '<->' : '->';
+  const routeLabel = `${formatLocationDisplay(req.origin)} ${arrow} ${formatLocationDisplay(req.destination)}`;
   const flightLabel = formatFlightLogLabel(req);
   const requestedDates = resolveRequestedDates(req);
   const dateLogLabel = requestedDates.join(',');
@@ -153,6 +222,7 @@ async function performBrowserScrape(
         durationMs,
         retryAfter: preCheck.retryAfter,
         rawPayload: null,
+        tripType,
         provider: 'google',
         jitterMs: 0,
         navigationsRun: 0,
@@ -160,6 +230,7 @@ async function performBrowserScrape(
         carryOnBags,
         checkedBags,
         requestedDates,
+        returnDate,
       },
     };
 
@@ -169,6 +240,7 @@ async function performBrowserScrape(
       route: routeLabel,
       flightNumber: flightLabel,
       departureDate: dateLogLabel,
+      returnDate,
       cabinClass: req.cabinClass,
       fareTier: req.fareTier,
       passengers,
@@ -712,6 +784,7 @@ async function performBrowserScrape(
             rawPayload: req.includeRaw
               ? truncateRawPayload(interceptedPayloads)
               : null,
+            tripType,
             provider: 'google',
             failbackUsed: false,
             failbackReasons: Array.from(allFailbackReasons),
@@ -721,6 +794,7 @@ async function performBrowserScrape(
             carryOnBags,
             checkedBags,
             requestedDates,
+            returnDate,
           },
         };
 
@@ -730,6 +804,7 @@ async function performBrowserScrape(
           route: routeLabel,
           flightNumber: flightLabel,
           departureDate: dateLogLabel,
+          returnDate,
           cabinClass: req.cabinClass,
           fareTier: req.fareTier,
           passengers,
@@ -799,6 +874,7 @@ async function performBrowserScrape(
               rawPayload: req.includeRaw
                 ? truncateRawPayload(interceptedPayloads)
                 : null,
+              tripType,
               provider: 'google',
               failbackUsed: false,
               failbackReasons: Array.from(allFailbackReasons),
@@ -808,6 +884,7 @@ async function performBrowserScrape(
               carryOnBags,
               checkedBags,
               requestedDates,
+              returnDate,
             },
           };
 
@@ -817,6 +894,7 @@ async function performBrowserScrape(
             route: routeLabel,
             flightNumber: flightLabel,
             departureDate: dateLogLabel,
+            returnDate,
             cabinClass: req.cabinClass,
             fareTier: req.fareTier,
             passengers,
@@ -833,6 +911,194 @@ async function performBrowserScrape(
           });
 
           return { httpStatus: 429, response };
+        }
+      }
+
+      // Step 2 Returning Flights Resolution (Direct tfs field 4 SelectedLeg — Zero DOM clicking):
+      // When round-trip returnDate is present and we didn't trigger failback, resolve paired returnSlice
+      // for specific requested return flights (up to 3 matching outbounds) or the top cheapest outbound.
+      const hasReturnSpecificFilter = Boolean(
+        req.returnAirline ||
+          req.returnFlightNumber ||
+          (req.returnLegs && req.returnLegs.length > 0)
+      );
+      if (
+        returnDate &&
+        dateItineraries.length > 0 &&
+        allFailbackReasons.size === 0
+      ) {
+        const outboundOnlyReq: ScrapeRequest = {
+          ...dateReq,
+          returnAirline: undefined,
+          returnFlightNumber: undefined,
+          returnLegs: undefined,
+        };
+        const matchingOutbounds = applyScrapeFilters(
+          dateItineraries,
+          outboundOnlyReq
+        );
+        const maxOutboundsToResolve = hasReturnSpecificFilter ? 3 : 1;
+        const candidatesToResolve = matchingOutbounds.slice(
+          0,
+          maxOutboundsToResolve
+        );
+
+        const pairedForDate: RouteItinerary[] = [];
+
+        for (const outboundCandidate of candidatesToResolve) {
+          const selectedLegs = buildSelectedOutboundLegsFromItinerary(
+            outboundCandidate,
+            targetDate
+          );
+          if (selectedLegs.length === 0) continue;
+
+          const step2WaitMs = randomBetween(
+            Math.min(1500, settings.googleMinJitterMs),
+            Math.min(3000, settings.googleMaxJitterMs)
+          );
+          totalJitterMs += step2WaitMs;
+          await new Promise((resolve) => setTimeout(resolve, step2WaitMs));
+
+          const returnParseReq: ScrapeRequest = {
+            origin: req.destination,
+            destination: req.origin,
+            departureDate: returnDate,
+            departureDates: [returnDate],
+            cabinClass: req.cabinClass,
+            fareTier: req.fareTier,
+            currency: req.currency,
+            passengers: req.passengers,
+            carryOnBags: req.carryOnBags,
+            checkedBags: req.checkedBags,
+            maxStops: req.maxStops,
+            includedAirlines: req.includedAirlines,
+            excludedAirlines: req.excludedAirlines,
+            airline: req.returnAirline,
+            flightNumber: req.returnFlightNumber,
+            legs: req.returnLegs,
+          };
+
+          const step2Url = buildGoogleFlightsUrl(dateReq, {
+            excludeBasicEconomy: requireBasicExclusion,
+            departureDateOverride: targetDate,
+            returnDateOverride: returnDate,
+            selectedOutboundLegs: selectedLegs,
+          });
+
+          const step2Attempt = await runNavigationAttempt(
+            page,
+            step2Url,
+            requireBasicExclusion,
+            returnParseReq,
+            returnDate
+          );
+          attemptsRun += 1;
+          interceptedPayloads.push(...step2Attempt.rawPayloads);
+
+          let returnOptions = step2Attempt.itineraries;
+          if (returnOptions.length === 0) {
+            const domAllowed =
+              !requireBasicExclusion ||
+              step2Attempt.domStandard ||
+              (await isStandardEconomyActiveInDom(page));
+            if (domAllowed) {
+              returnOptions = await parseItinerariesFromDom(
+                page,
+                returnParseReq,
+                returnDate
+              );
+            }
+          }
+
+          const step2Block = await inspectForUpstreamBlock(
+            page,
+            step2Attempt.httpStatus,
+            returnOptions.length > 0
+          );
+          if (step2Block.blocked) {
+            const durationMs = Date.now() - startedAt;
+            const response: ScrapeResponse = {
+              status: 'RateLimited',
+              price: null,
+              totalPrice: null,
+              currency: req.currency,
+              leadingAirline: null,
+              leadingFlightNumber: null,
+              itineraries: [],
+              errorMessage: step2Block.reason,
+              meta: {
+                durationMs,
+                retryAfter: step2Block.retryAfter,
+                rawPayload: req.includeRaw
+                  ? truncateRawPayload(interceptedPayloads)
+                  : null,
+                tripType,
+                provider: 'google',
+                failbackUsed: false,
+                failbackReasons: Array.from(allFailbackReasons),
+                jitterMs: totalJitterMs,
+                navigationsRun,
+                passengers,
+                carryOnBags,
+                checkedBags,
+                requestedDates,
+                returnDate,
+              },
+            };
+
+            insertScrapeLog({
+              apiKeyId,
+              provider: 'google',
+              route: routeLabel,
+              flightNumber: flightLabel,
+              departureDate: dateLogLabel,
+              returnDate,
+              cabinClass: req.cabinClass,
+              fareTier: req.fareTier,
+              passengers,
+              carryOnBags,
+              checkedBags,
+              status: 'RateLimited',
+              statusCode: 429,
+              itineraryCount: 0,
+              lowestPrice: null,
+              currency: req.currency,
+              errorMessage: step2Block.reason,
+              durationMs,
+              queriedAt: new Date().toISOString(),
+            });
+
+            return { httpStatus: 429, response };
+          }
+
+          const filteredReturns = applyScrapeFilters(
+            returnOptions,
+            returnParseReq
+          );
+          for (const retOpt of filteredReturns) {
+            pairedForDate.push({
+              ...outboundCandidate,
+              price: retOpt.price,
+              totalPrice: retOpt.totalPrice,
+              returnSlice: toReturnFlightSlice(retOpt),
+            });
+          }
+        }
+
+        if (hasReturnSpecificFilter) {
+          dateItineraries = pairedForDate;
+        } else if (pairedForDate.length > 0) {
+          const resolvedOutKey = [
+            candidatesToResolve[0].airline,
+            candidatesToResolve[0].flightNumber,
+            candidatesToResolve[0].departureTime,
+          ].join('|');
+          const remainingOutbounds = dateItineraries.filter(
+            (it) =>
+              [it.airline, it.flightNumber, it.departureTime].join('|') !==
+              resolvedOutKey
+          );
+          dateItineraries = [...pairedForDate, ...remainingOutbounds];
         }
       }
 
@@ -865,6 +1131,7 @@ async function performBrowserScrape(
             rawPayload: req.includeRaw
               ? truncateRawPayload(interceptedPayloads)
               : null,
+            tripType,
             provider: 'google',
             failbackUsed: false,
             failbackReasons: failbackReasonsList,
@@ -874,6 +1141,7 @@ async function performBrowserScrape(
             carryOnBags,
             checkedBags,
             requestedDates,
+            returnDate,
           },
         };
 
@@ -883,6 +1151,7 @@ async function performBrowserScrape(
           route: routeLabel,
           flightNumber: flightLabel,
           departureDate: dateLogLabel,
+          returnDate,
           cabinClass: req.cabinClass,
           fareTier: req.fareTier,
           passengers,
@@ -921,6 +1190,7 @@ async function performBrowserScrape(
           rawPayload: req.includeRaw
             ? truncateRawPayload(interceptedPayloads)
             : null,
+          tripType,
           provider: 'google',
           failbackUsed: false,
           failbackReasons: failbackReasonsList,
@@ -930,6 +1200,7 @@ async function performBrowserScrape(
           carryOnBags,
           checkedBags,
           requestedDates,
+          returnDate,
         },
       };
 
@@ -939,6 +1210,7 @@ async function performBrowserScrape(
         route: routeLabel,
         flightNumber: flightLabel,
         departureDate: dateLogLabel,
+        returnDate,
         cabinClass: req.cabinClass,
         fareTier: req.fareTier,
         passengers,
@@ -975,6 +1247,7 @@ async function performBrowserScrape(
         rawPayload: req.includeRaw
           ? truncateRawPayload(interceptedPayloads)
           : null,
+        tripType,
         provider: 'google',
         failbackUsed: false,
         failbackReasons: failbackReasonsList,
@@ -984,6 +1257,7 @@ async function performBrowserScrape(
         carryOnBags,
         checkedBags,
         requestedDates,
+        returnDate,
       },
     };
 
@@ -993,6 +1267,7 @@ async function performBrowserScrape(
       route: routeLabel,
       flightNumber: flightLabel,
       departureDate: dateLogLabel,
+      returnDate,
       cabinClass: req.cabinClass,
       fareTier: req.fareTier,
       passengers,
@@ -1031,6 +1306,7 @@ async function performBrowserScrape(
         rawPayload: req.includeRaw
           ? truncateRawPayload(interceptedPayloads)
           : null,
+        tripType,
         provider: 'google',
         jitterMs: totalJitterMs,
         navigationsRun,
@@ -1038,6 +1314,7 @@ async function performBrowserScrape(
         carryOnBags,
         checkedBags,
         requestedDates,
+        returnDate,
       },
     };
 
@@ -1047,6 +1324,7 @@ async function performBrowserScrape(
       route: routeLabel,
       flightNumber: flightLabel,
       departureDate: dateLogLabel,
+      returnDate,
       cabinClass: req.cabinClass,
       fareTier: req.fareTier,
       passengers,
@@ -1067,6 +1345,7 @@ async function performBrowserScrape(
     if (page) {
       await page.close().catch(() => null);
       recordBrowserScrape();
+      markProviderCompleted('google');
     }
   }
 }
@@ -1091,7 +1370,10 @@ export async function executeQueuedScrape(
     const isPaused = immediateCheck.paused;
     const status = isPaused ? 'Paused' : 'RateLimited';
     const httpStatus = isPaused ? 503 : 429;
-    const routeLabel = `${formatLocationDisplay(req.origin)} -> ${formatLocationDisplay(req.destination)}`;
+    const returnDate = req.returnDate?.trim() || null;
+    const tripType = returnDate ? 'round_trip' : 'one_way';
+    const arrow = returnDate ? '<->' : '->';
+    const routeLabel = `${formatLocationDisplay(req.origin)} ${arrow} ${formatLocationDisplay(req.destination)}`;
     const flightLabel = formatFlightLogLabel(req);
     const requestedDates = resolveRequestedDates(req);
     const passengers = Math.max(1, Math.min(9, Math.round(req.passengers ?? 1)));
@@ -1111,6 +1393,7 @@ export async function executeQueuedScrape(
         durationMs: 0,
         retryAfter: immediateCheck.retryAfter,
         rawPayload: null,
+        tripType,
         provider: 'google',
         jitterMs: 0,
         navigationsRun: 0,
@@ -1118,6 +1401,7 @@ export async function executeQueuedScrape(
         carryOnBags,
         checkedBags,
         requestedDates,
+        returnDate,
       },
     };
 
@@ -1127,6 +1411,7 @@ export async function executeQueuedScrape(
       route: routeLabel,
       flightNumber: flightLabel,
       departureDate: requestedDates.join(','),
+      returnDate,
       cabinClass: req.cabinClass,
       fareTier: req.fareTier,
       passengers,

@@ -65,25 +65,10 @@ describe('v0.6.4 KAYAK Date Window Planner', () => {
     ]);
   });
 
-  it('splits dates spanning more than 7 calendar days into minimal windows', () => {
-    const plans = buildKayakDatePlans([
-      '2027-05-10',
-      '2027-05-11',
-      '2027-05-25',
-      '2027-05-27',
-    ]);
-    expect(plans).toEqual([
-      {
-        dateSegment: '2027-05-10-flexible-1day-after',
-        targetDates: ['2027-05-10', '2027-05-11'],
-        strategy: 'flexible-1day-after',
-      },
-      {
-        dateSegment: '2027-05-26-flexible-1day',
-        targetDates: ['2027-05-25', '2027-05-27'],
-        strategy: 'flexible-1day',
-      },
-    ]);
+  it('rejects date arrays spanning more than 7 calendar days (±3 day ceiling)', () => {
+    expect(() =>
+      buildKayakDatePlans(['2027-05-10', '2027-05-17'])
+    ).toThrow(/7-calendar-day/);
   });
 });
 
@@ -128,6 +113,28 @@ describe('v0.6.4 KAYAK URL Builder', () => {
     expect(url.pathname).toBe('/flights/DCA-LAX/2027-06-01/economy/1adults');
     expect(url.searchParams.get('fs')).toBeNull();
     expect(url.searchParams.get('curr')).toBeNull();
+  });
+
+  it('encodes round-trip returnDate segment cleanly alongside passengers and bags', () => {
+    const url = new URL(
+      buildKayakUrl({
+        origin: 'DCA',
+        destination: 'LAX',
+        departureDate: '2027-04-10',
+        returnDate: '2027-04-17',
+        cabinClass: 'economy',
+        fareTier: 'Standard',
+        currency: 'USD',
+        passengers: 2,
+        carryOnBags: 1,
+      })
+    );
+
+    expect(url.pathname).toBe(
+      '/flights/DCA-LAX/2027-04-10/2027-04-17/economy/2adults'
+    );
+    expect(url.searchParams.get('fs')).toBe('cfc=1');
+    expect(url.searchParams.get('sort')).toBe('price_a');
   });
 });
 

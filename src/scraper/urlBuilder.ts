@@ -92,9 +92,19 @@ function encodeCabinEnum(cabin: CabinClass): number {
   }
 }
 
+export interface SelectedGoogleLegInput {
+  origin: string;
+  destination: string;
+  date: string;
+  airline: string;
+  flightNumber: string;
+}
+
 export interface BuildFlightsUrlOptions {
   excludeBasicEconomy?: boolean;
   departureDateOverride?: string;
+  returnDateOverride?: string | null;
+  selectedOutboundLegs?: SelectedGoogleLegInput[];
 }
 
 export function buildGoogleFlightsUrl(
@@ -104,6 +114,13 @@ export function buildGoogleFlightsUrl(
   const originAirports = normalizeAirportCodes(req.origin);
   const destAirports = normalizeAirportCodes(req.destination);
   const targetDate = options?.departureDateOverride ?? req.departureDate;
+  const resolvedReturnDate =
+    options?.returnDateOverride !== undefined
+      ? options.returnDateOverride?.trim() || null
+      : req.returnDate?.trim() || null;
+  const isRoundTrip = Boolean(resolvedReturnDate);
+  const tripTypeEnum = isRoundTrip ? 1 : 2; // 1 = Round-trip, 2 = One-way
+
   const excludeBasic =
     options?.excludeBasicEconomy ??
     (req.cabinClass === 'economy' && req.fareTier === 'Standard');
@@ -123,6 +140,23 @@ export function buildGoogleFlightsUrl(
 
   const flightSliceParts: Uint8Array[] = [fieldString(2, targetDate)];
 
+  if (options?.selectedOutboundLegs && options.selectedOutboundLegs.length > 0) {
+    for (const sel of options.selectedOutboundLegs) {
+      flightSliceParts.push(
+        fieldBytes(
+          4,
+          concatBytes([
+            fieldString(1, sel.origin.trim().toUpperCase()),
+            fieldString(2, sel.date.trim() || targetDate),
+            fieldString(3, sel.destination.trim().toUpperCase()),
+            fieldString(5, sel.airline.trim().toUpperCase()),
+            fieldString(6, sel.flightNumber.trim().toUpperCase()),
+          ])
+        )
+      );
+    }
+  }
+
   for (const originCode of originAirports) {
     flightSliceParts.push(
       fieldBytes(13, concatBytes([fieldVarint(1, 1), fieldString(2, originCode)]))
@@ -137,9 +171,24 @@ export function buildGoogleFlightsUrl(
 
   const rootParts: Uint8Array[] = [
     fieldVarint(1, 28),
-    fieldVarint(2, 2), // One-way trip
+    fieldVarint(2, 2), // Search request type (always 2; trip type is field 19)
     fieldBytes(3, concatBytes(flightSliceParts)),
   ];
+
+  if (isRoundTrip && resolvedReturnDate) {
+    const returnSliceParts: Uint8Array[] = [fieldString(2, resolvedReturnDate)];
+    for (const destCode of destAirports) {
+      returnSliceParts.push(
+        fieldBytes(13, concatBytes([fieldVarint(1, 1), fieldString(2, destCode)]))
+      );
+    }
+    for (const originCode of originAirports) {
+      returnSliceParts.push(
+        fieldBytes(14, concatBytes([fieldVarint(1, 1), fieldString(2, originCode)]))
+      );
+    }
+    rootParts.push(fieldBytes(3, concatBytes(returnSliceParts)));
+  }
 
   // Google Flights tfs field 8 is a repeated Passenger enum (1 = Adult)
   for (let i = 0; i < adultCount; i++) {
@@ -165,7 +214,7 @@ export function buildGoogleFlightsUrl(
     rootParts.push(fieldVarint(25, 1));
   }
 
-  rootParts.push(fieldVarint(19, 2));
+  rootParts.push(fieldVarint(19, tripTypeEnum));
 
   const tfsToken = toBase64Url(concatBytes(rootParts));
   const url = new URL('https://www.google.com/travel/flights/search');

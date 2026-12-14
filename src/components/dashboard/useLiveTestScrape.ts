@@ -1,9 +1,9 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { buildKayakUrl } from '@/scraper/kayak/kayakUrlBuilder';
+import { addDaysToIsoDate, buildKayakUrl, diffCalendarDays } from '@/scraper/kayak/kayakUrlBuilder';
 import { buildGoogleFlightsUrl } from '@/scraper/urlBuilder';
-import type { CabinClass, FareTier, ScrapeRequest, ScrapeResponse, ScraperProvider } from '@/types';
+import type { CabinClass, FareTier, ScrapeRequest, ScrapeResponse, ScraperProvider, TripType } from '@/types';
 import type { ScrapeProgressState } from './ScrapeProgressToast';
 
 const IATA_CODE_REGEX = /^[A-Z]{3}$/;
@@ -11,8 +11,81 @@ const ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 
 export type TestProviderOption = 'auto' | ScraperProvider;
 
-export function defaultFutureDate(): string {
-  const future = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+export type DateFlexibilityOption =
+  | 'exact'
+  | 'pm1'
+  | 'pm2'
+  | 'pm3'
+  | 'before1'
+  | 'before2'
+  | 'before3'
+  | 'after1'
+  | 'after2'
+  | 'after3';
+
+export function expandDepartureDatesByFlexibility(
+  anchorDate: string,
+  flexibility: DateFlexibilityOption,
+  tripType: TripType = 'one_way'
+): string[] {
+  const cleanAnchor = anchorDate.trim();
+  if (!ISO_DATE_REGEX.test(cleanAnchor)) {
+    return [];
+  }
+  if (tripType === 'round_trip' || flexibility === 'exact') {
+    return [cleanAnchor];
+  }
+
+  let minOffset = 0;
+  let maxOffset = 0;
+  switch (flexibility) {
+    case 'pm1':
+      minOffset = -1;
+      maxOffset = 1;
+      break;
+    case 'pm2':
+      minOffset = -2;
+      maxOffset = 2;
+      break;
+    case 'pm3':
+      minOffset = -3;
+      maxOffset = 3;
+      break;
+    case 'after1':
+      minOffset = 0;
+      maxOffset = 1;
+      break;
+    case 'after2':
+      minOffset = 0;
+      maxOffset = 2;
+      break;
+    case 'before1':
+      minOffset = -1;
+      maxOffset = 0;
+      break;
+    case 'before2':
+      minOffset = -2;
+      maxOffset = 0;
+      break;
+    case 'before3':
+      minOffset = -3;
+      maxOffset = 0;
+      break;
+    case 'after3':
+      minOffset = 0;
+      maxOffset = 3;
+      break;
+  }
+
+  const out: string[] = [];
+  for (let offset = minOffset; offset <= maxOffset; offset++) {
+    out.push(addDaysToIsoDate(cleanAnchor, offset));
+  }
+  return out;
+}
+
+export function defaultFutureDate(daysAhead = 30): string {
+  const future = new Date(Date.now() + daysAhead * 24 * 60 * 60 * 1000);
   return future.toISOString().slice(0, 10);
 }
 
@@ -39,7 +112,9 @@ export function normalizeDepartureDates(dates: string[]): string[] {
 export function buildVerificationUrls(params: {
   origin: string;
   destination: string;
+  tripType?: TripType;
   departureDates: string[];
+  returnDate?: string;
   cabinClass: CabinClass;
   fareTier: FareTier;
   currency: string;
@@ -50,7 +125,9 @@ export function buildVerificationUrls(params: {
 }): { googleFlightsUrl: string | null; kayakUrl: string | null } {
   const parsedOrigin = parseAirportList(params.origin);
   const parsedDest = parseAirportList(params.destination);
+  const isRoundTrip = params.tripType === 'round_trip';
   const dates = normalizeDepartureDates(params.departureDates);
+  const cleanReturn = (params.returnDate ?? '').trim();
 
   if (
     parsedOrigin.codes.length === 0 ||
@@ -64,11 +141,26 @@ export function buildVerificationUrls(params: {
     return { googleFlightsUrl: null, kayakUrl: null };
   }
 
+  if (isRoundTrip) {
+    if (dates.length !== 1 || !ISO_DATE_REGEX.test(cleanReturn)) {
+      return { googleFlightsUrl: null, kayakUrl: null };
+    }
+    if (cleanReturn < dates[0]) {
+      return { googleFlightsUrl: null, kayakUrl: null };
+    }
+  } else if (
+    dates.length > 1 &&
+    diffCalendarDays(dates[0], dates[dates.length - 1]) > 6
+  ) {
+    return { googleFlightsUrl: null, kayakUrl: null };
+  }
+
   const req: ScrapeRequest = {
     origin: parsedOrigin.codes.length === 1 ? parsedOrigin.codes[0] : parsedOrigin.codes,
     destination: parsedDest.codes.length === 1 ? parsedDest.codes[0] : parsedDest.codes,
     departureDate: dates[0],
     departureDates: dates,
+    ...(isRoundTrip ? { returnDate: cleanReturn } : {}),
     cabinClass: params.cabinClass,
     fareTier: params.fareTier,
     currency: params.currency.trim().toUpperCase() || 'USD',
@@ -85,11 +177,17 @@ export function buildVerificationUrls(params: {
 }
 
 export function useLiveTestScrape(onScrapeCompleted: () => Promise<void>) {
+  const [tripType, setTripTypeState] = useState<TripType>('one_way');
   const [origin, setOrigin] = useState('DCA');
   const [destination, setDestination] = useState('LAX');
-  const [departureDates, setDepartureDates] = useState<string[]>(() => [
-    defaultFutureDate(),
-  ]);
+  const [departureDate, setDepartureDate] = useState<string>(() =>
+    defaultFutureDate(30)
+  );
+  const [dateFlexibility, setDateFlexibility] =
+    useState<DateFlexibilityOption>('exact');
+  const [returnDate, setReturnDate] = useState<string>(() =>
+    defaultFutureDate(37)
+  );
   const [cabinClass, setCabinClass] = useState<CabinClass>('economy');
   const [fareTier, setFareTier] = useState<FareTier>('Standard');
   const [currency, setCurrency] = useState('USD');
@@ -100,6 +198,8 @@ export function useLiveTestScrape(onScrapeCompleted: () => Promise<void>) {
   const [maxStops, setMaxStops] = useState<string>('');
   const [airline, setAirline] = useState('');
   const [flightNumber, setFlightNumber] = useState('');
+  const [returnAirline, setReturnAirline] = useState('');
+  const [returnFlightNumber, setReturnFlightNumber] = useState('');
   const [includeRaw, setIncludeRaw] = useState(false);
   const [lastRequestIncludedRaw, setLastRequestIncludedRaw] = useState(false);
   const [running, setRunning] = useState(false);
@@ -122,33 +222,28 @@ export function useLiveTestScrape(onScrapeCompleted: () => Promise<void>) {
     }, ms);
   };
 
-  const handleDateChange = (index: number, nextDate: string) => {
-    setDepartureDates((prev) =>
-      prev.map((d, i) => (i === index ? nextDate : d))
-    );
+  const setTripType = (next: TripType) => {
+    setTripTypeState(next);
   };
 
-  const handleAddDate = () => {
-    setDepartureDates((prev) => {
-      if (prev.length >= 7) return prev;
-      const seedDate = prev[prev.length - 1] || defaultFutureDate();
-      return [...prev, seedDate];
-    });
-  };
-
-  const handleRemoveDate = (index: number) => {
-    setDepartureDates((prev) => {
-      if (prev.length <= 1) return prev;
-      return prev.filter((_, i) => i !== index);
-    });
-  };
+  const resolvedDepartureDates = useMemo(
+    () =>
+      expandDepartureDatesByFlexibility(
+        departureDate,
+        dateFlexibility,
+        tripType
+      ),
+    [departureDate, dateFlexibility, tripType]
+  );
 
   const { googleFlightsUrl, kayakUrl } = useMemo(
     () =>
       buildVerificationUrls({
         origin,
         destination,
-        departureDates,
+        tripType,
+        departureDates: resolvedDepartureDates,
+        returnDate,
         cabinClass,
         fareTier,
         currency,
@@ -160,7 +255,9 @@ export function useLiveTestScrape(onScrapeCompleted: () => Promise<void>) {
     [
       origin,
       destination,
-      departureDates,
+      tripType,
+      resolvedDepartureDates,
+      returnDate,
       cabinClass,
       fareTier,
       currency,
@@ -180,7 +277,7 @@ export function useLiveTestScrape(onScrapeCompleted: () => Promise<void>) {
 
     const parsedOrigin = parseAirportList(origin);
     const parsedDest = parseAirportList(destination);
-    const normalizedDates = normalizeDepartureDates(departureDates);
+    const normalizedDates = normalizeDepartureDates(resolvedDepartureDates);
 
     if (parsedOrigin.codes.length === 0 || parsedOrigin.invalid.length > 0) {
       setError('Origin must be 1–8 comma-separated 3-letter IATA codes (e.g. DCA or DCA, IAD, BWI).');
@@ -198,17 +295,34 @@ export function useLiveTestScrape(onScrapeCompleted: () => Promise<void>) {
       setError('Destination supports at most 8 unique IATA airport codes.');
       return;
     }
-    if (normalizedDates.length === 0 || normalizedDates.length > 7) {
-      setError('Please select between 1 and 7 valid departure dates.');
+    if (normalizedDates.length === 0) {
+      setError('Please select a valid YYYY-MM-DD departure date.');
       return;
     }
 
-    const routeLabel = `${parsedOrigin.codes.join(',')} → ${parsedDest.codes.join(',')}`;
+    const cleanReturnDate = returnDate.trim();
+    if (tripType === 'round_trip') {
+      if (!ISO_DATE_REGEX.test(cleanReturnDate)) {
+        setError('Please select a valid YYYY-MM-DD return date.');
+        return;
+      }
+      const latestDep = normalizedDates[normalizedDates.length - 1];
+      if (cleanReturnDate < latestDep) {
+        setError(
+          `Return date (${cleanReturnDate}) must be on or after departure date (${latestDep}).`
+        );
+        return;
+      }
+    }
+
+    const arrow = tripType === 'round_trip' ? '↔' : '→';
+    const routeLabel = `${parsedOrigin.codes.join(',')} ${arrow} ${parsedDest.codes.join(',')}`;
     const payload: Record<string, unknown> = {
       origin: parsedOrigin.codes.length === 1 ? parsedOrigin.codes[0] : parsedOrigin.codes,
       destination: parsedDest.codes.length === 1 ? parsedDest.codes[0] : parsedDest.codes,
       departureDate: normalizedDates[0],
       ...(normalizedDates.length > 1 ? { departureDates: normalizedDates } : {}),
+      ...(tripType === 'round_trip' ? { returnDate: cleanReturnDate } : {}),
       cabinClass,
       fareTier,
       currency: currency.trim().toUpperCase() || 'USD',
@@ -232,11 +346,26 @@ export function useLiveTestScrape(onScrapeCompleted: () => Promise<void>) {
     if (cleanFlight) {
       payload.flightNumber = cleanFlight;
     }
+    if (tripType === 'round_trip') {
+      const cleanRetCarrier = returnAirline.trim().toUpperCase();
+      if (cleanRetCarrier) {
+        payload.returnAirline = cleanRetCarrier;
+      }
+      const cleanRetFlight = returnFlightNumber
+        .trim()
+        .toUpperCase()
+        .replace(/\s+/g, '');
+      if (cleanRetFlight) {
+        payload.returnFlightNumber = cleanRetFlight;
+      }
+    }
 
-    const dateDesc =
+    const depDesc =
       normalizedDates.length > 1
         ? `${normalizedDates.length} dates (${normalizedDates[0]}..${normalizedDates[normalizedDates.length - 1]})`
         : normalizedDates[0];
+    const dateDesc =
+      tripType === 'round_trip' ? `${depDesc} ↔ ${cleanReturnDate}` : depDesc;
 
     setRunning(true);
     setError(null);
@@ -312,14 +441,19 @@ export function useLiveTestScrape(onScrapeCompleted: () => Promise<void>) {
   }
 
   return {
+    tripType,
+    setTripType,
     origin,
     setOrigin,
     destination,
     setDestination,
-    departureDates,
-    handleDateChange,
-    handleAddDate,
-    handleRemoveDate,
+    departureDate,
+    setDepartureDate,
+    dateFlexibility,
+    setDateFlexibility,
+    resolvedDepartureDates,
+    returnDate,
+    setReturnDate,
     cabinClass,
     setCabinClass,
     fareTier,
@@ -340,6 +474,10 @@ export function useLiveTestScrape(onScrapeCompleted: () => Promise<void>) {
     setAirline,
     flightNumber,
     setFlightNumber,
+    returnAirline,
+    setReturnAirline,
+    returnFlightNumber,
+    setReturnFlightNumber,
     includeRaw,
     setIncludeRaw,
     lastRequestIncludedRaw,

@@ -1,4 +1,4 @@
-import type { KayakProviderTier, RouteItinerary, RouteSegment, ScrapeRequest } from '@/types';
+import type { KayakProviderTier, ReturnFlightSlice, RouteItinerary, RouteSegment, ScrapeRequest } from '@/types';
 import { cleanFlightNumber, normalizeAirlineCode, resolveAirlineName } from '@/utils/airline';
 import { filterValidItineraries } from '../itineraryValidator';
 import { classifyKayakProvider, KAYAK_TIER_PRIORITY } from './kayakProviderClassifier';
@@ -13,9 +13,17 @@ interface KayakOptionCandidate {
   totalPrice: number;
 }
 
+interface ResolvedKayakLegSlice {
+  slice: ReturnFlightSlice;
+  departureDate: string;
+  flightDesignator: string;
+  isCodeshare: boolean;
+}
+
 interface ParsedKayakItem {
   itinerary: RouteItinerary;
   flightDesignator: string;
+  returnFlightDesignator: string | null;
   tierRank: number;
   isCodeshare: boolean;
 }
@@ -112,6 +120,206 @@ function extractPriceNumber(priceObj: unknown): number | null {
 export interface ParseKayakPollOptions {
   enabledTiers: Set<KayakProviderTier>;
   allowedDates?: Set<string>;
+  allowedReturnDate?: string | null;
+}
+
+function resolveKayakLegSlice(params: {
+  resLegs: unknown[];
+  legFarings: Array<Record<string, unknown>>;
+  legIndex: number;
+  legsById: ReadonlyMap<string, Record<string, unknown>>;
+  segmentsById: ReadonlyMap<string, Record<string, unknown>>;
+  airlinesMap: ReadonlyMap<string, string>;
+  fallbackOrigin: string;
+  fallbackDestination: string;
+}): ResolvedKayakLegSlice | null {
+  const {
+    resLegs,
+    legFarings,
+    legIndex,
+    legsById,
+    segmentsById,
+    airlinesMap,
+    fallbackOrigin,
+    fallbackDestination,
+  } = params;
+
+  const legRef = resLegs.length > legIndex ? resLegs[legIndex] : null;
+  const faringEntry = legFarings[legIndex];
+  const faringLegId =
+    typeof faringEntry?.legId === 'string' ? String(faringEntry.legId) : null;
+  const legId =
+    typeof legRef === 'string'
+      ? legRef
+      : legRef &&
+          typeof legRef === 'object' &&
+          typeof (legRef as Record<string, unknown>).id === 'string'
+        ? String((legRef as Record<string, unknown>).id)
+        : faringLegId;
+
+  const legObj =
+    (legId ? legsById.get(legId) : undefined) ??
+    (legRef &&
+    typeof legRef === 'object' &&
+    Array.isArray((legRef as Record<string, unknown>).segments)
+      ? (legRef as Record<string, unknown>)
+      : null);
+
+  if (!legObj) return null;
+
+  const segRefs = Array.isArray(legObj.segments) ? legObj.segments : [];
+  const resolvedRawSegments: Array<Record<string, unknown>> = [];
+
+  for (const s of segRefs) {
+    if (typeof s === 'string') {
+      const seg = segmentsById.get(s);
+      if (seg) resolvedRawSegments.push(seg);
+    } else if (s && typeof s === 'object') {
+      const sObj = s as Record<string, unknown>;
+      if (typeof sObj.id === 'string' && segmentsById.has(sObj.id)) {
+        resolvedRawSegments.push(segmentsById.get(sObj.id)!);
+      } else if (sObj.airline || sObj.flightNumber) {
+        resolvedRawSegments.push(sObj);
+      }
+    }
+  }
+
+  if (
+    resolvedRawSegments.length === 0 &&
+    Array.isArray(faringEntry?.segmentFarings)
+  ) {
+    const segmentFarings = faringEntry.segmentFarings as Array<
+      Record<string, unknown>
+    >;
+    for (const sf of segmentFarings) {
+      if (typeof sf?.segmentId === 'string' && segmentsById.has(sf.segmentId)) {
+        resolvedRawSegments.push(segmentsById.get(sf.segmentId)!);
+      }
+    }
+  }
+
+  const routeSegments: RouteSegment[] = [];
+  const designators: string[] = [];
+  const layoverAirports: string[] = [];
+  let primaryCarrier = 'XX';
+  let primaryFlightNumber = '';
+  let isCodeshare = false;
+
+  for (let i = 0; i < resolvedRawSegments.length; i++) {
+    const seg = resolvedRawSegments[i];
+    const rawCarrier = String(
+      seg.airline ?? seg.carrier ?? seg.airlineCode ?? 'XX'
+    );
+    const carrier = normalizeAirlineCode(rawCarrier);
+    const num = cleanFlightNumber(
+      String(seg.flightNumber ?? seg.number ?? ''),
+      carrier
+    );
+
+    if (primaryCarrier === 'XX' && carrier !== 'XX') {
+      primaryCarrier = carrier;
+      primaryFlightNumber = num;
+    }
+
+    if (
+      typeof seg.operationalDisplay === 'string' &&
+      seg.operationalDisplay.trim()
+    ) {
+      const carrierName = String(airlinesMap.get(carrier) ?? '').toLowerCase();
+      const opName = seg.operationalDisplay.toLowerCase();
+      if (carrierName && !opName.includes(carrierName)) {
+        isCodeshare = true;
+      }
+    }
+
+    const segOrigin = String(seg.origin ?? '').trim().toUpperCase();
+    const segDestination = String(seg.destination ?? '').trim().toUpperCase();
+    const segDepTime = normalizeTimestamp(seg.departure ?? seg.departureTime);
+    const segArrTime = normalizeTimestamp(seg.arrival ?? seg.arrivalTime);
+    const segDuration = Math.max(
+      0,
+      Math.round(Number(seg.duration ?? seg.durationMinutes ?? 0) || 0)
+    );
+
+    routeSegments.push({
+      airline: carrier,
+      flightNumber: num,
+      origin: segOrigin,
+      destination: segDestination,
+      departureTime: segDepTime,
+      arrivalTime: segArrTime,
+      durationMinutes: segDuration,
+    });
+
+    designators.push(`${carrier}${num}`);
+    if (i < resolvedRawSegments.length - 1 && segDestination) {
+      layoverAirports.push(segDestination);
+    }
+  }
+
+  const firstSeg = routeSegments[0];
+  const lastSeg = routeSegments[routeSegments.length - 1];
+
+  const origin = String(
+    legObj.origin ?? firstSeg?.origin ?? fallbackOrigin ?? ''
+  )
+    .trim()
+    .toUpperCase();
+  const destination = String(
+    legObj.destination ?? lastSeg?.destination ?? fallbackDestination ?? ''
+  )
+    .trim()
+    .toUpperCase();
+
+  const durationMinutes = Math.max(
+    0,
+    Math.round(Number(legObj.duration ?? legObj.durationMinutes ?? 0) || 0)
+  );
+  const stops =
+    typeof legObj.stops === 'number'
+      ? Math.max(0, Math.round(legObj.stops))
+      : Math.max(0, routeSegments.length - 1);
+
+  const departureTime = normalizeTimestamp(
+    legObj.departure ?? legObj.departureTime ?? firstSeg?.departureTime
+  );
+  const arrivalTime = normalizeTimestamp(
+    legObj.arrival ?? legObj.arrivalTime ?? lastSeg?.arrivalTime
+  );
+  const departureDate = /^\d{4}-\d{2}-\d{2}/.test(departureTime)
+    ? departureTime.slice(0, 10)
+    : '';
+
+  const maxLayoverMinutes = calculateMaxLayoverMinutes(
+    routeSegments,
+    stops,
+    durationMinutes
+  );
+
+  return {
+    slice: {
+      airline: primaryCarrier,
+      airlineName: resolveAirlineName(
+        primaryCarrier,
+        airlinesMap.get(primaryCarrier)
+      ),
+      flightNumber: primaryFlightNumber,
+      origin,
+      destination,
+      departureTime,
+      arrivalTime,
+      duration: formatDuration(durationMinutes),
+      durationMinutes,
+      stops,
+      isNonstop: stops === 0,
+      layoverAirports,
+      maxLayoverMinutes,
+      ...(routeSegments.length > 0 ? { legs: routeSegments } : {}),
+    },
+    departureDate,
+    flightDesignator: designators.join('/') || primaryCarrier,
+    isCodeshare,
+  };
 }
 
 export function parseKayakPollPayloads(
@@ -301,202 +509,99 @@ export function parseKayakPollPayloads(
     const winningOption = matchingOptions[0];
 
     const resLegs = Array.isArray(res.legs) ? res.legs : [];
-    const legRef = resLegs.length > 0 ? resLegs[0] : null;
-    const faringLegId =
-      typeof winningOption.legFarings[0]?.legId === 'string'
-        ? String(winningOption.legFarings[0].legId)
-        : null;
-    const legId =
-      typeof legRef === 'string'
-        ? legRef
-        : legRef && typeof legRef === 'object' && typeof (legRef as Record<string, unknown>).id === 'string'
-          ? String((legRef as Record<string, unknown>).id)
-          : faringLegId;
+    const outboundResolved = resolveKayakLegSlice({
+      resLegs,
+      legFarings: winningOption.legFarings,
+      legIndex: 0,
+      legsById,
+      segmentsById,
+      airlinesMap,
+      fallbackOrigin,
+      fallbackDestination,
+    });
 
-    const legObj =
-      (legId ? legsById.get(legId) : undefined) ??
-      (legRef &&
-      typeof legRef === 'object' &&
-      Array.isArray((legRef as Record<string, unknown>).segments)
-        ? (legRef as Record<string, unknown>)
-        : null);
-
-    if (!legObj) continue;
-
-    const segRefs = Array.isArray(legObj.segments) ? legObj.segments : [];
-    let resolvedRawSegments: Array<Record<string, unknown>> = [];
-
-    for (const s of segRefs) {
-      if (typeof s === 'string') {
-        const seg = segmentsById.get(s);
-        if (seg) resolvedRawSegments.push(seg);
-      } else if (s && typeof s === 'object') {
-        const sObj = s as Record<string, unknown>;
-        if (typeof sObj.id === 'string' && segmentsById.has(sObj.id)) {
-          resolvedRawSegments.push(segmentsById.get(sObj.id)!);
-        } else if (sObj.airline || sObj.flightNumber) {
-          resolvedRawSegments.push(sObj);
-        }
-      }
-    }
-
-    if (
-      resolvedRawSegments.length === 0 &&
-      Array.isArray(winningOption.legFarings[0]?.segmentFarings)
-    ) {
-      const segmentFarings = winningOption.legFarings[0]
-        .segmentFarings as Array<Record<string, unknown>>;
-      for (const sf of segmentFarings) {
-        if (typeof sf?.segmentId === 'string' && segmentsById.has(sf.segmentId)) {
-          resolvedRawSegments.push(segmentsById.get(sf.segmentId)!);
-        }
-      }
-    }
-
-    const routeSegments: RouteSegment[] = [];
-    const designators: string[] = [];
-    const layoverAirports: string[] = [];
-    let primaryCarrier = 'XX';
-    let primaryFlightNumber = '';
-    let isCodeshare = false;
-
-    for (let i = 0; i < resolvedRawSegments.length; i++) {
-      const seg = resolvedRawSegments[i];
-      const rawCarrier = String(
-        seg.airline ?? seg.carrier ?? seg.airlineCode ?? 'XX'
-      );
-      const carrier = normalizeAirlineCode(rawCarrier);
-      const num = cleanFlightNumber(
-        String(seg.flightNumber ?? seg.number ?? ''),
-        carrier
-      );
-
-      if (primaryCarrier === 'XX' && carrier !== 'XX') {
-        primaryCarrier = carrier;
-        primaryFlightNumber = num;
-      }
-
-      if (typeof seg.operationalDisplay === 'string' && seg.operationalDisplay.trim()) {
-        const carrierName = String(airlinesMap.get(carrier) ?? '').toLowerCase();
-        const opName = seg.operationalDisplay.toLowerCase();
-        if (carrierName && !opName.includes(carrierName)) {
-          isCodeshare = true;
-        }
-      }
-
-      const segOrigin = String(seg.origin ?? '').trim().toUpperCase();
-      const segDestination = String(seg.destination ?? '').trim().toUpperCase();
-      const segDepTime = normalizeTimestamp(seg.departure ?? seg.departureTime);
-      const segArrTime = normalizeTimestamp(seg.arrival ?? seg.arrivalTime);
-      const segDuration = Math.max(
-        0,
-        Math.round(Number(seg.duration ?? seg.durationMinutes ?? 0) || 0)
-      );
-
-      routeSegments.push({
-        airline: carrier,
-        flightNumber: num,
-        origin: segOrigin,
-        destination: segDestination,
-        departureTime: segDepTime,
-        arrivalTime: segArrTime,
-        durationMinutes: segDuration,
-      });
-
-      designators.push(`${carrier}${num}`);
-      if (i < resolvedRawSegments.length - 1 && segDestination) {
-        layoverAirports.push(segDestination);
-      }
-    }
-
-    const firstSeg = routeSegments[0];
-    const lastSeg = routeSegments[routeSegments.length - 1];
-
-    const origin = String(
-      legObj.origin ?? firstSeg?.origin ?? fallbackOrigin ?? ''
-    )
-      .trim()
-      .toUpperCase();
-    const destination = String(
-      legObj.destination ?? lastSeg?.destination ?? fallbackDestination ?? ''
-    )
-      .trim()
-      .toUpperCase();
-
-    const durationMinutes = Math.max(
-      0,
-      Math.round(Number(legObj.duration ?? legObj.durationMinutes ?? 0) || 0)
-    );
-    const stops =
-      typeof legObj.stops === 'number'
-        ? Math.max(0, Math.round(legObj.stops))
-        : Math.max(0, routeSegments.length - 1);
-
-    const departureTime = normalizeTimestamp(
-      legObj.departure ?? legObj.departureTime ?? firstSeg?.departureTime
-    );
-    const arrivalTime = normalizeTimestamp(
-      legObj.arrival ?? legObj.arrivalTime ?? lastSeg?.arrivalTime
-    );
-    const departureDate = /^\d{4}-\d{2}-\d{2}/.test(departureTime)
-      ? departureTime.slice(0, 10)
-      : '';
+    if (!outboundResolved) continue;
 
     if (
       options.allowedDates &&
-      (!departureDate || !options.allowedDates.has(departureDate))
+      (!outboundResolved.departureDate ||
+        !options.allowedDates.has(outboundResolved.departureDate))
     ) {
       continue;
     }
 
-    const maxLayoverMinutes = calculateMaxLayoverMinutes(
-      routeSegments,
-      stops,
-      durationMinutes
-    );
+    const expectedReturnDate =
+      options.allowedReturnDate?.trim() || req.returnDate?.trim() || null;
+    let returnResolved: ResolvedKayakLegSlice | null = null;
 
+    if (expectedReturnDate) {
+      returnResolved = resolveKayakLegSlice({
+        resLegs,
+        legFarings: winningOption.legFarings,
+        legIndex: 1,
+        legsById,
+        segmentsById,
+        airlinesMap,
+        fallbackOrigin: fallbackDestination,
+        fallbackDestination: fallbackOrigin,
+      });
+
+      if (
+        !returnResolved ||
+        returnResolved.departureDate !== expectedReturnDate
+      ) {
+        continue;
+      }
+    }
+
+    const outSlice = outboundResolved.slice;
     const itinerary: RouteItinerary = {
-      airline: primaryCarrier,
-      airlineName: resolveAirlineName(
-        primaryCarrier,
-        airlinesMap.get(primaryCarrier)
-      ),
-      flightNumber: primaryFlightNumber,
-      origin,
-      destination,
+      airline: outSlice.airline,
+      airlineName: outSlice.airlineName,
+      flightNumber: outSlice.flightNumber,
+      origin: outSlice.origin,
+      destination: outSlice.destination,
       price: winningOption.perPersonPrice,
       totalPrice: winningOption.totalPrice,
-      departureTime,
-      arrivalTime,
-      duration: formatDuration(durationMinutes),
-      durationMinutes,
-      stops,
-      isNonstop: stops === 0,
-      layoverAirports,
-      maxLayoverMinutes,
+      departureTime: outSlice.departureTime,
+      arrivalTime: outSlice.arrivalTime,
+      duration: outSlice.duration,
+      durationMinutes: outSlice.durationMinutes,
+      stops: outSlice.stops,
+      isNonstop: outSlice.isNonstop,
+      layoverAirports: outSlice.layoverAirports,
+      maxLayoverMinutes: outSlice.maxLayoverMinutes,
       provider: 'kayak',
       bookingProvider: winningOption.providerName,
       bookingProviderTier: winningOption.tier,
-      ...(routeSegments.length > 0 ? { legs: routeSegments } : {}),
+      ...(outSlice.legs ? { legs: outSlice.legs } : {}),
+      ...(returnResolved ? { returnSlice: returnResolved.slice } : {}),
     };
 
     parsedItems.push({
       itinerary,
-      flightDesignator: designators.join('/') || primaryCarrier,
+      flightDesignator: outboundResolved.flightDesignator,
+      returnFlightDesignator: returnResolved?.flightDesignator ?? null,
       tierRank: winningOption.tierRank,
-      isCodeshare,
+      isCodeshare:
+        outboundResolved.isCodeshare || Boolean(returnResolved?.isCodeshare),
     });
   }
 
   // Layer 2 Physical-Flight Deduplication:
-  // Collapse identical physical flights across codeshares/OTAs while preserving codeshares[]
+  // Collapse identical physical flights (outbound + optional returnSlice) across codeshares/OTAs while preserving codeshares[]
   const physicalGroups = new Map<
     string,
-    { best: ParsedKayakItem; codeshares: Set<string> }
+    {
+      best: ParsedKayakItem;
+      codeshares: Set<string>;
+      returnCodeshares: Set<string>;
+    }
   >();
 
   for (const item of parsedItems) {
     const it = item.itinerary;
+    const ret = it.returnSlice;
     const physicalKey = [
       it.origin,
       it.destination,
@@ -504,18 +609,32 @@ export function parseKayakPollPayloads(
       it.arrivalTime,
       it.stops,
       it.layoverAirports.join(','),
+      ret?.origin ?? '',
+      ret?.destination ?? '',
+      ret?.departureTime ?? '',
+      ret?.arrivalTime ?? '',
+      ret ? String(ret.stops) : '',
+      ret ? ret.layoverAirports.join(',') : '',
     ].join('|');
 
     const existing = physicalGroups.get(physicalKey);
     if (!existing) {
+      const returnCodeshares = new Set<string>();
+      if (item.returnFlightDesignator) {
+        returnCodeshares.add(item.returnFlightDesignator);
+      }
       physicalGroups.set(physicalKey, {
         best: item,
         codeshares: new Set([item.flightDesignator]),
+        returnCodeshares,
       });
       continue;
     }
 
     existing.codeshares.add(item.flightDesignator);
+    if (item.returnFlightDesignator) {
+      existing.returnCodeshares.add(item.returnFlightDesignator);
+    }
 
     const itemIsBetter =
       item.itinerary.price < existing.best.itinerary.price ||
@@ -535,9 +654,24 @@ export function parseKayakPollPayloads(
     const aliases = Array.from(group.codeshares).filter(
       (code) => code !== group.best.flightDesignator
     );
+    const returnAliases = group.best.returnFlightDesignator
+      ? Array.from(group.returnCodeshares).filter(
+          (code) => code !== group.best.returnFlightDesignator
+        )
+      : [];
+
+    const baseItinerary = group.best.itinerary;
     deduped.push({
-      ...group.best.itinerary,
+      ...baseItinerary,
       ...(aliases.length > 0 ? { codeshares: aliases } : {}),
+      ...(baseItinerary.returnSlice
+        ? {
+            returnSlice: {
+              ...baseItinerary.returnSlice,
+              ...(returnAliases.length > 0 ? { codeshares: returnAliases } : {}),
+            },
+          }
+        : {}),
     });
   }
 

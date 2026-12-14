@@ -68,7 +68,7 @@ export function exportBackupJson(
   if (scopes.logs) {
     const logRows = db
       .prepare(
-        `SELECT provider, route, flightNumber, departureDate, cabinClass, fareTier,
+        `SELECT provider, route, flightNumber, departureDate, returnDate, cabinClass, fareTier,
                 passengers, carryOnBags, checkedBags, status,
                 statusCode, itineraryCount, lowestPrice, currency, errorMessage,
                 durationMs, queriedAt

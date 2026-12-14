@@ -222,7 +222,11 @@ async function runSingleDateGoogleProbe(session, singleDateOpts) {
 
   const onResponse = async (res) => {
     const rUrl = res.url();
-    if (!rUrl.includes('GetShoppingResults')) return;
+    const isShopping = rUrl.includes('GetShoppingResults');
+    const isFrontendData =
+      rUrl.includes('/_/FlightsFrontendUi/data/') &&
+      !/GetCalendar|PriceInsights|Explore|Autocomplete|Location/i.test(rUrl);
+    if (!isShopping && !isFrontendData) return;
     try {
       const txt = await res.text();
       if (txt && txt.length > 100 && !txt.includes('ErrorResponse')) {
@@ -257,12 +261,48 @@ async function runSingleDateGoogleProbe(session, singleDateOpts) {
 
     const html = await page.content();
     const ds1 = extractDs1FromHtml(html);
+    if (singleDateOpts.dumpRaw) {
+      let ds1Summary = 'null';
+      if (ds1) {
+        try {
+          const parsedDs1 = JSON.parse(ds1);
+          ds1Summary = Array.isArray(parsedDs1)
+            ? `Array(len=${parsedDs1.length}) childLens=[${parsedDs1
+                .slice(0, 8)
+                .map((c) => (Array.isArray(c) ? `arr(${c.length})` : typeof c))
+                .join(', ')}]`
+            : typeof parsedDs1;
+        } catch {
+          ds1Summary = `unparsed(len=${ds1.length})`;
+        }
+      }
+      const mainSnippet = await page
+        .evaluate(() => (document.querySelector('div[role="main"]')?.innerText || document.body?.innerText || '').slice(0, 500))
+        .catch(() => '');
+      console.log(`  [Google Round-Trip Diag] ds1=${ds1Summary}`);
+      console.log(`  [Google Round-Trip Main Snippet] ${JSON.stringify(mainSnippet)}`);
+    }
     const candidatePayloads = [...shoppingPayloads];
     if (!capabilities.triggeredUiBagUpdate && ds1) {
       candidatePayloads.push(ds1);
     }
 
-    const itineraries = parseGooglePayloads(candidatePayloads, singleDateOpts);
+    const parseOpts =
+      singleDateOpts.returnDate &&
+      Array.isArray(singleDateOpts.outboundLegs) &&
+      singleDateOpts.outboundLegs.length > 0
+        ? {
+            ...singleDateOpts,
+            origin: singleDateOpts.destination,
+            destination: singleDateOpts.origin,
+            departureDate: singleDateOpts.returnDate,
+          }
+        : singleDateOpts;
+    const itineraries = parseGooglePayloads(candidatePayloads, parseOpts);
+    const cardCount = await page
+      .locator('div[role="main"] ul.Rk10dc > li')
+      .count()
+      .catch(() => 0);
     const blockState = await inspectPageBlockState(
       page,
       'google',
@@ -270,15 +310,60 @@ async function runSingleDateGoogleProbe(session, singleDateOpts) {
       itineraries.length > 0
     );
 
+    let step2 = null;
+    if (
+      singleDateOpts.returnDate &&
+      singleDateOpts.googleSelectOutbound !== undefined &&
+      !blockState.blocked
+    ) {
+      const cards = page.locator('div[role="main"] ul.Rk10dc > li');
+      const targetIdx = singleDateOpts.googleSelectOutbound;
+      if (targetIdx < cardCount) {
+        const preStep2Count = shoppingPayloads.length;
+        await cards.nth(targetIdx).click({ timeout: 5000 }).catch(() => null);
+        await page
+          .waitForResponse(
+            (res) => res.url().includes('GetShoppingResults') && res.status() === 200,
+            { timeout: 12000 }
+          )
+          .catch(() => null);
+        await page.waitForTimeout(singleDateOpts.settleMs);
+
+        const step2Payloads = shoppingPayloads.slice(preStep2Count);
+        const step2Url = page.url();
+        const returnItineraries = parseGooglePayloads(step2Payloads, {
+          ...singleDateOpts,
+          origin: singleDateOpts.destination,
+          destination: singleDateOpts.origin,
+          departureDate: singleDateOpts.returnDate,
+        });
+
+        step2 = {
+          selectedIndex: targetIdx,
+          url: step2Url,
+          shoppingChunkCount: step2Payloads.length,
+          returnItineraries,
+          rawSample: singleDateOpts.dumpRaw
+            ? step2Payloads.slice(0, 2).map((p) => p.slice(0, 60000))
+            : null,
+        };
+      }
+    }
+
     return {
       departureDate: singleDateOpts.departureDate,
       url,
+      finalUrl: page.url(),
       httpStatus,
+      cardCount,
+      shoppingChunkCount: shoppingPayloads.length,
+      hasDs1: Boolean(ds1),
       durationMs: Date.now() - startedAt,
       blocked: blockState.blocked,
       blockReason: blockState.reason,
       capabilities,
       itineraries,
+      step2,
       rawDump: singleDateOpts.dumpRaw
         ? {
             departureDate: singleDateOpts.departureDate,
@@ -288,6 +373,7 @@ async function runSingleDateGoogleProbe(session, singleDateOpts) {
             shoppingChunkCount: shoppingPayloads.length,
             hasDs1: Boolean(ds1),
             samplePayloads: candidatePayloads.slice(0, 2).map((p) => p.slice(0, 60000)),
+            step2,
           }
         : null,
     };
@@ -350,14 +436,19 @@ export async function runGoogleResearchProbe(session, opts) {
   return {
     provider: 'google',
     url: firstRun.url,
+    finalUrl: firstRun.finalUrl,
     urls: runs.map((r) => r.url),
     navigationsRun: runs.length,
     httpStatus: lastRun.httpStatus,
+    cardCount: firstRun.cardCount,
+    shoppingChunkCount: firstRun.shoppingChunkCount,
+    hasDs1: firstRun.hasDs1,
     durationMs: Date.now() - overallStartedAt,
     blocked: Boolean(blockedRun),
     blockReason: blockedRun?.blockReason ?? null,
     capabilities: combinedCapabilities,
     itineraries: mergedItineraries,
+    step2: firstRun.step2 ?? null,
     perDateSummary: summarizeItinerariesByDate(requestedDates, mergedItineraries),
     rawDump: opts.dumpRaw
       ? {

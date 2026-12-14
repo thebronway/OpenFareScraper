@@ -60,6 +60,7 @@ export interface BackupScrapeLogEntry {
   route: string;
   flightNumber: string | null;
   departureDate: string;
+  returnDate?: string | null;
   cabinClass: string;
   fareTier: string;
   passengers?: number;

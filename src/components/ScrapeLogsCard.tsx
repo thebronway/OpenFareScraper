@@ -78,10 +78,13 @@ export function ScrapeLogsCard({
                 const carryOn = log.carryOnBags ?? 0;
                 const checked = log.checkedBags ?? 0;
                 const datesList = log.departureDate.split(',').filter(Boolean);
-                const dateLabel =
+                const depLabel =
                   datesList.length > 1
                     ? `${datesList[0]} (+${datesList.length - 1}d)`
                     : log.departureDate;
+                const dateLabel = log.returnDate
+                  ? `${depLabel} ↔ ${log.returnDate}`
+                  : depLabel;
                 const metaSuffix = [
                   paxCount > 1 ? `${paxCount}p` : null,
                   carryOn > 0 ? `${carryOn}c` : null,

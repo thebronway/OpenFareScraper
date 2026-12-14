@@ -74,24 +74,57 @@ function encodeCabinEnum(cabin) {
 
 export function buildResearchGoogleUrl(opts) {
   const excludeBasic = opts.cabinClass === 'economy' && opts.fareTier === 'Standard';
-  const flightSliceParts = [fieldString(2, opts.departureDate)];
+  const isRoundTrip = Boolean(opts.returnDate);
+  const tripTypeEnum = isRoundTrip ? 1 : 2; // 1 = Round-trip, 2 = One-way
 
+  const outboundSliceParts = [fieldString(2, opts.departureDate)];
+  if (Array.isArray(opts.outboundLegs) && opts.outboundLegs.length > 0) {
+    for (const leg of opts.outboundLegs) {
+      outboundSliceParts.push(
+        fieldBytes(
+          4,
+          concatBytes([
+            fieldString(1, leg.origin),
+            fieldString(2, leg.date || opts.departureDate),
+            fieldString(3, leg.destination),
+            fieldString(5, leg.airline),
+            fieldString(6, leg.flightNumber),
+          ])
+        )
+      );
+    }
+  }
   for (const code of opts.origin) {
-    flightSliceParts.push(
+    outboundSliceParts.push(
       fieldBytes(13, concatBytes([fieldVarint(1, 1), fieldString(2, code)]))
     );
   }
   for (const code of opts.destination) {
-    flightSliceParts.push(
+    outboundSliceParts.push(
       fieldBytes(14, concatBytes([fieldVarint(1, 1), fieldString(2, code)]))
     );
   }
 
   const rootParts = [
     fieldVarint(1, 28),
-    fieldVarint(2, 2), // One-way
-    fieldBytes(3, concatBytes(flightSliceParts)),
+    fieldVarint(2, 2), // Search request type (always 2; trip type is field 19)
+    fieldBytes(3, concatBytes(outboundSliceParts)),
   ];
+
+  if (isRoundTrip) {
+    const returnSliceParts = [fieldString(2, opts.returnDate)];
+    for (const code of opts.destination) {
+      returnSliceParts.push(
+        fieldBytes(13, concatBytes([fieldVarint(1, 1), fieldString(2, code)]))
+      );
+    }
+    for (const code of opts.origin) {
+      returnSliceParts.push(
+        fieldBytes(14, concatBytes([fieldVarint(1, 1), fieldString(2, code)]))
+      );
+    }
+    rootParts.push(fieldBytes(3, concatBytes(returnSliceParts)));
+  }
 
   // Google Flights tfs field 8 is a repeated Passenger enum (1 = Adult)
   const adultCount = Math.max(1, Math.min(9, opts.adults || 1));
@@ -117,7 +150,7 @@ export function buildResearchGoogleUrl(opts) {
   if (excludeBasic) {
     rootParts.push(fieldVarint(25, 1));
   }
-  rootParts.push(fieldVarint(19, 2));
+  rootParts.push(fieldVarint(19, tripTypeEnum));
 
   const url = new URL('https://www.google.com/travel/flights/search');
   url.searchParams.set('tfs', toBase64Url(concatBytes(rootParts)));

@@ -58,8 +58,8 @@ export function mapKayakCabinSegment(cabin: CabinClass): string {
 }
 
 /**
- * Groups sorted YYYY-MM-DD departure dates into minimal KAYAK navigation plans
- * per v0.6.2 probe findings:
+ * Maps a validated 1–7 date set within a maximum 7-calendar-day (±3 day) span
+ * (`diff <= 6`) into a single KAYAK navigation plan:
  * - 1-day span (diff = 0): exact date
  * - 2-day span (diff = 1): `${start}-flexible-1day-after`
  * - 3-day span (diff = 2): `${start+1}-flexible-1day` (symmetric)
@@ -67,7 +67,6 @@ export function mapKayakCabinSegment(cabin: CabinClass): string {
  * - 5-day span (diff = 4): `${start+2}-flexible-2days` (symmetric)
  * - 6-day span (diff = 5): `${start+2}-flexible-3days` (symmetric)
  * - 7-day span (diff = 6): `${start+3}-flexible-3days` (symmetric)
- * Dates spanning more than 7 calendar days are greedily split into <=7-day windows.
  */
 export function buildKayakDatePlans(departureDates: string[]): KayakDatePlan[] {
   const sorted = Array.from(
@@ -78,58 +77,57 @@ export function buildKayakDatePlans(departureDates: string[]): KayakDatePlan[] {
     return [];
   }
 
-  const plans: KayakDatePlan[] = [];
-  let idx = 0;
+  const start = sorted[0];
+  const end = sorted[sorted.length - 1];
+  const diff = diffCalendarDays(start, end);
 
-  while (idx < sorted.length) {
-    const start = sorted[idx];
-    const windowDates = [start];
-    let nextIdx = idx + 1;
-
-    while (
-      nextIdx < sorted.length &&
-      diffCalendarDays(start, sorted[nextIdx]) <= 6
-    ) {
-      windowDates.push(sorted[nextIdx]);
-      nextIdx += 1;
-    }
-
-    const diff = diffCalendarDays(start, windowDates[windowDates.length - 1]);
-
-    if (diff === 0) {
-      plans.push({
-        dateSegment: start,
-        targetDates: windowDates,
-        strategy: 'exact',
-      });
-    } else if (diff === 1) {
-      plans.push({
-        dateSegment: `${start}-flexible-1day-after`,
-        targetDates: windowDates,
-        strategy: 'flexible-1day-after',
-      });
-    } else if (diff === 3) {
-      plans.push({
-        dateSegment: `${start}-flexible-3days-after`,
-        targetDates: windowDates,
-        strategy: 'flexible-3days-after',
-      });
-    } else {
-      const midpointOffset = Math.floor(diff / 2);
-      const radius = Math.ceil(diff / 2);
-      const midpointDate = addDaysToIsoDate(start, midpointOffset);
-      const suffix = radius === 1 ? '1day' : `${radius}days`;
-      plans.push({
-        dateSegment: `${midpointDate}-flexible-${suffix}`,
-        targetDates: windowDates,
-        strategy: `flexible-${suffix}`,
-      });
-    }
-
-    idx = nextIdx;
+  if (diff > 6) {
+    throw new Error(
+      `KAYAK flexible date windows support at most a 7-calendar-day (±3 day) span (got ${diff + 1} days from ${start} to ${end}).`
+    );
   }
 
-  return plans;
+  if (diff === 0) {
+    return [
+      {
+        dateSegment: start,
+        targetDates: sorted,
+        strategy: 'exact',
+      },
+    ];
+  }
+
+  if (diff === 1) {
+    return [
+      {
+        dateSegment: `${start}-flexible-1day-after`,
+        targetDates: sorted,
+        strategy: 'flexible-1day-after',
+      },
+    ];
+  }
+
+  if (diff === 3) {
+    return [
+      {
+        dateSegment: `${start}-flexible-3days-after`,
+        targetDates: sorted,
+        strategy: 'flexible-3days-after',
+      },
+    ];
+  }
+
+  const midpointOffset = Math.floor(diff / 2);
+  const radius = Math.ceil(diff / 2);
+  const midpointDate = addDaysToIsoDate(start, midpointOffset);
+  const suffix = radius === 1 ? '1day' : `${radius}days`;
+  return [
+    {
+      dateSegment: `${midpointDate}-flexible-${suffix}`,
+      targetDates: sorted,
+      strategy: `flexible-${suffix}`,
+    },
+  ];
 }
 
 export function buildKayakUrl(
@@ -151,6 +149,8 @@ export function buildKayakUrl(
     const plans = buildKayakDatePlans(requestedDates);
     dateSeg = plans[0]?.dateSegment ?? req.departureDate;
   }
+  const cleanReturnDate = req.returnDate?.trim();
+  const datePath = cleanReturnDate ? `${dateSeg}/${cleanReturnDate}` : dateSeg;
 
   const carryOnBags = Math.max(0, Math.min(1, Math.round(req.carryOnBags ?? 0)));
   const checkedBags = Math.max(0, Math.min(2, Math.round(req.checkedBags ?? 0)));
@@ -171,7 +171,7 @@ export function buildKayakUrl(
   }
 
   const url = new URL(
-    `https://www.kayak.com/flights/${originPart}-${destPart}/${dateSeg}/${cabinSeg}/${adultSeg}`
+    `https://www.kayak.com/flights/${originPart}-${destPart}/${datePath}/${cabinSeg}/${adultSeg}`
   );
   url.searchParams.set('sort', 'price_a');
   if (fsTokens.length > 0) {

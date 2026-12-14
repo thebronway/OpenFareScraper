@@ -290,6 +290,83 @@ const calendarDateSchema = z
     message: 'Date must be a valid YYYY-MM-DD calendar date.',
   });
 
+function parseCalendarDateUtcMs(isoDate: string): number {
+  const [y, m, d] = isoDate.split('-').map(Number);
+  return Date.UTC(y, m - 1, d);
+}
+
+function addCalendarDaysIso(isoDate: string, deltaDays: number): string {
+  const dt = new Date(parseCalendarDateUtcMs(isoDate) + deltaDays * 86_400_000);
+  const y = dt.getUTCFullYear();
+  const m = String(dt.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(dt.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function diffCalendarDaysIso(startIso: string, endIso: string): number {
+  return Math.round(
+    (parseCalendarDateUtcMs(endIso) - parseCalendarDateUtcMs(startIso)) /
+      86_400_000
+  );
+}
+
+function validateLegChain(
+  legs: Array<z.infer<typeof scrapeLegSchema>>,
+  allowedStartSet: Set<string>,
+  allowedEndSet: Set<string>,
+  maxStops: number | undefined,
+  pathPrefix: 'legs' | 'returnLegs',
+  labelPrefix: string,
+  startLabel: string,
+  endLabel: string,
+  ctx: z.RefinementCtx
+): void {
+  if (!allowedStartSet.has(legs[0].origin)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: `First ${labelPrefix} leg origin (${legs[0].origin}) must match requested ${startLabel}.`,
+      path: [pathPrefix, 0, 'origin'],
+    });
+  }
+
+  const lastLeg = legs[legs.length - 1];
+  if (!allowedEndSet.has(lastLeg.destination)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: `Final ${labelPrefix} leg destination (${lastLeg.destination}) must match requested ${endLabel}.`,
+      path: [pathPrefix, legs.length - 1, 'destination'],
+    });
+  }
+
+  if (maxStops !== undefined && maxStops < legs.length - 1) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: `maxStops (${maxStops}) cannot be less than required stops (${legs.length - 1}) for ${legs.length} ${labelPrefix} legs.`,
+      path: ['maxStops'],
+    });
+  }
+
+  for (let i = 0; i < legs.length; i++) {
+    if (legs[i].origin === legs[i].destination) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: `${labelPrefix} leg ${i + 1} origin and destination cannot be identical (${legs[i].origin}).`,
+        path: [pathPrefix, i, 'destination'],
+      });
+    }
+    if (
+      i < legs.length - 1 &&
+      legs[i].destination !== legs[i + 1].origin
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: `${labelPrefix} leg ${i + 1} destination (${legs[i].destination}) must match leg ${i + 2} origin (${legs[i + 1].origin}).`,
+        path: [pathPrefix, i + 1, 'origin'],
+      });
+    }
+  }
+}
+
 export const scrapeRequestSchema = z
   .object({
     origin: airportLocationSchema,
@@ -298,8 +375,12 @@ export const scrapeRequestSchema = z
     departureDates: z
       .array(calendarDateSchema)
       .min(1, 'At least 1 departure date is required.')
-      .max(7, 'At most 7 departure dates are supported per request.')
+      .max(7, 'At most 7 departure dates within a 7-day (±3 day) window are supported.')
       .optional(),
+    departureFlexDays: z
+      .union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)])
+      .optional(),
+    returnDate: calendarDateSchema.optional(),
     cabinClass: z
       .enum(['economy', 'premium_economy', 'business', 'first'])
       .default('economy'),
@@ -341,76 +422,170 @@ export const scrapeRequestSchema = z
       .min(2, 'At least 2 legs are required when specifying connecting legs.')
       .max(4, 'At most 4 legs are supported.')
       .optional(),
+    returnAirline: z
+      .string()
+      .trim()
+      .toUpperCase()
+      .regex(IATA_CARRIER_REGEX)
+      .optional(),
+    returnFlightNumber: z
+      .string()
+      .trim()
+      .toUpperCase()
+      .transform((val) => val.replace(/\s+/g, ''))
+      .pipe(z.string().regex(FLIGHT_NUMBER_LIST_REGEX))
+      .optional(),
+    returnLegs: z
+      .array(scrapeLegSchema)
+      .min(2, 'At least 2 return legs are required when specifying connecting return legs.')
+      .max(4, 'At most 4 return legs are supported.')
+      .optional(),
     includeRaw: z.boolean().default(false),
   })
   .superRefine((data, ctx) => {
-    if (!data.departureDate && (!data.departureDates || data.departureDates.length === 0)) {
+    const combinedDates = Array.from(
+      new Set([
+        ...(data.departureDates ?? []),
+        ...(data.departureDate ? [data.departureDate] : []),
+      ])
+    ).sort();
+
+    if (combinedDates.length === 0) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         message: 'Either departureDate or departureDates[] must be provided.',
         path: ['departureDate'],
       });
+      return;
     }
 
-    if (!data.legs || data.legs.length === 0) return;
+    if (data.departureFlexDays && data.departureFlexDays > 0) {
+      if (!data.departureDate || (data.departureDates && data.departureDates.length > 0)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message:
+            'departureFlexDays requires a single anchor departureDate and cannot be combined with departureDates[].',
+          path: ['departureFlexDays'],
+        });
+        return;
+      }
+      if (data.returnDate) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message:
+            'Flexible departure date windows (±1–3 days) are supported on one-way queries only.',
+          path: ['departureFlexDays'],
+        });
+        return;
+      }
+    }
+
+    if (data.returnDate) {
+      if (combinedDates.length > 1) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message:
+            'Round-trip queries require a single exact departureDate and exact returnDate (flexible date windows are supported on one-way queries only).',
+          path: ['departureDates'],
+        });
+      }
+
+      const exactDeparture = combinedDates[0];
+      if (data.returnDate < exactDeparture) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: `returnDate (${data.returnDate}) must be on or after departureDate (${exactDeparture}).`,
+          path: ['returnDate'],
+        });
+      }
+    } else {
+      if (combinedDates.length > 1) {
+        const spanDays = diffCalendarDaysIso(
+          combinedDates[0],
+          combinedDates[combinedDates.length - 1]
+        );
+        if (spanDays > 6) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: `One-way departureDates[] must fall within a maximum 7-calendar-day (±3 day) window (received ${spanDays + 1}-day span from ${combinedDates[0]} to ${combinedDates[combinedDates.length - 1]}).`,
+            path: ['departureDates'],
+          });
+        }
+      }
+
+      if (
+        data.returnAirline ||
+        data.returnFlightNumber ||
+        (data.returnLegs && data.returnLegs.length > 0)
+      ) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message:
+            'returnDate is required when returnAirline, returnFlightNumber, or returnLegs is specified.',
+          path: ['returnDate'],
+        });
+      }
+    }
 
     const originSet = new Set(
       Array.isArray(data.origin) ? data.origin : [data.origin]
     );
-    if (!originSet.has(data.legs[0].origin)) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: `First leg origin (${data.legs[0].origin}) must match requested origin.`,
-        path: ['legs', 0, 'origin'],
-      });
-    }
-
     const destSet = new Set(
       Array.isArray(data.destination) ? data.destination : [data.destination]
     );
-    const lastLeg = data.legs[data.legs.length - 1];
-    if (!destSet.has(lastLeg.destination)) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: `Final leg destination (${lastLeg.destination}) must match requested destination.`,
-        path: ['legs', data.legs.length - 1, 'destination'],
-      });
+
+    if (data.legs && data.legs.length > 0) {
+      validateLegChain(
+        data.legs,
+        originSet,
+        destSet,
+        data.maxStops,
+        'legs',
+        'outbound',
+        'origin',
+        'destination',
+        ctx
+      );
     }
 
-    if (data.maxStops !== undefined && data.maxStops < data.legs.length - 1) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: `maxStops (${data.maxStops}) cannot be less than required stops (${data.legs.length - 1}) for ${data.legs.length} legs.`,
-        path: ['maxStops'],
-      });
-    }
-
-    for (let i = 0; i < data.legs.length; i++) {
-      if (data.legs[i].origin === data.legs[i].destination) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message: `Leg ${i + 1} origin and destination cannot be identical (${data.legs[i].origin}).`,
-          path: ['legs', i, 'destination'],
-        });
-      }
-      if (
-        i < data.legs.length - 1 &&
-        data.legs[i].destination !== data.legs[i + 1].origin
-      ) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message: `Leg ${i + 1} destination (${data.legs[i].destination}) must match leg ${i + 2} origin (${data.legs[i + 1].origin}).`,
-          path: ['legs', i + 1, 'origin'],
-        });
-      }
+    if (data.returnLegs && data.returnLegs.length > 0) {
+      validateLegChain(
+        data.returnLegs,
+        destSet,
+        originSet,
+        data.maxStops,
+        'returnLegs',
+        'return',
+        'destination',
+        'origin',
+        ctx
+      );
     }
   })
   .transform((data) => {
-    const combinedDates = [
-      ...(data.departureDates ?? []),
-      ...(data.departureDate ? [data.departureDate] : []),
-    ];
-    const normalizedDates = Array.from(new Set(combinedDates)).sort().slice(0, 7);
+    let normalizedDates: string[];
+    if (
+      data.departureDate &&
+      data.departureFlexDays &&
+      data.departureFlexDays > 0
+    ) {
+      const expanded: string[] = [];
+      for (
+        let offset = -data.departureFlexDays;
+        offset <= data.departureFlexDays;
+        offset++
+      ) {
+        expanded.push(addCalendarDaysIso(data.departureDate, offset));
+      }
+      normalizedDates = expanded;
+    } else {
+      const combinedDates = [
+        ...(data.departureDates ?? []),
+        ...(data.departureDate ? [data.departureDate] : []),
+      ];
+      normalizedDates = Array.from(new Set(combinedDates)).sort().slice(0, 7);
+    }
+
     return {
       ...data,
       departureDate: data.departureDate ?? normalizedDates[0],

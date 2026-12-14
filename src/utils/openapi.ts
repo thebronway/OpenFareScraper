@@ -183,7 +183,7 @@ export function buildOpenApiSpec(serverUrl: string = DEFAULT_SERVER_URL) {
         post: {
           tags: ['Scraper'],
           summary:
-            'Execute a one-way multi-engine flight scrape query (Google Flights & KAYAK)',
+            'Execute a one-way or round-trip multi-engine flight scrape query (Google Flights & KAYAK)',
           requestBody: {
             required: true,
             content: {
@@ -219,7 +219,21 @@ export function buildOpenApiSpec(serverUrl: string = DEFAULT_SERVER_URL) {
                       type: 'array',
                       minItems: 1,
                       maxItems: 7,
+                      description:
+                        'One-way only when >1 date: 1–7 dates within a maximum 7-calendar-day (±3 day) window.',
                       items: { type: 'string', format: 'date' },
+                    },
+                    departureFlexDays: {
+                      type: 'integer',
+                      enum: [0, 1, 2, 3],
+                      description:
+                        'One-way convenience expander: expands single departureDate by ±N days (up to ±3 / 7 dates).',
+                    },
+                    returnDate: {
+                      type: 'string',
+                      format: 'date',
+                      description:
+                        'Exact return date (>= departureDate) for round-trip queries. Flexible date windows are one-way only.',
                     },
                     cabinClass: {
                       type: 'string',
@@ -258,6 +272,9 @@ export function buildOpenApiSpec(serverUrl: string = DEFAULT_SERVER_URL) {
                     airline: { type: 'string', pattern: '^[A-Z0-9]{2}$' },
                     flightNumber: { type: 'string' },
                     legs: { type: 'array', minItems: 2, maxItems: 4 },
+                    returnAirline: { type: 'string', pattern: '^[A-Z0-9]{2}$' },
+                    returnFlightNumber: { type: 'string' },
+                    returnLegs: { type: 'array', minItems: 2, maxItems: 4 },
                     includedAirlines: {
                       type: 'array',
                       maxItems: 20,

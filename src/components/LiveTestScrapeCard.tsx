@@ -34,14 +34,19 @@ export function LiveTestScrapeCard({
       <TestScrapeForm
         globalPaused={globalPaused}
         running={state.running}
+        tripType={state.tripType}
+        onTripTypeChange={state.setTripType}
         origin={state.origin}
         onOriginChange={state.setOrigin}
         destination={state.destination}
         onDestinationChange={state.setDestination}
-        departureDates={state.departureDates}
-        onDateChange={state.handleDateChange}
-        onAddDate={state.handleAddDate}
-        onRemoveDate={state.handleRemoveDate}
+        departureDate={state.departureDate}
+        onDepartureDateChange={state.setDepartureDate}
+        dateFlexibility={state.dateFlexibility}
+        onDateFlexibilityChange={state.setDateFlexibility}
+        resolvedDepartureDates={state.resolvedDepartureDates}
+        returnDate={state.returnDate}
+        onReturnDateChange={state.setReturnDate}
         cabinClass={state.cabinClass}
         onCabinClassChange={state.setCabinClass}
         fareTier={state.fareTier}
@@ -62,6 +67,10 @@ export function LiveTestScrapeCard({
         onAirlineChange={state.setAirline}
         flightNumber={state.flightNumber}
         onFlightNumberChange={state.setFlightNumber}
+        returnAirline={state.returnAirline}
+        onReturnAirlineChange={state.setReturnAirline}
+        returnFlightNumber={state.returnFlightNumber}
+        onReturnFlightNumberChange={state.setReturnFlightNumber}
         includeRaw={state.includeRaw}
         onIncludeRawChange={state.setIncludeRaw}
         googleFlightsUrl={state.googleFlightsUrl}

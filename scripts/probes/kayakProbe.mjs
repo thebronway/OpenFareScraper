@@ -209,103 +209,141 @@ function parseKayakPollPayloads(pollObjects, opts, allowedDatesSet = null) {
     );
     const winningOption = matchingOptions[0];
 
-    // Resolve one-way leg from res.legs[0] OR winningOption.legFarings[0].legId
-    const legRef = Array.isArray(res.legs) && res.legs.length > 0 ? res.legs[0] : null;
-    const faringLegId = winningOption.legFarings[0]?.legId || null;
-    const legId = typeof legRef === 'string' ? legRef : legRef?.id || faringLegId;
-    const legObj =
-      (legId && legsById.get(legId)) ||
-      (legRef && typeof legRef === 'object' && Array.isArray(legRef.segments) ? legRef : null);
-    if (!legObj) continue;
+    const resolveLegSlice = (legIdx, fallbackOrig, fallbackDest) => {
+      const legRef = Array.isArray(res.legs) && res.legs.length > legIdx ? res.legs[legIdx] : null;
+      const faringLeg = winningOption.legFarings[legIdx] || null;
+      const faringLegId = faringLeg?.legId || null;
+      const legId = typeof legRef === 'string' ? legRef : legRef?.id || faringLegId;
+      const legObj =
+        (legId && legsById.get(legId)) ||
+        (legRef && typeof legRef === 'object' && Array.isArray(legRef.segments) ? legRef : null);
+      if (!legObj) return null;
 
-    // Resolve segments whether legObj.segments holds string IDs or { id: "..." } wrapper objects
-    const segRefs = Array.isArray(legObj.segments) ? legObj.segments : [];
-    let resolvedSegments = segRefs
-      .map((s) => {
-        if (typeof s === 'string') return segmentsById.get(s);
-        if (s && typeof s === 'object') {
-          if (typeof s.id === 'string' && segmentsById.has(s.id)) {
-            return segmentsById.get(s.id);
+      const segRefs = Array.isArray(legObj.segments) ? legObj.segments : [];
+      let resolvedSegments = segRefs
+        .map((s) => {
+          if (typeof s === 'string') return segmentsById.get(s);
+          if (s && typeof s === 'object') {
+            if (typeof s.id === 'string' && segmentsById.has(s.id)) {
+              return segmentsById.get(s.id);
+            }
+            if (s.airline || s.flightNumber) return s;
           }
-          if (s.airline || s.flightNumber) return s;
-        }
-        return null;
-      })
-      .filter(Boolean);
-
-    if (resolvedSegments.length === 0 && Array.isArray(winningOption.legFarings[0]?.segmentFarings)) {
-      resolvedSegments = winningOption.legFarings[0].segmentFarings
-        .map((sf) => (sf?.segmentId ? segmentsById.get(sf.segmentId) : null))
+          return null;
+        })
         .filter(Boolean);
-    }
 
-    const designators = [];
-    const layoverAirports = [];
-    let primaryCarrier = 'XX';
-    let isCodeshare = false;
+      if (resolvedSegments.length === 0 && Array.isArray(faringLeg?.segmentFarings)) {
+        resolvedSegments = faringLeg.segmentFarings
+          .map((sf) => (sf?.segmentId ? segmentsById.get(sf.segmentId) : null))
+          .filter(Boolean);
+      }
 
-    for (let i = 0; i < resolvedSegments.length; i++) {
-      const seg = resolvedSegments[i];
-      const carrier = String(seg.airline || seg.carrier || seg.airlineCode || 'XX').toUpperCase();
-      const num = String(seg.flightNumber || seg.number || '').trim();
-      if (primaryCarrier === 'XX' && carrier !== 'XX') primaryCarrier = carrier;
-      if (seg.operationalDisplay) {
-        const carrierName = String(airlinesMap.get(carrier) || '').toLowerCase();
-        const opName = String(seg.operationalDisplay).toLowerCase();
-        if (carrierName && !opName.includes(carrierName)) {
-          isCodeshare = true;
+      const designators = [];
+      const layoverAirports = [];
+      let primaryCarrier = 'XX';
+      let isCodeshare = false;
+
+      for (let i = 0; i < resolvedSegments.length; i++) {
+        const seg = resolvedSegments[i];
+        const carrier = String(seg.airline || seg.carrier || seg.airlineCode || 'XX').toUpperCase();
+        const num = String(seg.flightNumber || seg.number || '').trim();
+        if (primaryCarrier === 'XX' && carrier !== 'XX') primaryCarrier = carrier;
+        if (seg.operationalDisplay) {
+          const carrierName = String(airlinesMap.get(carrier) || '').toLowerCase();
+          const opName = String(seg.operationalDisplay).toLowerCase();
+          if (carrierName && !opName.includes(carrierName)) {
+            isCodeshare = true;
+          }
+        }
+        designators.push(`${carrier}${num}`);
+        if (i < resolvedSegments.length - 1 && seg.destination) {
+          layoverAirports.push(String(seg.destination).toUpperCase());
         }
       }
-      designators.push(`${carrier}${num}`);
-      if (i < resolvedSegments.length - 1 && seg.destination) {
-        layoverAirports.push(String(seg.destination).toUpperCase());
-      }
+
+      const firstSeg = resolvedSegments[0] || {};
+      const lastSeg = resolvedSegments[resolvedSegments.length - 1] || firstSeg;
+      const origin = String(legObj.origin || firstSeg.origin || fallbackOrig || '').toUpperCase();
+      const destination = String(
+        legObj.destination || lastSeg.destination || fallbackDest || ''
+      ).toUpperCase();
+
+      const durationMinutes = Number(legObj.duration || legObj.durationMinutes || 0);
+      const stops =
+        typeof legObj.stops === 'number'
+          ? legObj.stops
+          : Math.max(0, resolvedSegments.length - 1);
+
+      const departureTime = String(
+        legObj.departure || legObj.departureTime || firstSeg.departure || ''
+      ).replace('T', ' ').slice(0, 16);
+      const arrivalTime = String(
+        legObj.arrival || legObj.arrivalTime || lastSeg.arrival || ''
+      ).replace('T', ' ').slice(0, 16);
+      const departureDate = /^\d{4}-\d{2}-\d{2}/.test(departureTime)
+        ? departureTime.slice(0, 10)
+        : '';
+
+      return {
+        primaryCarrier,
+        flightDesignator: designators.join('/') || primaryCarrier,
+        isCodeshare,
+        layoverAirports,
+        origin,
+        destination,
+        departureDate,
+        departureTime,
+        arrivalTime,
+        duration: formatDuration(durationMinutes),
+        durationMinutes,
+        stops,
+      };
+    };
+
+    const outbound = resolveLegSlice(0, opts.origin[0], opts.destination[0]);
+    if (!outbound) continue;
+    if (opts.maxStops !== undefined && outbound.stops > opts.maxStops) continue;
+    if (allowedDatesSet && (!outbound.departureDate || !allowedDatesSet.has(outbound.departureDate))) {
+      continue;
     }
 
-    const firstSeg = resolvedSegments[0] || {};
-    const lastSeg = resolvedSegments[resolvedSegments.length - 1] || firstSeg;
-    const origin = String(legObj.origin || firstSeg.origin || opts.origin[0] || '').toUpperCase();
-    const destination = String(
-      legObj.destination || lastSeg.destination || opts.destination[0] || ''
-    ).toUpperCase();
-
-    const durationMinutes = Number(legObj.duration || legObj.durationMinutes || 0);
-    const stops =
-      typeof legObj.stops === 'number'
-        ? legObj.stops
-        : Math.max(0, resolvedSegments.length - 1);
-
-    if (opts.maxStops !== undefined && stops > opts.maxStops) continue;
-
-    const departureTime = String(
-      legObj.departure || legObj.departureTime || firstSeg.departure || ''
-    ).replace('T', ' ').slice(0, 16);
-    const arrivalTime = String(
-      legObj.arrival || legObj.arrivalTime || lastSeg.arrival || ''
-    ).replace('T', ' ').slice(0, 16);
-    const departureDate = /^\d{4}-\d{2}-\d{2}/.test(departureTime)
-      ? departureTime.slice(0, 10)
-      : '';
-
-    if (allowedDatesSet && (!departureDate || !allowedDatesSet.has(departureDate))) {
-      continue;
+    let returnSlice = null;
+    if (opts.returnDate) {
+      returnSlice = resolveLegSlice(1, opts.destination[0], opts.origin[0]);
+      if (!returnSlice) continue;
+      if (opts.maxStops !== undefined && returnSlice.stops > opts.maxStops) continue;
+      if (returnSlice.departureDate !== opts.returnDate) continue;
     }
 
     itineraries.push({
       source: 'kayak',
-      airline: primaryCarrier,
-      airlineName: airlinesMap.get(primaryCarrier) || primaryCarrier,
-      flightDesignator: designators.join('/') || primaryCarrier,
-      isCodeshare,
-      layoverAirports,
-      origin,
-      destination,
-      departureDate,
-      departureTime,
-      arrivalTime,
-      duration: formatDuration(durationMinutes),
-      durationMinutes,
-      stops,
+      airline: outbound.primaryCarrier,
+      airlineName: airlinesMap.get(outbound.primaryCarrier) || outbound.primaryCarrier,
+      flightDesignator: outbound.flightDesignator,
+      isCodeshare: outbound.isCodeshare || Boolean(returnSlice?.isCodeshare),
+      layoverAirports: outbound.layoverAirports,
+      origin: outbound.origin,
+      destination: outbound.destination,
+      departureDate: outbound.departureDate,
+      departureTime: outbound.departureTime,
+      arrivalTime: outbound.arrivalTime,
+      duration: outbound.duration,
+      durationMinutes: outbound.durationMinutes,
+      stops: outbound.stops,
+      ...(returnSlice
+        ? {
+            returnFlightDesignator: returnSlice.flightDesignator,
+            returnOrigin: returnSlice.origin,
+            returnDestination: returnSlice.destination,
+            returnDepartureTime: returnSlice.departureTime,
+            returnArrivalTime: returnSlice.arrivalTime,
+            returnDuration: returnSlice.duration,
+            returnDurationMinutes: returnSlice.durationMinutes,
+            returnStops: returnSlice.stops,
+            returnLayoverAirports: returnSlice.layoverAirports,
+          }
+        : {}),
       perPersonPrice: winningOption.perPersonPrice,
       totalGroupPrice: winningOption.totalGroupPrice,
       rawReportedPrice: winningOption.rawReportedPrice,
@@ -329,6 +367,12 @@ function parseKayakPollPayloads(pollObjects, opts, allowedDatesSet = null) {
       item.arrivalTime,
       item.stops,
       item.layoverAirports.join(','),
+      item.returnOrigin || '',
+      item.returnDestination || '',
+      item.returnDepartureTime || '',
+      item.returnArrivalTime || '',
+      item.returnStops ?? '',
+      Array.isArray(item.returnLayoverAirports) ? item.returnLayoverAirports.join(',') : '',
     ].join('|');
 
     const existing = physicalGroups.get(physicalKey);

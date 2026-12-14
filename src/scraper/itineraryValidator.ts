@@ -1,4 +1,4 @@
-import type { RouteItinerary, ScrapeRequest } from '@/types';
+import type { ReturnFlightSlice, RouteItinerary, ScrapeRequest } from '@/types';
 import { isValidOperatingCarrierCode } from '@/utils/airline';
 
 const AIRPORT_CODE_REGEX = /^[A-Z]{3}$/;
@@ -69,13 +69,55 @@ export function isValidItinerary(
     return false;
   }
 
-  // Structured payload itineraries include operating legs
-  if (item.legs !== undefined) {
-    if (!Array.isArray(item.legs) || item.legs.length === 0) {
+  if (!isValidSliceStructure(item)) {
+    return false;
+  }
+
+  if (item.returnSlice !== undefined) {
+    const expectedReturnDate = req.returnDate?.trim();
+    if (!expectedReturnDate) {
       return false;
     }
 
-    for (const leg of item.legs) {
+    const ret = item.returnSlice;
+    if (!isValidOperatingCarrierCode(ret.airline)) {
+      return false;
+    }
+    if (
+      !allowedDestinations.has(ret.origin) ||
+      !allowedOrigins.has(ret.destination)
+    ) {
+      return false;
+    }
+    if (!ret.departureTime.trim().startsWith(`${expectedReturnDate} `)) {
+      return false;
+    }
+    if (
+      !TIMESTAMP_REGEX.test(ret.departureTime.trim()) ||
+      !TIMESTAMP_REGEX.test(ret.arrivalTime.trim())
+    ) {
+      return false;
+    }
+    if (!isValidSliceStructure(ret)) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+function isValidSliceStructure(
+  slice: Pick<
+    ReturnFlightSlice,
+    'origin' | 'destination' | 'departureTime' | 'arrivalTime' | 'durationMinutes' | 'legs'
+  >
+): boolean {
+  if (slice.legs !== undefined) {
+    if (!Array.isArray(slice.legs) || slice.legs.length === 0) {
+      return false;
+    }
+
+    for (const leg of slice.legs) {
       if (
         !AIRPORT_CODE_REGEX.test(leg.origin) ||
         !AIRPORT_CODE_REGEX.test(leg.destination) ||
@@ -86,17 +128,17 @@ export function isValidItinerary(
       }
     }
 
-    for (let i = 0; i < item.legs.length - 1; i++) {
-      if (item.legs[i].destination !== item.legs[i + 1].origin) {
+    for (let i = 0; i < slice.legs.length - 1; i++) {
+      if (slice.legs[i].destination !== slice.legs[i + 1].origin) {
         return false;
       }
     }
 
-    const firstLeg = item.legs[0];
-    const lastLeg = item.legs[item.legs.length - 1];
+    const firstLeg = slice.legs[0];
+    const lastLeg = slice.legs[slice.legs.length - 1];
     if (
-      firstLeg.origin !== item.origin ||
-      lastLeg.destination !== item.destination
+      firstLeg.origin !== slice.origin ||
+      lastLeg.destination !== slice.destination
     ) {
       return false;
     }
@@ -104,13 +146,12 @@ export function isValidItinerary(
     return true;
   }
 
-  // DOM fallback itineraries lack segment tuples, so require valid duration and non-placeholder clock times
-  if (item.durationMinutes <= 0) {
+  if (slice.durationMinutes <= 0) {
     return false;
   }
 
-  const depClock = item.departureTime.trim().split(/\s+/)[1] ?? '';
-  const arrClock = item.arrivalTime.trim().split(/\s+/)[1] ?? '';
+  const depClock = slice.departureTime.trim().split(/\s+/)[1] ?? '';
+  const arrClock = slice.arrivalTime.trim().split(/\s+/)[1] ?? '';
   if (depClock === '00:00' && arrClock === '00:00') {
     return false;
   }

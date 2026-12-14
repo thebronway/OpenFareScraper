@@ -1,4 +1,4 @@
 export type { AdminPasskeyRecord, AdminSessionRecord, ApiKeyRecord, ApiKeyUsageStats, CreatedApiKeyResponse, OverallApiKeyUsage } from './auth';
-export type { CabinClass, DualEngineUsageStats, EngineHealthTelemetry, EnginePacingTelemetry, FareTier, GoogleBaggageCapabilities, HealthResponse, RouteItinerary, RouteSegment, ScrapeLegInput, ScrapeLogEntry, ScrapeMeta, ScrapeRequest, ScrapeResponse, ScrapeStatus, UsageQuotaStats } from './scrape';
+export type { CabinClass, DepartureFlexDays, DualEngineUsageStats, EngineHealthTelemetry, EnginePacingTelemetry, FareTier, GoogleBaggageCapabilities, HealthResponse, ReturnFlightSlice, RouteItinerary, RouteSegment, ScrapeLegInput, ScrapeLogEntry, ScrapeMeta, ScrapeRequest, ScrapeResponse, ScrapeStatus, TripType, UsageQuotaStats } from './scrape';
 export type { KayakProviderTier, PublicScraperSettings, ScraperProvider, ScraperRoutingMode, ScraperSettings, TimeFormat } from './settings';
 export type { AnnouncementItem, UpdateBannerStatus } from './updates';

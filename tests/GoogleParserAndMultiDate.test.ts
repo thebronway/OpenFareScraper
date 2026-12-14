@@ -133,4 +133,82 @@ describe('v0.6.3 Multi-Date Validation & Aggregation', () => {
     expect(filtered[0].departureTime).toBe('2027-04-12 08:30');
     expect(filtered[1].price).toBe(310);
   });
+
+  it('validates and filters paired round-trip returnSlice by returnDate, returnFlightNumber, and codeshares', () => {
+    const rtReq: ScrapeRequest = {
+      origin: 'DCA',
+      destination: 'LAX',
+      departureDate: '2027-04-10',
+      departureDates: ['2027-04-10'],
+      returnDate: '2027-04-17',
+      cabinClass: 'economy',
+      fareTier: 'Standard',
+      currency: 'USD',
+      flightNumber: 'AA3283',
+      returnFlightNumber: 'AA2971',
+    };
+
+    const matchingPair: RouteItinerary = {
+      airline: 'AA',
+      airlineName: 'American Airlines',
+      flightNumber: '3283',
+      origin: 'DCA',
+      destination: 'LAX',
+      price: 567,
+      totalPrice: 567,
+      departureTime: '2027-04-10 16:59',
+      arrivalTime: '2027-04-10 19:51',
+      duration: '5h 52m',
+      durationMinutes: 352,
+      stops: 0,
+      isNonstop: true,
+      layoverAirports: [],
+      maxLayoverMinutes: null,
+      provider: 'google',
+      returnSlice: {
+        airline: 'AA',
+        airlineName: 'American Airlines',
+        flightNumber: '2971',
+        origin: 'LAX',
+        destination: 'DCA',
+        departureTime: '2027-04-17 12:32',
+        arrivalTime: '2027-04-17 20:35',
+        duration: '5h 3m',
+        durationMinutes: 303,
+        stops: 0,
+        isNonstop: true,
+        layoverAirports: [],
+        maxLayoverMinutes: null,
+      },
+    };
+
+    const wrongReturnFlight: RouteItinerary = {
+      ...matchingPair,
+      price: 542,
+      returnSlice: {
+        ...matchingPair.returnSlice!,
+        flightNumber: '1763',
+      },
+    };
+
+    const wrongReturnDate: RouteItinerary = {
+      ...matchingPair,
+      returnSlice: {
+        ...matchingPair.returnSlice!,
+        departureTime: '2027-04-18 12:32',
+        arrivalTime: '2027-04-18 20:35',
+      },
+    };
+
+    expect(isValidItinerary(matchingPair, rtReq)).toBe(true);
+    expect(isValidItinerary(wrongReturnDate, rtReq)).toBe(false);
+
+    const filtered = applyScrapeFilters(
+      [wrongReturnFlight, wrongReturnDate, matchingPair],
+      rtReq
+    );
+    expect(filtered).toHaveLength(1);
+    expect(filtered[0].price).toBe(567);
+    expect(filtered[0].returnSlice?.flightNumber).toBe('2971');
+  });
 });

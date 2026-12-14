@@ -109,6 +109,7 @@ CREATE TABLE IF NOT EXISTS scrape_logs (
     route TEXT NOT NULL,
     flightNumber TEXT,
     departureDate TEXT NOT NULL,
+    returnDate TEXT,
     cabinClass TEXT NOT NULL,
     fareTier TEXT NOT NULL,
     passengers INTEGER NOT NULL DEFAULT 1 CHECK (passengers >= 1 AND passengers <= 9),

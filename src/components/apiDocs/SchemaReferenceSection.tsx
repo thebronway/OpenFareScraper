@@ -31,6 +31,8 @@ const SCRAPE_RESPONSE_FIELDS = [
   { field: 'itineraries', type: 'RouteItinerary[]', nullable: 'No', desc: 'Deduplicated matching flight options sorted ascending by per-person price.' },
   { field: 'errorMessage', type: 'string | null', nullable: 'Yes', desc: 'Diagnostic error or rate-limit message when status is RateLimited, Paused, or Error.' },
   { field: 'meta.durationMs', type: 'integer', nullable: 'No', desc: 'Server-side scrape execution duration in milliseconds (excluding queue wait).' },
+  { field: 'meta.tripType', type: 'string', nullable: 'Yes', desc: 'Resolved trip mode: "one_way" or "round_trip".' },
+  { field: 'meta.returnDate', type: 'string | null', nullable: 'Yes', desc: 'Requested YYYY-MM-DD return date on round-trip queries, or null on one-way.' },
   { field: 'meta.provider', type: 'string', nullable: 'No', desc: 'Engine(s) that produced the result: "google", "kayak", or "both".' },
   { field: 'meta.failbackUsed', type: 'boolean', nullable: 'No', desc: 'true when the orchestrator automatically failed back from Google Flights to KAYAK.' },
   { field: 'meta.failbackReasons', type: 'string[]', nullable: 'No', desc: 'Diagnostic capability or cooldown reasons that triggered failback (empty when none).' },
@@ -61,6 +63,7 @@ const ROUTE_ITINERARY_FIELDS = [
   { field: 'bookingProviderTier', type: 'string', nullable: 'Yes', desc: 'KAYAK tier classification: "airlines", "major_otas", or "other_otas".' },
   { field: 'codeshares', type: 'string[]', nullable: 'Yes', desc: 'Alternate codeshare flight designators collapsed into this physical flight.' },
   { field: 'legs', type: 'RouteSegment[]', nullable: 'No', desc: 'Ordered operating flight segments (airline, flightNumber, origin, destination, departureTime, arrivalTime, durationMinutes).' },
+  { field: 'returnSlice', type: 'ReturnFlightSlice', nullable: 'Yes', desc: 'Paired return flight slice (airline, flightNumber, origin, destination, departureTime, arrivalTime, duration, stops, layoverAirports, legs[], codeshares[]) on round-trip queries.' },
 ];
 
 const SCRAPE_LEG_INPUT_FIELDS = [

@@ -67,6 +67,9 @@ export default function ScrapeLogDetailModal({
               >
                 {log.route}
               </h2>
+              <span className="inline-flex items-center px-2 py-0.5 rounded border text-[11px] font-semibold bg-gunmetal-canvas text-slate-300 border-gunmetal-border">
+                {log.returnDate ? 'Round-Trip' : 'One-Way'}
+              </span>
               <span
                 className={`inline-flex items-center px-2 py-0.5 rounded border text-[11px] font-semibold ${
                   log.provider === 'kayak'
@@ -117,10 +120,11 @@ export default function ScrapeLogDetailModal({
 
           <div className="p-3 rounded-lg bg-gunmetal-canvas border border-gunmetal-border space-y-0.5">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-gunmetal-muted block">
-              Departure Date(s)
+              {log.returnDate ? 'Travel Dates (Round-Trip)' : 'Departure Date(s)'}
             </span>
             <span className="text-sm font-semibold text-slate-100 font-mono block break-words">
               {log.departureDate.split(',').join(', ')}
+              {log.returnDate ? ` ↔ ${log.returnDate}` : ''}
             </span>
           </div>
 

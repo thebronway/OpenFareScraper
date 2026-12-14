@@ -34,9 +34,9 @@ const ENDPOINTS: ApiEndpointDoc[] = [
     tag: 'Scraper',
     method: 'POST',
     path: '/api/v1/scrape',
-    summary: 'Execute a one-way dual-engine flight scrape query (Google Flights & KAYAK)',
+    summary: 'Execute a one-way or round-trip dual-engine flight scrape query (Google Flights & KAYAK)',
     description:
-      'Routes requests across Google Flights and KAYAK using the configured routing mode (or explicit provider override) inside the serial FIFO Chromium queue. Supports 1–8 origin/destination airports, 1–7 departure dates, 1–9 passengers, carry-on/checked bag filters, automatic Google-to-KAYAK capability/cooldown failback, 2-layer deduplication preserving codeshares[], and per-person price normalization.',
+      'Routes one-way and round-trip requests across Google Flights and KAYAK using the configured routing mode (or explicit provider override) inside the serial FIFO Chromium queue. Supports 1–8 origin/destination airports, one-way flexible date windows up to ±3 days (7-calendar-day span) or exact round-trip departureDate + returnDate pairs, 1–9 passengers, carry-on/checked bag filters, automatic Google-to-KAYAK capability/cooldown failback, per-engine pacing (0ms cross-engine wait), 2-layer deduplication preserving codeshares[], and per-person price normalization.',
     parameters: [],
     bodyFields: [
       {
@@ -65,7 +65,21 @@ const ENDPOINTS: ApiEndpointDoc[] = [
         type: 'YYYY-MM-DD[]',
         required: false,
         description:
-          'Optional array of 1–7 departure dates to compare in one request (uses KAYAK native flexible windows or sequential Google queries with jitter).',
+          'One-way flexible date set: 1–7 dates within a maximum 7-calendar-day (±3 day) span (1 single KAYAK navigation). Round-trip queries require a single exact departureDate.',
+      },
+      {
+        name: 'departureFlexDays',
+        type: '0 | 1 | 2 | 3',
+        required: false,
+        description:
+          'Optional one-way shorthand that expands a single anchor departureDate by ±1, ±2, or ±3 days (3, 5, or 7 dates).',
+      },
+      {
+        name: 'returnDate',
+        type: 'YYYY-MM-DD',
+        required: false,
+        description:
+          'Optional exact return date (on or after exact departureDate) to execute a round-trip query and populate returnSlice on paired itineraries.',
       },
       {
         name: 'cabinClass',
@@ -144,7 +158,28 @@ const ENDPOINTS: ApiEndpointDoc[] = [
         type: 'ScrapeLegInput[]',
         required: false,
         description:
-          'Array of 2–4 contiguous connecting segments (takes precedence over airline and flightNumber).',
+          'Array of 2–4 contiguous connecting outbound segments (takes precedence over airline and flightNumber).',
+      },
+      {
+        name: 'returnAirline',
+        type: 'string',
+        required: false,
+        description:
+          'Optional 2-character IATA carrier code filter for the return slice (requires returnDate).',
+      },
+      {
+        name: 'returnFlightNumber',
+        type: 'string',
+        required: false,
+        description:
+          'Optional single or comma-separated flight number filter for the return slice (requires returnDate).',
+      },
+      {
+        name: 'returnLegs',
+        type: 'ScrapeLegInput[]',
+        required: false,
+        description:
+          'Optional array of 2–4 contiguous connecting return segments from destination -> origin (requires returnDate).',
       },
       {
         name: 'includedAirlines',

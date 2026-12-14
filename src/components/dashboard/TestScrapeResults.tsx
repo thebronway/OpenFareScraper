@@ -46,6 +46,11 @@ export default function TestScrapeResults({
           <span className="font-semibold text-slate-100">
             Status: {result.status}
           </span>
+          {result.meta.tripType === 'round_trip' && (
+            <span className="px-2 py-0.5 rounded border text-[11px] font-semibold bg-gunmetal-card text-slate-200 border-gunmetal-border">
+              Round-Trip
+            </span>
+          )}
           <span
             className={`px-2 py-0.5 rounded border text-[11px] font-semibold ${providerBadge.classes}`}
           >
@@ -139,6 +144,41 @@ export default function TestScrapeResults({
                   {itin.codeshares && itin.codeshares.length > 0 && (
                     <div className="text-[11px] font-mono text-slate-400">
                       Codeshares: {itin.codeshares.join(', ')}
+                    </div>
+                  )}
+                  {itin.returnSlice && (
+                    <div className="pt-1 mt-1 border-t border-gunmetal-border/60 text-slate-300 space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-sky-300">
+                          Return:
+                        </span>
+                        <span className="font-semibold text-slate-100">
+                          {itin.returnSlice.airline} {itin.returnSlice.flightNumber}
+                        </span>
+                        <span className="text-gunmetal-muted">
+                          ({itin.returnSlice.origin} → {itin.returnSlice.destination})
+                        </span>
+                      </div>
+                      <div className="text-gunmetal-muted">
+                        {itin.returnSlice.departureTime} →{' '}
+                        {itin.returnSlice.arrivalTime} • {itin.returnSlice.duration} •{' '}
+                        {itin.returnSlice.isNonstop
+                          ? 'Nonstop'
+                          : `${itin.returnSlice.stops} stop${
+                              itin.returnSlice.stops > 1 ? 's' : ''
+                            }${
+                              itin.returnSlice.layoverAirports.length > 0
+                                ? ` via ${itin.returnSlice.layoverAirports.join(', ')}`
+                                : ''
+                            }`}
+                      </div>
+                      {itin.returnSlice.codeshares &&
+                        itin.returnSlice.codeshares.length > 0 && (
+                          <div className="text-[11px] font-mono text-slate-400">
+                            Return Codeshares:{' '}
+                            {itin.returnSlice.codeshares.join(', ')}
+                          </div>
+                        )}
                     </div>
                   )}
                 </div>

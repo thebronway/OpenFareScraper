@@ -48,6 +48,7 @@ const ALLOWED_SCRAPE_LOG_COLUMNS = new Set([
   'route',
   'flightNumber',
   'departureDate',
+  'returnDate',
   'cabinClass',
   'fareTier',
   'passengers',
@@ -390,11 +391,11 @@ export function importBackupJson(rawPayload: unknown): BackupImportSummary {
       const rawLogs = (obj.scrapeLogs as unknown[]).slice(0, MAX_RETAINED_LOGS);
       const insertLogStmt = db.prepare(
         `INSERT INTO scrape_logs (
-           apiKeyId, provider, route, flightNumber, departureDate, cabinClass, fareTier,
+           apiKeyId, provider, route, flightNumber, departureDate, returnDate, cabinClass, fareTier,
            passengers, carryOnBags, checkedBags,
            status, statusCode, itineraryCount, lowestPrice, currency,
            errorMessage, durationMs, queriedAt
-         ) VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+         ) VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       );
 
       for (const item of rawLogs) {
@@ -418,6 +419,10 @@ export function importBackupJson(rawPayload: unknown): BackupImportSummary {
         const provider = row.provider === 'kayak' ? 'kayak' : 'google';
         const flightNumber =
           typeof row.flightNumber === 'string' ? row.flightNumber : null;
+        const returnDate =
+          typeof row.returnDate === 'string' && row.returnDate.trim()
+            ? row.returnDate.trim()
+            : null;
         const cabinClass =
           typeof row.cabinClass === 'string' ? row.cabinClass : 'economy';
         const fareTier =
@@ -444,6 +449,7 @@ export function importBackupJson(rawPayload: unknown): BackupImportSummary {
           route,
           flightNumber,
           departureDate,
+          returnDate,
           cabinClass,
           fareTier,
           passengers,

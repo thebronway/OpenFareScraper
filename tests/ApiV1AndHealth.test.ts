@@ -150,6 +150,11 @@ describe('v0.6.4 OpenAPI 3.1 Spec Coverage', () => {
       spec.paths['/api/v1/scrape'].post.requestBody.content['application/json']
         .schema.properties;
     expect(scrapeProps.departureDates).toBeDefined();
+    expect(scrapeProps.departureFlexDays).toBeDefined();
+    expect(scrapeProps.returnDate).toBeDefined();
+    expect(scrapeProps.returnAirline).toBeDefined();
+    expect(scrapeProps.returnFlightNumber).toBeDefined();
+    expect(scrapeProps.returnLegs).toBeDefined();
     expect(scrapeProps.passengers).toBeDefined();
     expect(scrapeProps.carryOnBags).toBeDefined();
     expect(scrapeProps.checkedBags).toBeDefined();

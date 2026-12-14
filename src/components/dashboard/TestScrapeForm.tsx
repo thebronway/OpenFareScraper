@@ -1,22 +1,27 @@
 'use client';
 
 import { useState } from 'react';
-import { ChevronDown, ChevronRight, ExternalLink, Loader2, Play, Plus, SlidersHorizontal, X } from 'lucide-react';
+import { ChevronDown, ChevronRight, ExternalLink, Loader2, Play, SlidersHorizontal } from 'lucide-react';
 import SettingsSelect from '@/components/settings/shared/SettingsSelect';
-import type { CabinClass, FareTier } from '@/types';
-import type { TestProviderOption } from './useLiveTestScrape';
+import type { CabinClass, FareTier, TripType } from '@/types';
+import type { DateFlexibilityOption, TestProviderOption } from './useLiveTestScrape';
 
 interface TestScrapeFormProps {
   globalPaused: boolean;
   running: boolean;
+  tripType: TripType;
+  onTripTypeChange: (val: TripType) => void;
   origin: string;
   onOriginChange: (val: string) => void;
   destination: string;
   onDestinationChange: (val: string) => void;
-  departureDates: string[];
-  onDateChange: (index: number, val: string) => void;
-  onAddDate: () => void;
-  onRemoveDate: (index: number) => void;
+  departureDate: string;
+  onDepartureDateChange: (val: string) => void;
+  dateFlexibility: DateFlexibilityOption;
+  onDateFlexibilityChange: (val: DateFlexibilityOption) => void;
+  resolvedDepartureDates: string[];
+  returnDate: string;
+  onReturnDateChange: (val: string) => void;
   cabinClass: CabinClass;
   onCabinClassChange: (val: CabinClass) => void;
   fareTier: FareTier;
@@ -37,6 +42,10 @@ interface TestScrapeFormProps {
   onAirlineChange: (val: string) => void;
   flightNumber: string;
   onFlightNumberChange: (val: string) => void;
+  returnAirline: string;
+  onReturnAirlineChange: (val: string) => void;
+  returnFlightNumber: string;
+  onReturnFlightNumberChange: (val: string) => void;
   includeRaw: boolean;
   onIncludeRawChange: (val: boolean) => void;
   googleFlightsUrl: string | null;
@@ -47,14 +56,19 @@ interface TestScrapeFormProps {
 export default function TestScrapeForm({
   globalPaused,
   running,
+  tripType,
+  onTripTypeChange,
   origin,
   onOriginChange,
   destination,
   onDestinationChange,
-  departureDates,
-  onDateChange,
-  onAddDate,
-  onRemoveDate,
+  departureDate,
+  onDepartureDateChange,
+  dateFlexibility,
+  onDateFlexibilityChange,
+  resolvedDepartureDates,
+  returnDate,
+  onReturnDateChange,
   cabinClass,
   onCabinClassChange,
   fareTier,
@@ -75,6 +89,10 @@ export default function TestScrapeForm({
   onAirlineChange,
   flightNumber,
   onFlightNumberChange,
+  returnAirline,
+  onReturnAirlineChange,
+  returnFlightNumber,
+  onReturnFlightNumberChange,
   includeRaw,
   onIncludeRawChange,
   googleFlightsUrl,
@@ -88,11 +106,46 @@ export default function TestScrapeForm({
     maxStops !== '',
     airline.trim() !== '',
     flightNumber.trim() !== '',
+    tripType === 'round_trip' && returnAirline.trim() !== '',
+    tripType === 'round_trip' && returnFlightNumber.trim() !== '',
     includeRaw,
   ].filter(Boolean).length;
 
   return (
     <form onSubmit={onSubmit} className="space-y-4">
+      {/* Row 0: Trip Type Segmented Toggle */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div
+          role="group"
+          aria-label="Trip type"
+          className="inline-flex items-center p-0.5 rounded-lg bg-gunmetal-canvas border border-gunmetal-border"
+        >
+          {(
+            [
+              { value: 'one_way', label: 'One-Way' },
+              { value: 'round_trip', label: 'Round-Trip' },
+            ] as const
+          ).map((opt) => {
+            const active = tripType === opt.value;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                aria-pressed={active}
+                onClick={() => onTripTypeChange(opt.value)}
+                className={`min-h-[44px] sm:min-h-[34px] px-3.5 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
+                  active
+                    ? 'bg-gunmetal-border border border-slate-500 text-slate-100 shadow-sm'
+                    : 'border border-transparent text-gunmetal-muted hover:text-slate-100 hover:bg-gunmetal-canvas/70'
+                }`}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
       {/* Row 1: Route (2 columns) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div>
@@ -124,49 +177,73 @@ export default function TestScrapeForm({
         </div>
       </div>
 
-      {/* Row 2: Unified Departure Dates (1–7) */}
-      <div>
-        <label className="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">
-          Departure Date{departureDates.length > 1 ? 's' : ''} ({departureDates.length}/7)
-        </label>
-        <div className="flex flex-wrap items-center gap-2">
-          {departureDates.map((dateVal, idx) => (
-            <div
-              key={idx}
-              className="inline-flex items-center gap-1 rounded-md bg-gunmetal-canvas border border-gunmetal-border focus-within:border-slate-500"
-            >
+      {/* Row 2: Departure Date + One-Way Flexibility OR Round-Trip Return Date */}
+      <div className="space-y-1.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">
+              Departure Date
+            </label>
+            <input
+              type="date"
+              required
+              aria-label="Departure date"
+              value={departureDate}
+              onChange={(e) => onDepartureDateChange(e.target.value)}
+              className="w-full min-h-[44px] sm:min-h-[38px] px-3 py-1.5 rounded-md bg-gunmetal-canvas border border-gunmetal-border text-slate-100 text-sm focus:outline-none focus:border-slate-500"
+            />
+          </div>
+
+          {tripType === 'one_way' ? (
+            <div>
+              <label className="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">
+                Date Flexibility (One-Way)
+              </label>
+              <SettingsSelect
+                compactDesktop
+                aria-label="Date flexibility"
+                value={dateFlexibility}
+                onChange={(e) =>
+                  onDateFlexibilityChange(e.target.value as DateFlexibilityOption)
+                }
+              >
+                <option value="exact">Exact Date (1 date)</option>
+                <option value="pm1">± 1 Day (3 dates)</option>
+                <option value="pm2">± 2 Days (5 dates)</option>
+                <option value="pm3">± 3 Days (7 dates)</option>
+                <option value="before1">- 1 Day Before (2 dates)</option>
+                <option value="before2">- 2 Days Before (3 dates)</option>
+                <option value="before3">- 3 Days Before (4 dates)</option>
+                <option value="after1">+ 1 Day After (2 dates)</option>
+                <option value="after2">+ 2 Days After (3 dates)</option>
+                <option value="after3">+ 3 Days After (4 dates)</option>
+              </SettingsSelect>
+            </div>
+          ) : (
+            <div>
+              <label className="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">
+                Return Date
+              </label>
               <input
                 type="date"
                 required
-                aria-label={`Departure date ${idx + 1}`}
-                value={dateVal}
-                onChange={(e) => onDateChange(idx, e.target.value)}
-                className="min-h-[44px] sm:min-h-[38px] px-3 py-1.5 bg-transparent text-slate-100 text-sm focus:outline-none"
+                aria-label="Return date"
+                value={returnDate}
+                onChange={(e) => onReturnDateChange(e.target.value)}
+                className="w-full min-h-[44px] sm:min-h-[38px] px-3 py-1.5 rounded-md bg-gunmetal-canvas border border-gunmetal-border text-slate-100 text-sm focus:outline-none focus:border-slate-500"
               />
-              {idx > 0 && (
-                <button
-                  type="button"
-                  onClick={() => onRemoveDate(idx)}
-                  aria-label={`Remove departure date ${idx + 1}`}
-                  className="min-h-[44px] min-w-[44px] sm:min-h-[38px] sm:min-w-[34px] inline-flex items-center justify-center border-l border-gunmetal-border text-gunmetal-muted hover:text-rose-300 hover:bg-rose-950/50 transition-colors cursor-pointer"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              )}
             </div>
-          ))}
-
-          {departureDates.length < 7 && (
-            <button
-              type="button"
-              onClick={onAddDate}
-              className="min-h-[44px] sm:min-h-[38px] px-3 py-1.5 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 bg-gunmetal-canvas hover:bg-gunmetal-border border border-dashed border-gunmetal-border hover:border-slate-500 text-slate-300 hover:text-white transition-colors cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5 text-sky-400" />
-              <span>Add Date</span>
-            </button>
           )}
         </div>
+
+        {tripType === 'one_way' && resolvedDepartureDates.length > 1 && (
+          <p className="text-[11px] font-mono text-gunmetal-muted">
+            Window: {resolvedDepartureDates[0]} →{' '}
+            {resolvedDepartureDates[resolvedDepartureDates.length - 1]} (
+            {resolvedDepartureDates.length} dates · 1 KAYAK nav /{' '}
+            {resolvedDepartureDates.length} Google navs)
+          </p>
+        )}
       </div>
 
       {/* Row 3: Cabin & Currency (3 columns) */}
@@ -365,6 +442,41 @@ export default function TestScrapeForm({
                 </span>
               </label>
             </div>
+
+            {tripType === 'round_trip' && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                <div>
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">
+                    Return Carrier (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={2}
+                    value={returnAirline}
+                    onChange={(e) =>
+                      onReturnAirlineChange(e.target.value.toUpperCase())
+                    }
+                    placeholder="e.g. UA"
+                    className="w-full min-h-[44px] sm:min-h-[38px] px-3 py-2 rounded-md bg-gunmetal-canvas border border-gunmetal-border text-slate-100 placeholder-slate-500 text-sm uppercase focus:outline-none focus:border-slate-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">
+                    Return Flight # (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={returnFlightNumber}
+                    onChange={(e) =>
+                      onReturnFlightNumberChange(e.target.value.toUpperCase())
+                    }
+                    placeholder="e.g. 2971 or AA2766,AA1978"
+                    className="w-full min-h-[44px] sm:min-h-[38px] px-3 py-2 rounded-md bg-gunmetal-canvas border border-gunmetal-border text-slate-100 placeholder-slate-500 text-sm uppercase focus:outline-none focus:border-slate-500"
+                  />
+                </div>
+              </div>
+            )}
           </div>
         )}
       </div>

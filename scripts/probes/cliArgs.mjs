@@ -13,6 +13,21 @@ function defaultFutureDate(daysAhead = 45) {
   return dt.toISOString().slice(0, 10);
 }
 
+function addDaysIso(isoDate, deltaDays) {
+  const [y, m, d] = isoDate.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + deltaDays));
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${dt.getUTCFullYear()}-${pad(dt.getUTCMonth() + 1)}-${pad(dt.getUTCDate())}`;
+}
+
+function diffDaysIso(startIso, endIso) {
+  const [y1, m1, d1] = startIso.split('-').map(Number);
+  const [y2, m2, d2] = endIso.split('-').map(Number);
+  return Math.round(
+    (Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / 86_400_000
+  );
+}
+
 function parseAirportCodes(raw, flagName) {
   const codes = Array.from(
     new Set(
@@ -101,23 +116,27 @@ Usage:
   node scripts/probes/cli.mjs [options]
 
 Options:
-  --engine <mode>           google | kayak | both | auto-failback (default: auto-failback)
-  --origin <IATA,...>       1-8 origin IATA codes (default: JFK)
-  --dest <IATA,...>         1-8 destination IATA codes (default: LHR)
-  --date <YYYY-MM-DD,...>   1-7 comma-separated departure dates (default: +45 days from today)
-  --kayak-date-mode <mode>  auto | flexible | after | sequential (default: auto)
-  --cabin <class>           economy | premium_economy | business | first (default: economy)
-  --tier <tier>             Standard | Basic (default: Standard)
-  --adults <1-9>            Adult passenger count (default: 1)
-  --carry-on <0-1>          Carry-on bags per passenger (default: 0)
-  --checked <0-2>           Checked bags per passenger (default: 0)
-  --currency <ISO>          3-letter ISO currency code (default: USD)
-  --max-stops <0-3>         Optional maximum stops filter (0 = nonstop)
-  --kayak-tiers <list>      Comma list: airlines,major_otas,other_otas (default: airlines,major_otas)
-  --settle-ms <ms>          Extra settle wait in ms (default: 3500)
-  --proxy <url>             Optional outbound proxy URL
-  --dump-raw                Save raw JSON/HTML diagnostics to /app/data/research/
-  --help                    Show this help message
+  --engine <mode>                 google | kayak | both | auto-failback (default: auto-failback)
+  --origin <IATA,...>             1-8 origin IATA codes (default: JFK)
+  --dest <IATA,...>               1-8 destination IATA codes (default: LHR)
+  --date <YYYY-MM-DD,...>         1-7 one-way dates within a 7-day (±3d) span, or 1 exact date on round-trip
+  --flex-days <0-3>               Expand single --date by ±N days (one-way only, default: 0)
+  --return-date <YYYY-MM-DD>      Optional exact return date to run a round-trip probe
+  --google-select-outbound <0-9>  Optional 0-based outbound card index to click on Google round-trip Step 2
+  --outbound-legs <spec>          Optional selected outbound legs for direct Step 2 tfs test (e.g. AA3283:DCA-LAX or WN4418:DCA-BNA,WN4651:BNA-LAX)
+  --kayak-date-mode <mode>        auto | flexible | after | sequential (default: auto)
+  --cabin <class>                 economy | premium_economy | business | first (default: economy)
+  --tier <tier>                   Standard | Basic (default: Standard)
+  --adults <1-9>                  Adult passenger count (default: 1)
+  --carry-on <0-1>                Carry-on bags per passenger (default: 0)
+  --checked <0-2>                 Checked bags per passenger (default: 0)
+  --currency <ISO>                3-letter ISO currency code (default: USD)
+  --max-stops <0-3>               Optional maximum stops filter (0 = nonstop)
+  --kayak-tiers <list>            Comma list: airlines,major_otas,other_otas (default: airlines,major_otas)
+  --settle-ms <ms>                Extra settle wait in ms (default: 3500)
+  --proxy <url>                   Optional outbound proxy URL
+  --dump-raw                      Save raw JSON/HTML diagnostics to /app/data/research/
+  --help                          Show this help message
 `);
 }
 
@@ -129,6 +148,10 @@ export function parseCliArgs(argv) {
     destination: ['LHR'],
     departureDate: initialDate,
     departureDates: [initialDate],
+    flexDays: 0,
+    returnDate: null,
+    googleSelectOutbound: undefined,
+    outboundLegs: null,
     kayakDateMode: 'auto',
     cabinClass: 'economy',
     fareTier: 'Standard',
@@ -178,6 +201,33 @@ export function parseCliArgs(argv) {
         const dates = parseCalendarDates(next, '--date');
         opts.departureDates = dates;
         opts.departureDate = dates[0];
+        break;
+      }
+      case '--flex-days':
+        opts.flexDays = parseBoundedInt(next, '--flex-days', 0, 3);
+        break;
+      case '--return-date': {
+        const dates = parseCalendarDates(next, '--return-date');
+        if (dates.length !== 1) {
+          throw new Error('--return-date accepts a single YYYY-MM-DD calendar date.');
+        }
+        opts.returnDate = dates[0];
+        break;
+      }
+      case '--google-select-outbound':
+        opts.googleSelectOutbound = parseBoundedInt(next, '--google-select-outbound', 0, 9);
+        break;
+      case '--outbound-legs': {
+        const legs = next.split(',').map((raw) => {
+          const [flightPart, routePart] = raw.trim().toUpperCase().split(':');
+          const m = (flightPart || '').match(/^([A-Z0-9]{2})(\d+)$/);
+          const [orig, dest] = (routePart || '').split('-');
+          if (!m || !IATA_REGEX.test(orig || '') || !IATA_REGEX.test(dest || '')) {
+            throw new Error(`Invalid --outbound-legs segment "${raw}". Expected CARRIER+NUM:ORIG-DEST (e.g. AA3283:DCA-LAX).`);
+          }
+          return { airline: m[1], flightNumber: m[2], origin: orig, destination: dest };
+        });
+        opts.outboundLegs = legs;
         break;
       }
       case '--kayak-date-mode':
@@ -244,6 +294,43 @@ export function parseCliArgs(argv) {
         break;
       default:
         throw new Error(`Unknown CLI flag "${arg}". Use --help for options.`);
+    }
+  }
+
+  if (opts.flexDays > 0) {
+    if (opts.departureDates.length > 1) {
+      throw new Error('--flex-days requires a single anchor --date (do not combine with comma-separated dates).');
+    }
+    if (opts.returnDate) {
+      throw new Error('Flexible date windows (--flex-days) are supported on one-way probes only.');
+    }
+    const anchor = opts.departureDates[0];
+    const expanded = [];
+    for (let offset = -opts.flexDays; offset <= opts.flexDays; offset++) {
+      expanded.push(addDaysIso(anchor, offset));
+    }
+    opts.departureDates = expanded;
+    opts.departureDate = anchor;
+  }
+
+  if (opts.returnDate) {
+    if (opts.departureDates.length > 1) {
+      throw new Error('Round-trip probes require a single exact departure --date and exact --return-date.');
+    }
+    if (opts.returnDate < opts.departureDate) {
+      throw new Error(
+        `--return-date (${opts.returnDate}) cannot be earlier than departure date (${opts.departureDate}).`
+      );
+    }
+  } else if (opts.departureDates.length > 1) {
+    const span = diffDaysIso(
+      opts.departureDates[0],
+      opts.departureDates[opts.departureDates.length - 1]
+    );
+    if (span > 6) {
+      throw new Error(
+        `One-way multi-date --date values must fall within a 7-calendar-day (±3 day) window (got ${span + 1}-day span).`
+      );
     }
   }
 

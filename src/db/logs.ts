@@ -24,6 +24,7 @@ export function pruneScrapeLogs(): void {
 
 export function insertScrapeLog(entry: Omit<ScrapeLogEntry, 'id'>): number {
   const provider: ScraperProvider = entry.provider === 'kayak' ? 'kayak' : 'google';
+  const returnDate = entry.returnDate ?? null;
   const passengers = entry.passengers ?? 1;
   const carryOnBags = entry.carryOnBags ?? 0;
   const checkedBags = entry.checkedBags ?? 0;
@@ -37,6 +38,7 @@ export function insertScrapeLog(entry: Omit<ScrapeLogEntry, 'id'>): number {
           route,
           flightNumber,
           departureDate,
+          returnDate,
           cabinClass,
           fareTier,
           passengers,
@@ -50,7 +52,7 @@ export function insertScrapeLog(entry: Omit<ScrapeLogEntry, 'id'>): number {
           errorMessage,
           durationMs,
           queriedAt
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         entry.apiKeyId,
@@ -58,6 +60,7 @@ export function insertScrapeLog(entry: Omit<ScrapeLogEntry, 'id'>): number {
         entry.route,
         entry.flightNumber,
         entry.departureDate,
+        returnDate,
         entry.cabinClass,
         entry.fareTier,
         passengers,

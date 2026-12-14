@@ -6,7 +6,7 @@ import { supportsBasicEconomyExclusion } from '@/utils/northAmericaAirports';
 import { runGoogleFlightsScrape, type ScrapeExecutionResult } from './googleFlightsScraper';
 import { mergeCrossProviderItineraries } from './itineraryMerger';
 import { runKayakScrape } from './kayak/kayakScraper';
-import { enqueueScrape } from './queueManager';
+import { enqueueScrape, markProviderCompleted, waitForProviderPacing } from './queueManager';
 import { checkPreScrapeAllowance, type RateCheckResult } from './rateLimiter';
 
 export interface RoutingDecision {
@@ -42,13 +42,6 @@ const defaultDeps: OrchestratorDeps = {
   sleep: (ms: number) => new Promise((resolve) => setTimeout(resolve, ms)),
 };
 
-function randomBetween(minMs: number, maxMs: number): number {
-  const safeMin = Math.max(0, Math.floor(minMs));
-  const safeMax = Math.max(safeMin, Math.floor(maxMs));
-  if (safeMax === safeMin) return safeMin;
-  return safeMin + Math.floor(Math.random() * (safeMax - safeMin + 1));
-}
-
 function resolveRequestedDates(req: ScrapeRequest): string[] {
   const list =
     Array.isArray(req.departureDates) && req.departureDates.length > 0
@@ -58,13 +51,24 @@ function resolveRequestedDates(req: ScrapeRequest): string[] {
 }
 
 function formatFlightLogLabel(req: ScrapeRequest): string | null {
-  if (req.legs && req.legs.length > 0) {
-    return req.legs.map((leg) => `${leg.airline}${leg.flightNumber}`).join('/');
+  const outboundPart =
+    req.legs && req.legs.length > 0
+      ? req.legs.map((leg) => `${leg.airline}${leg.flightNumber}`).join('/')
+      : req.airline || req.flightNumber
+        ? `${req.airline ?? ''}${req.flightNumber ?? ''}`
+        : null;
+
+  const returnPart =
+    req.returnLegs && req.returnLegs.length > 0
+      ? req.returnLegs.map((leg) => `${leg.airline}${leg.flightNumber}`).join('/')
+      : req.returnAirline || req.returnFlightNumber
+        ? `${req.returnAirline ?? ''}${req.returnFlightNumber ?? ''}`
+        : null;
+
+  if (outboundPart && returnPart) {
+    return `${outboundPart} <-> ${returnPart}`;
   }
-  if (req.airline || req.flightNumber) {
-    return `${req.airline ?? ''}${req.flightNumber ?? ''}`;
-  }
-  return null;
+  return outboundPart ?? returnPart ?? null;
 }
 
 export function resolveRoutingDecision(
@@ -118,11 +122,14 @@ function buildBlockedResult(
   const isPaused = check.paused;
   const status = isPaused ? 'Paused' : 'RateLimited';
   const httpStatus = isPaused ? 503 : 429;
+  const returnDate = req.returnDate?.trim() || null;
+  const tripType = returnDate ? 'round_trip' : 'one_way';
+  const arrow = returnDate ? '<->' : '->';
   const requestedDates = resolveRequestedDates(req);
   const passengers = Math.max(1, Math.min(9, Math.round(req.passengers ?? 1)));
   const carryOnBags = Math.max(0, Math.min(1, Math.round(req.carryOnBags ?? 0)));
   const checkedBags = Math.max(0, Math.min(2, Math.round(req.checkedBags ?? 0)));
-  const routeLabel = `${formatLocationDisplay(req.origin)} -> ${formatLocationDisplay(req.destination)}`;
+  const routeLabel = `${formatLocationDisplay(req.origin)} ${arrow} ${formatLocationDisplay(req.destination)}`;
   const flightLabel = formatFlightLogLabel(req);
 
   const response: ScrapeResponse = {
@@ -138,6 +145,7 @@ function buildBlockedResult(
       durationMs: 0,
       retryAfter: check.retryAfter,
       rawPayload: null,
+      tripType,
       provider,
       jitterMs: 0,
       navigationsRun: 0,
@@ -145,6 +153,7 @@ function buildBlockedResult(
       carryOnBags,
       checkedBags,
       requestedDates,
+      returnDate,
     },
   };
 
@@ -154,6 +163,7 @@ function buildBlockedResult(
     route: routeLabel,
     flightNumber: flightLabel,
     departureDate: requestedDates.join(','),
+    returnDate,
     cabinClass: req.cabinClass,
     fareTier: req.fareTier,
     passengers,
@@ -229,7 +239,8 @@ export async function executeOrchestratedScrape(
 
   return deps.enqueue(async () => {
     const startedAt = Date.now();
-    const currentSettings = deps.getSettings();
+    const returnDate = req.returnDate?.trim() || null;
+    const tripType = returnDate ? 'round_trip' : 'one_way';
     const requestedDates = resolveRequestedDates(req);
     const passengers = Math.max(1, Math.min(9, Math.round(req.passengers ?? 1)));
     const carryOnBags = Math.max(0, Math.min(1, Math.round(req.carryOnBags ?? 0)));
@@ -240,28 +251,24 @@ export async function executeOrchestratedScrape(
       return deps.runKayak(req, apiKeyId);
     }
 
-    // 2. Both engines sequentially with jitter + cross-provider deduplicated merge
+    // 2. Both engines sequentially (per-provider pacing only — 0ms cross-engine wait unless KAYAK itself was queried recently)
     if (decision.runBoth) {
       const googleCheck = deps.checkAllowance('google');
       const kayakCheck = deps.checkAllowance('kayak');
 
       let googleRes: ScrapeExecutionResult | null = null;
       let kayakRes: ScrapeExecutionResult | null = null;
-      let transitionJitterMs = 0;
+      let kayakPacingWaitMs = 0;
 
       if (googleCheck.allowed) {
         googleRes = await deps.runGoogle(req, apiKeyId);
+        markProviderCompleted('google');
       }
 
       if (kayakCheck.allowed) {
-        if (googleRes) {
-          transitionJitterMs = randomBetween(
-            currentSettings.kayakMinJitterMs,
-            currentSettings.kayakMaxJitterMs
-          );
-          await deps.sleep(transitionJitterMs);
-        }
+        kayakPacingWaitMs = await waitForProviderPacing('kayak', deps.sleep);
         kayakRes = await deps.runKayak(req, apiKeyId);
+        markProviderCompleted('kayak');
       }
 
       if (!googleRes && !kayakRes) {
@@ -283,7 +290,7 @@ export async function executeOrchestratedScrape(
 
       const totalJitterMs =
         (gRes.response.meta.jitterMs ?? 0) +
-        transitionJitterMs +
+        kayakPacingWaitMs +
         (kRes.response.meta.jitterMs ?? 0);
       const totalNavigations =
         (gRes.response.meta.navigationsRun ?? 0) +
@@ -313,6 +320,7 @@ export async function executeOrchestratedScrape(
                 gRes.response.meta.rawPayload,
                 kRes.response.meta.rawPayload
               ),
+              tripType,
               provider: 'both',
               failbackUsed: false,
               jitterMs: totalJitterMs,
@@ -321,6 +329,7 @@ export async function executeOrchestratedScrape(
               carryOnBags,
               checkedBags,
               requestedDates,
+              returnDate,
             },
           },
         };
@@ -354,6 +363,7 @@ export async function executeOrchestratedScrape(
               gRes.response.meta.rawPayload,
               kRes.response.meta.rawPayload
             ),
+            tripType,
             provider: 'both',
             failbackUsed: false,
             jitterMs: totalJitterMs,
@@ -362,6 +372,7 @@ export async function executeOrchestratedScrape(
             carryOnBags,
             checkedBags,
             requestedDates,
+            returnDate,
           },
         },
       };
@@ -377,16 +388,21 @@ export async function executeOrchestratedScrape(
       ) {
         const failbackReason =
           googleCheck.reason || 'Google Flights unavailable (cooldown/quota).';
+        const kayakPacingWaitMs = await waitForProviderPacing('kayak', deps.sleep);
         const kayakRes = await deps.runKayak(req, apiKeyId);
+        markProviderCompleted('kayak');
         return {
           httpStatus: kayakRes.httpStatus,
           response: {
             ...kayakRes.response,
             meta: {
               ...kayakRes.response.meta,
+              tripType,
               provider: 'kayak',
               failbackUsed: true,
               failbackReasons: [failbackReason],
+              jitterMs: (kayakRes.response.meta.jitterMs ?? 0) + kayakPacingWaitMs,
+              returnDate,
             },
           },
         };
@@ -395,6 +411,7 @@ export async function executeOrchestratedScrape(
     }
 
     const googleRes = await deps.runGoogle(req, apiKeyId);
+    markProviderCompleted('google');
     const failbackReasons = collectGoogleFailbackReasons(googleRes);
 
     if (
@@ -402,13 +419,10 @@ export async function executeOrchestratedScrape(
       failbackReasons.length > 0 &&
       deps.checkAllowance('kayak').allowed
     ) {
-      const failbackJitterMs = randomBetween(
-        currentSettings.kayakMinJitterMs,
-        currentSettings.kayakMaxJitterMs
-      );
-      await deps.sleep(failbackJitterMs);
+      const failbackJitterMs = await waitForProviderPacing('kayak', deps.sleep);
 
       const kayakRes = await deps.runKayak(req, apiKeyId);
+      markProviderCompleted('kayak');
       const totalJitterMs =
         (googleRes.response.meta.jitterMs ?? 0) +
         failbackJitterMs +

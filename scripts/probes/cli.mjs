@@ -41,7 +41,7 @@ function printItineraryTable(label, currency, adults, itineraries) {
       aliasCount > 0
         ? `${it.flightDesignator} (+${aliasCount} cs)`
         : it.flightDesignator;
-    return {
+    const row = {
       '#': idx + 1,
       PerPerson: `${currency} ${it.perPersonPrice}`,
       GroupTotal:
@@ -59,6 +59,12 @@ function printItineraryTable(label, currency, adults, itineraries) {
           : `${it.stops} stop${it.layoverAirports?.length ? ` (${it.layoverAirports.join(',')})` : ''}`,
       Provider: it.providerLabel,
     };
+
+    if (it.returnFlightDesignator) {
+      row.Return = `${it.returnFlightDesignator} ${it.returnDepartureTime} (${it.returnStops === 0 ? 'Nonstop' : `${it.returnStops}s`})`;
+    }
+
+    return row;
   });
 
   console.table(rows);
@@ -90,8 +96,11 @@ async function main() {
   printDivider('OpenFareScraper Research & Diagnostic Probe');
   console.log({
     engine: opts.engine,
+    tripType: opts.returnDate ? 'round_trip' : 'one_way',
     route: `${opts.origin.join(',')} -> ${opts.destination.join(',')}`,
     departureDates: opts.departureDates.join(', '),
+    returnDate: opts.returnDate ?? 'one-way',
+    googleSelectOutbound: opts.googleSelectOutbound ?? 'none',
     kayakDateMode: opts.kayakDateMode,
     cabinClass: opts.cabinClass,
     fareTier: opts.fareTier,
@@ -117,12 +126,29 @@ async function main() {
       for (const u of googleRes.urls) {
         console.log(`Verify URL:   ${u}`);
       }
-      console.log(`HTTP Status:  ${googleRes.httpStatus} (${googleRes.durationMs} ms)`);
+      if (googleRes.finalUrl && googleRes.finalUrl !== googleRes.url) {
+        console.log(`Final URL:    ${googleRes.finalUrl}`);
+      }
+      console.log(
+        `HTTP Status:  ${googleRes.httpStatus} (${googleRes.durationMs} ms · cards=${googleRes.cardCount ?? 0}, xhrs=${googleRes.shoppingChunkCount ?? 0}, ds1=${googleRes.hasDs1 ?? false})`
+      );
       console.log(`Blocked:      ${googleRes.blocked}${googleRes.blockReason ? ` — ${googleRes.blockReason}` : ''}`);
       console.log(`Capabilities:`, googleRes.capabilities);
 
       printPerDateSummaryTable('Google Flights', opts.currency, googleRes.perDateSummary);
       printItineraryTable('Google Flights Results', opts.currency, opts.adults, googleRes.itineraries);
+
+      if (googleRes.step2) {
+        console.log(`\n[Google Step 2 — Returning Flights after selecting outbound #${googleRes.step2.selectedIndex}]`);
+        console.log(`Step 2 URL:   ${googleRes.step2.url}`);
+        console.log(`Step 2 XHRs:  ${googleRes.step2.shoppingChunkCount}`);
+        printItineraryTable(
+          'Google Flights Returning Results (Step 2)',
+          opts.currency,
+          opts.adults,
+          googleRes.step2.returnItineraries
+        );
+      }
 
       if (opts.dumpRaw && googleRes.rawDump) {
         const saved = saveRawArtifact(session.dataDir, 'google-probe', googleRes.rawDump);
@@ -145,22 +171,13 @@ async function main() {
           : googleRes?.capabilities?.failbackReasons?.length
             ? googleRes.capabilities.failbackReasons
             : ['Google returned 0 matching itineraries'];
-        console.log(`\n[Auto-Failback Triggered] Failing over from Google Flights to KAYAK because:`);
+        console.log(`\n[Auto-Failback Triggered] Failing over immediately from Google Flights to KAYAK (0ms cross-engine wait) because:`);
         for (const r of reasons) console.log(`  - ${r}`);
-
-        // Apply human-like jitter before launching second navigation
-        const jitterMs = 3000 + Math.floor(Math.random() * 2500);
-        console.log(`Waiting ${jitterMs}ms human jitter before KAYAK navigation...`);
-        await new Promise((r) => setTimeout(r, jitterMs));
       } else {
         console.log(
           `\n[Auto-Failback Not Needed] Google Flights satisfied all fare-tier & baggage requirements natively.`
         );
       }
-    } else if (opts.engine === 'both') {
-      const jitterMs = 3500 + Math.floor(Math.random() * 2500);
-      console.log(`\nWaiting ${jitterMs}ms human jitter before KAYAK navigation...`);
-      await new Promise((r) => setTimeout(r, jitterMs));
     }
 
     if (shouldRunKayak) {

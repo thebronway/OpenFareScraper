@@ -1,12 +1,12 @@
 # OpenFareScraper Roadmap
 
 *Last updated: 2026-12-13*  
-*Current Version: v0.6.5*
+*Current Version: v0.6.6*
 
 ## Overview
 Tracks planned features, improvements, and technical debt for OpenFareScraper.
 
-## Locked-In Architectural Rules (`v0.6.3–v0.6.6`)
+## Locked-In Architectural Rules (`v0.6.3–v0.6.7`)
 
 - **Routing Modes (`scraperRoutingMode`):**
   - `us_ca_google_else_kayak` *(Default)*: Uses Google Flights on US, US-territory, and Canada routes where Google natively supports `"Exclude Basic Economy"` (`supportsBasicEconomyExclusion`); routes all other origins/destinations to KAYAK.
@@ -24,14 +24,16 @@ Tracks planned features, improvements, and technical debt for OpenFareScraper.
   - Layer 2 (across codeshares/OTAs): Collapse identical physical flights (same route, timestamps, stops, layovers) while preserving `codeshares[]` so specific flight-number tracking still matches.
 - **Independent Guardrails:** Separate rate caps, jitter, and circuit breakers for Google Flights vs. KAYAK.
 
-### Release v0.6.6: Provider-Specific Naming Audit & Generic Google Cleanup
+### Release v0.6.7: Provider-Specific Naming Audit & Generic Google Cleanup
 - **Codebase-Wide Provider Naming Audit:**
   - Audit all `src/` modules, types, API routes, scraper helpers, UI components, guides, FAQs, and tests to eliminate generic or implicitly Google-only naming (`urlBuilder`, `flightParser`, `fareTierGuard`, `shoppingTokenInspector`, generic UI copy, unprefixed helper/variable names).
   - Explicitly label every Google Flights–specific symbol, file, and UI copy with `Google` / `google*` and every KAYAK-specific symbol, file, and UI copy with `Kayak` / `kayak*`, keeping only genuinely shared infrastructure provider-agnostic.
   - Remove leftover single-engine Google assumptions from comments, error diagnostics, OpenAPI descriptions, and documentation.
   - decompose large files and put into folders when needed.
+  - look at filenames too
 - Update README to account for kayak integration
 - Audit api docs to for all both kayak and google flights
+  - Make a markdown cheatsheet for sister app of all the changes in 0.6.X
 
 ### Release v0.7.X: Automated Zero-Downtime SQLite Shadow-Database Migration Engine & Pre-Migration Snapshots
 *Eliminates manual JSON export/re-import cutovers on schema upgrades by introducing an atomic, self-verifying shadow-database migration engine with automatic pre-migration snapshots and fail-safe rollback.*

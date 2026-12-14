@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildVerificationUrls, normalizeDepartureDates, parseAirportList } from '@/components/dashboard/useLiveTestScrape';
+import { buildVerificationUrls, expandDepartureDatesByFlexibility, normalizeDepartureDates, parseAirportList } from '@/components/dashboard/useLiveTestScrape';
 
 describe('v0.6.5 Live Test Scrape Helpers', () => {
   it('parses and deduplicates 1-8 IATA airport codes and flags invalid entries', () => {
@@ -57,6 +57,85 @@ describe('v0.6.5 Live Test Scrape Helpers', () => {
     expect(kayakUrl).toBe(
       'https://www.kayak.com/flights/JFK,EWR-LHR/2027-06-11-flexible-1day/economy/2adults?sort=price_a&fs=cfc%3D1%3Bbfc%3D1%3Bstops%3D%7E0'
     );
+  });
+
+  it('builds round-trip verification URLs and rejects returnDate earlier than departureDate', () => {
+    const validRt = buildVerificationUrls({
+      origin: 'DCA',
+      destination: 'LAX',
+      tripType: 'round_trip',
+      departureDates: ['2027-06-10'],
+      returnDate: '2027-06-17',
+      cabinClass: 'economy',
+      fareTier: 'Standard',
+      currency: 'USD',
+      passengers: 2,
+      carryOnBags: 1,
+      checkedBags: 0,
+      maxStops: '',
+    });
+
+    expect(validRt.googleFlightsUrl).toContain(
+      'https://www.google.com/travel/flights/search'
+    );
+    expect(validRt.kayakUrl).toBe(
+      'https://www.kayak.com/flights/DCA-LAX/2027-06-10/2027-06-17/economy/2adults?sort=price_a&fs=cfc%3D1'
+    );
+
+    const invalidRt = buildVerificationUrls({
+      origin: 'DCA',
+      destination: 'LAX',
+      tripType: 'round_trip',
+      departureDates: ['2027-06-10'],
+      returnDate: '2027-06-05',
+      cabinClass: 'economy',
+      fareTier: 'Standard',
+      currency: 'USD',
+      passengers: 1,
+      carryOnBags: 0,
+      checkedBags: 0,
+      maxStops: '',
+    });
+    expect(invalidRt).toEqual({ googleFlightsUrl: null, kayakUrl: null });
+
+    // Option B: expandDepartureDatesByFlexibility expands ±3 on one-way (7 dates) and locks round-trip to 1 exact date
+    expect(
+      expandDepartureDatesByFlexibility('2027-06-10', 'pm3', 'one_way')
+    ).toEqual([
+      '2027-06-07',
+      '2027-06-08',
+      '2027-06-09',
+      '2027-06-10',
+      '2027-06-11',
+      '2027-06-12',
+      '2027-06-13',
+    ]);
+    expect(
+      expandDepartureDatesByFlexibility('2027-06-10', 'before1', 'one_way')
+    ).toEqual(['2027-06-09', '2027-06-10']);
+    expect(
+      expandDepartureDatesByFlexibility('2027-06-10', 'before3', 'one_way')
+    ).toEqual(['2027-06-07', '2027-06-08', '2027-06-09', '2027-06-10']);
+    expect(
+      expandDepartureDatesByFlexibility('2027-06-10', 'pm3', 'round_trip')
+    ).toEqual(['2027-06-10']);
+
+    // Reject >7-day span on one-way verification URL builder
+    expect(
+      buildVerificationUrls({
+        origin: 'JFK',
+        destination: 'LHR',
+        tripType: 'one_way',
+        departureDates: ['2027-06-10', '2027-06-20'],
+        cabinClass: 'economy',
+        fareTier: 'Standard',
+        currency: 'USD',
+        passengers: 1,
+        carryOnBags: 0,
+        checkedBags: 0,
+        maxStops: '',
+      })
+    ).toEqual({ googleFlightsUrl: null, kayakUrl: null });
   });
 
   it('returns null verification URLs when route or dates are invalid', () => {

@@ -141,6 +141,102 @@ describe('v0.6.3 Zod Validation (scrapeRequestSchema & updateSettingsSchema)', (
     ).toBe(false);
   });
 
+  it('validates Option B: one-way ±3 day (7-day span) windows & departureFlexDays, and exact single dates on round-trip', () => {
+    // One-way departureFlexDays: 2 expands anchor ±2 days (5 dates)
+    const flexOneWay = scrapeRequestSchema.parse({
+      origin: 'JFK',
+      destination: 'LHR',
+      departureDate: '2027-05-10',
+      departureFlexDays: 2,
+    });
+    expect(flexOneWay.departureDates).toEqual([
+      '2027-05-08',
+      '2027-05-09',
+      '2027-05-10',
+      '2027-05-11',
+      '2027-05-12',
+    ]);
+
+    // Reject one-way departureDates[] spanning more than 7 calendar days (diff > 6)
+    expect(
+      scrapeRequestSchema.safeParse({
+        origin: 'JFK',
+        destination: 'LHR',
+        departureDates: ['2027-05-10', '2027-05-17'],
+      }).success
+    ).toBe(false);
+
+    // Valid exact round-trip
+    const validRoundTrip = scrapeRequestSchema.parse({
+      origin: ['DCA', 'IAD'],
+      destination: 'LAX',
+      departureDate: '2027-04-10',
+      returnDate: '2027-04-17',
+      airline: 'AA',
+      flightNumber: 'AA3283',
+      returnLegs: [
+        { airline: 'AA', flightNumber: '2766', origin: 'LAX', destination: 'DFW' },
+        { airline: 'AA', flightNumber: '1978', origin: 'DFW', destination: 'DCA' },
+      ],
+    });
+    expect(validRoundTrip.returnDate).toBe('2027-04-17');
+    expect(validRoundTrip.returnLegs).toHaveLength(2);
+
+    // Reject returnDate earlier than departureDate
+    expect(
+      scrapeRequestSchema.safeParse({
+        origin: 'DCA',
+        destination: 'LAX',
+        departureDate: '2027-04-10',
+        returnDate: '2027-04-08',
+      }).success
+    ).toBe(false);
+
+    // Reject multiple departureDates or departureFlexDays > 0 on round-trip requests (Option B)
+    expect(
+      scrapeRequestSchema.safeParse({
+        origin: 'DCA',
+        destination: 'LAX',
+        departureDates: ['2027-04-10', '2027-04-11'],
+        returnDate: '2027-04-20',
+      }).success
+    ).toBe(false);
+
+    expect(
+      scrapeRequestSchema.safeParse({
+        origin: 'DCA',
+        destination: 'LAX',
+        departureDate: '2027-04-10',
+        departureFlexDays: 1,
+        returnDate: '2027-04-20',
+      }).success
+    ).toBe(false);
+
+    // Reject returnFlightNumber when returnDate is omitted
+    expect(
+      scrapeRequestSchema.safeParse({
+        origin: 'DCA',
+        destination: 'LAX',
+        departureDate: '2027-04-10',
+        returnFlightNumber: 'AA2971',
+      }).success
+    ).toBe(false);
+
+    // Reject returnLegs whose endpoints are not destination -> origin
+    expect(
+      scrapeRequestSchema.safeParse({
+        origin: 'DCA',
+        destination: 'LAX',
+        departureDate: '2027-04-10',
+        returnDate: '2027-04-17',
+        returnLegs: [
+          { airline: 'AA', flightNumber: '100', origin: 'DCA', destination: 'DFW' },
+          { airline: 'AA', flightNumber: '200', origin: 'DFW', destination: 'LAX' },
+        ],
+      }).success
+    ).toBe(false);
+  });
+
   it('validates KAYAK routing and guardrail bounds in updateSettingsSchema', () => {
     expect(
       updateSettingsSchema.safeParse({
@@ -218,6 +314,19 @@ describe('v0.6.3 Portable JSON Backup Export & Import', () => {
     expect(afterLegacy.googleFailbackToKayak).toBe(true);
     expect(afterLegacy.kayakAllowMajorOtas).toBe(false);
 
+    const roundTripBackup = {
+      ...legacyBackup,
+      scrapeLogs: [
+        {
+          ...legacyBackup.scrapeLogs[0],
+          provider: 'kayak',
+          returnDate: '2027-03-17',
+          queriedAt: '2026-12-13T02:00:00Z',
+        },
+      ],
+    };
+    importBackupJson(roundTripBackup);
+
     const exported = exportBackupJson({
       settings: true,
       secrets: false,
@@ -226,7 +335,10 @@ describe('v0.6.3 Portable JSON Backup Export & Import', () => {
     });
     expect(exported.settings?.scraperRoutingMode).toBe('us_ca_google_else_kayak');
     expect(exported.settings?.kayakMinJitterMs).toBe(5000);
-    expect(exported.scrapeLogs?.[0]?.provider).toBe('google');
-    expect(exported.scrapeLogs?.[0]?.passengers).toBe(1);
+    expect(exported.scrapeLogs?.[0]?.provider).toBe('kayak');
+    expect(exported.scrapeLogs?.[0]?.returnDate).toBe('2027-03-17');
+    expect(exported.scrapeLogs?.[1]?.provider).toBe('google');
+    expect(exported.scrapeLogs?.[1]?.returnDate).toBeNull();
+    expect(exported.scrapeLogs?.[1]?.passengers).toBe(1);
   });
 });
