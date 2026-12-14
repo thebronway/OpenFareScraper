@@ -1,24 +1,32 @@
 'use client';
 
+import type { RefObject } from 'react';
 import { Plane } from 'lucide-react';
 import ScrapeProgressToast from '@/components/dashboard/ScrapeProgressToast';
 import TestScrapeForm from '@/components/dashboard/TestScrapeForm';
 import TestScrapeResults from '@/components/dashboard/TestScrapeResults';
-import { useLiveTestScrape } from '@/components/dashboard/useLiveTestScrape';
+import { useLiveTestScrape, type LiveTestScrapePreset } from '@/components/dashboard/useLiveTestScrape';
 
 interface LiveTestScrapeCardProps {
   globalPaused: boolean;
   onScrapeCompleted: () => Promise<void>;
+  preset?: { id: number; data: LiveTestScrapePreset } | null;
+  sectionRef?: RefObject<HTMLElement>;
 }
 
 export function LiveTestScrapeCard({
   globalPaused,
   onScrapeCompleted,
+  preset = null,
+  sectionRef,
 }: LiveTestScrapeCardProps) {
-  const state = useLiveTestScrape(onScrapeCompleted);
+  const state = useLiveTestScrape(onScrapeCompleted, preset);
 
   return (
-    <section className="bg-gunmetal-card border border-gunmetal-border rounded-lg shadow-sm p-4 sm:p-5 transition-colors">
+    <section
+      ref={sectionRef}
+      className="scroll-mt-20 bg-gunmetal-card border border-gunmetal-border rounded-lg shadow-sm p-4 sm:p-5 transition-colors"
+    >
       <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
         <div className="flex items-center gap-2">
           <Plane className="h-4 w-4 text-slate-300" />

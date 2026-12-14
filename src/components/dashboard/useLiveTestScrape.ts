@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { buildGoogleFlightsUrl } from '@/scraper/google/googleUrlBuilder';
 import { addDaysToIsoDate, buildKayakUrl, diffCalendarDays } from '@/scraper/kayak/kayakUrlBuilder';
-import type { CabinClass, FareTier, ScrapeRequest, ScrapeResponse, ScraperProvider, TripType } from '@/types';
+import type { CabinClass, FareTier, ScrapeLogEntry, ScrapeRequest, ScrapeResponse, ScraperProvider, TripType } from '@/types';
 import type { ScrapeProgressState } from './ScrapeProgressToast';
 
 const IATA_CODE_REGEX = /^[A-Z]{3}$/;
@@ -176,7 +176,145 @@ export function buildVerificationUrls(params: {
   };
 }
 
-export function useLiveTestScrape(onScrapeCompleted: () => Promise<void>) {
+export interface LiveTestScrapePreset {
+  tripType: TripType;
+  origin: string;
+  destination: string;
+  departureDate: string;
+  dateFlexibility: DateFlexibilityOption;
+  returnDate: string;
+  cabinClass: CabinClass;
+  fareTier: FareTier;
+  currency: string;
+  provider: TestProviderOption;
+  passengers: number;
+  carryOnBags: number;
+  checkedBags: number;
+  airline: string;
+  flightNumber: string;
+  returnAirline: string;
+  returnFlightNumber: string;
+}
+
+const VALID_CABIN_CLASSES = new Set<CabinClass>([
+  'economy',
+  'premium_economy',
+  'business',
+  'first',
+]);
+
+function inferDateAndFlexibility(
+  rawDepartureDate: string,
+  tripType: TripType
+): { departureDate: string; dateFlexibility: DateFlexibilityOption } {
+  const dates = normalizeDepartureDates(rawDepartureDate.split(','));
+  if (dates.length === 0) {
+    return { departureDate: defaultFutureDate(30), dateFlexibility: 'exact' };
+  }
+  if (tripType === 'round_trip' || dates.length === 1) {
+    return { departureDate: dates[0], dateFlexibility: 'exact' };
+  }
+
+  const span = diffCalendarDays(dates[0], dates[dates.length - 1]);
+  if (dates.length === 3 && span === 2) {
+    return { departureDate: dates[1], dateFlexibility: 'pm1' };
+  }
+  if (dates.length === 5 && span === 4) {
+    return { departureDate: dates[2], dateFlexibility: 'pm2' };
+  }
+  if (dates.length === 7 && span === 6) {
+    return { departureDate: dates[3], dateFlexibility: 'pm3' };
+  }
+  if (dates.length === 2 && span === 1) {
+    return { departureDate: dates[0], dateFlexibility: 'after1' };
+  }
+  if (dates.length === 4 && span === 3) {
+    return { departureDate: dates[0], dateFlexibility: 'after3' };
+  }
+  return { departureDate: dates[0], dateFlexibility: 'exact' };
+}
+
+function splitCarrierOrFlightToken(raw: string | undefined): {
+  airline: string;
+  flightNumber: string;
+} {
+  const cleaned = (raw ?? '')
+    .trim()
+    .toUpperCase()
+    .replace(/\s+/g, '')
+    .replace(/\//g, ',');
+  if (!cleaned) return { airline: '', flightNumber: '' };
+  if (/^[A-Z0-9]{2}$/.test(cleaned)) {
+    return { airline: cleaned, flightNumber: '' };
+  }
+  return { airline: '', flightNumber: cleaned };
+}
+
+export function parseScrapeLogToFormPreset(
+  log: ScrapeLogEntry
+): LiveTestScrapePreset {
+  const routeParts = log.route.split(/\s*(?:<->|->|↔|→)\s*/);
+  const origin = (routeParts[0] ?? 'DCA').trim().toUpperCase();
+  const destination = (routeParts[1] ?? 'LAX').trim().toUpperCase();
+  const tripType: TripType = log.returnDate ? 'round_trip' : 'one_way';
+
+  const { departureDate, dateFlexibility } = inferDateAndFlexibility(
+    log.departureDate,
+    tripType
+  );
+  const returnDate =
+    log.returnDate && ISO_DATE_REGEX.test(log.returnDate.trim())
+      ? log.returnDate.trim()
+      : addDaysToIsoDate(departureDate, 7);
+
+  const cabinClass: CabinClass = VALID_CABIN_CLASSES.has(
+    log.cabinClass as CabinClass
+  )
+    ? (log.cabinClass as CabinClass)
+    : 'economy';
+  const fareTier: FareTier = log.fareTier === 'Basic' ? 'Basic' : 'Standard';
+  const currency = (log.currency || 'USD').trim().toUpperCase();
+  const provider: TestProviderOption =
+    log.provider === 'google' || log.provider === 'kayak'
+      ? log.provider
+      : 'auto';
+
+  const passengers = Math.max(1, Math.min(9, Math.round(log.passengers ?? 1)));
+  const carryOnBags = Math.max(0, Math.min(1, Math.round(log.carryOnBags ?? 0)));
+  const checkedBags = Math.max(0, Math.min(2, Math.round(log.checkedBags ?? 0)));
+
+  const flightParts = (log.flightNumber ?? '').split(/\s*(?:<->|↔)\s*/);
+  const outboundFlight = splitCarrierOrFlightToken(flightParts[0]);
+  const returnFlight =
+    tripType === 'round_trip'
+      ? splitCarrierOrFlightToken(flightParts[1])
+      : { airline: '', flightNumber: '' };
+
+  return {
+    tripType,
+    origin,
+    destination,
+    departureDate,
+    dateFlexibility,
+    returnDate,
+    cabinClass,
+    fareTier,
+    currency,
+    provider,
+    passengers,
+    carryOnBags,
+    checkedBags,
+    airline: outboundFlight.airline,
+    flightNumber: outboundFlight.flightNumber,
+    returnAirline: returnFlight.airline,
+    returnFlightNumber: returnFlight.flightNumber,
+  };
+}
+
+export function useLiveTestScrape(
+  onScrapeCompleted: () => Promise<void>,
+  preset?: { id: number; data: LiveTestScrapePreset } | null
+) {
   const [tripType, setTripTypeState] = useState<TripType>('one_way');
   const [origin, setOrigin] = useState('DCA');
   const [destination, setDestination] = useState('LAX');
@@ -213,6 +351,31 @@ export function useLiveTestScrape(onScrapeCompleted: () => Promise<void>) {
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     };
   }, []);
+
+  useEffect(() => {
+    if (!preset) return;
+    const { data } = preset;
+    setTripTypeState(data.tripType);
+    setOrigin(data.origin);
+    setDestination(data.destination);
+    setDepartureDate(data.departureDate);
+    setDateFlexibility(data.dateFlexibility);
+    setReturnDate(data.returnDate);
+    setCabinClass(data.cabinClass);
+    setFareTier(data.fareTier);
+    setCurrency(data.currency);
+    setProvider(data.provider);
+    setPassengers(data.passengers);
+    setCarryOnBags(data.carryOnBags);
+    setCheckedBags(data.checkedBags);
+    setMaxStops('');
+    setAirline(data.airline);
+    setFlightNumber(data.flightNumber);
+    setReturnAirline(data.returnAirline);
+    setReturnFlightNumber(data.returnFlightNumber);
+    setError(null);
+    setResult(null);
+  }, [preset]);
 
   const scheduleToastClear = (ms: number) => {
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);

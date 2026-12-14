@@ -8,9 +8,10 @@ import { applyScrapeFilters } from '../itineraryFilter';
 import { markProviderCompleted } from '../queueManager';
 import { checkPreScrapeAllowance, inspectForKayakUpstreamBlock } from '../rateLimiter';
 import { formatFlightLogLabel, randomBetween, resolveRequestedDates, truncateRawPayload } from '../scrapeHelpers';
-import { parseKayakItinerariesFromDom } from './kayakDomParser';
+import { inspectKayakDomBagStatus, parseKayakItinerariesFromDom, type KayakDomBagStatus } from './kayakDomParser';
 import { parseKayakPollPayloads } from './kayakPollParser';
 import { getEnabledKayakTiers } from './kayakProviderClassifier';
+import { extractKayakSsrPollPayload } from './kayakSsrExtractor';
 import { buildKayakDatePlans, buildKayakUrl, type KayakDatePlan } from './kayakUrlBuilder';
 
 const HARD_KAYAK_TIMEOUT_MS = 40_000;
@@ -25,6 +26,7 @@ async function runSingleKayakPlan(
   httpStatus: number | null;
   itineraries: RouteItinerary[];
   rawSnippet: string | null;
+  domBagStatus: KayakDomBagStatus;
   blocked: boolean;
   blockReason: string | null;
   retryAfter: string | null;
@@ -47,7 +49,7 @@ async function runSingleKayakPlan(
       const rUrl = res.url();
       const ct = (res.headers()['content-type'] || '').toLowerCase();
       if (!ct.includes('json')) return;
-      if (!/\/flights\/poll|\/search\/.*flights|\/i\/api\/|graphql/i.test(rUrl)) {
+      if (!/\/flights\/poll|\/search\/dynamic\/flights|\/search\/.*flights/i.test(rUrl)) {
         return;
       }
 
@@ -56,12 +58,18 @@ async function runSingleKayakPlan(
           const json = (await res.json()) as unknown;
           if (json && typeof json === 'object' && !Array.isArray(json)) {
             const obj = json as Record<string, unknown>;
+            const hasFlightData =
+              obj.results !== undefined ||
+              obj.legs !== undefined ||
+              obj.segments !== undefined ||
+              obj.providers !== undefined;
+            if (!hasFlightData) {
+              return;
+            }
             pollPayloads.push(obj);
-            if (obj.results !== undefined || obj.legs !== undefined) {
-              lastPollReceivedAt = Date.now();
-              if (typeof obj.status === 'string') {
-                lastPollStatus = obj.status;
-              }
+            lastPollReceivedAt = Date.now();
+            if (typeof obj.status === 'string') {
+              lastPollStatus = obj.status;
             }
             const statusStr = String(obj.status ?? '').toLowerCase();
             if (
@@ -96,8 +104,27 @@ async function runSingleKayakPlan(
       });
       const httpStatus = navRes ? navRes.status() : null;
 
-      // Wait for KAYAK's multi-stage /flights/poll stream to complete or settle past 'first-phase'
+      // Check whether KAYAK hydrated a cached search directly inside #jsonData_R9DataStorage
+      const initialSsrPayload = await extractKayakSsrPollPayload(page);
+      if (initialSsrPayload) {
+        pollPayloads.push(initialSsrPayload);
+        lastPollReceivedAt = Date.now();
+        if (typeof initialSsrPayload.status === 'string') {
+          lastPollStatus = initialSsrPayload.status;
+        }
+        const ssrStatus = String(initialSsrPayload.status ?? '').toLowerCase();
+        if (
+          ssrStatus === 'complete' ||
+          ssrStatus === 'finished' ||
+          initialSsrPayload.isComplete === true
+        ) {
+          pollCompleteSeen = true;
+        }
+      }
+
+      // Wait for KAYAK's multi-stage /flights/poll stream to complete, settle, or render cached SSR results
       const deadline = Date.now() + POLL_WAIT_DEADLINE_MS;
+      const startedLoopAt = Date.now();
       while (Date.now() < deadline && !pollCompleteSeen) {
         await page.waitForTimeout(750);
         const quietMs =
@@ -113,10 +140,35 @@ async function runSingleKayakPlan(
         if (pollPayloads.length >= 4 && quietMs >= 5500) {
           break;
         }
+        // When KAYAK serves a cached search without /flights/poll XHRs, wait for priced cards in DOM
+        if (pollPayloads.length === 0 && Date.now() - startedLoopAt >= 6000) {
+          const pricedCardCount = await page
+            .evaluate(() => {
+              const nodes = Array.from(
+                document.querySelectorAll('[data-resultid], div.nrc6')
+              );
+              return nodes.filter((el) =>
+                /(?:\$|€|£|USD|EUR|GBP|CAD|AUD)\s*[\d,]+/i.test(
+                  el instanceof HTMLElement ? el.innerText : ''
+                )
+              ).length;
+            })
+            .catch(() => 0);
+          if (pricedCardCount > 0) {
+            break;
+          }
+        }
       }
 
       await page.waitForTimeout(Math.min(settleDelayMs, 2000));
       await flushPendingReads();
+
+      if (pollPayloads.length === 0) {
+        const lateSsrPayload = await extractKayakSsrPollPayload(page);
+        if (lateSsrPayload) {
+          pollPayloads.push(lateSsrPayload);
+        }
+      }
 
       const planReq: ScrapeRequest = {
         ...req,
@@ -139,20 +191,37 @@ async function runSingleKayakPlan(
         );
       }
 
+      const domBagStatus = await inspectKayakDomBagStatus(
+        page,
+        Math.max(0, Math.min(1, Math.round(req.carryOnBags ?? 0))),
+        Math.max(0, Math.min(2, Math.round(req.checkedBags ?? 0)))
+      );
+
       const blockCheck = await inspectForKayakUpstreamBlock(
         page,
         httpStatus,
         itineraries.length > 0
       );
 
-      const lastPoll = pollPayloads[pollPayloads.length - 1] ?? null;
+      const lastNonEmptyPoll =
+        [...pollPayloads].reverse().find((p) => {
+          const r = p.results;
+          if (Array.isArray(r)) return r.length > 0;
+          if (r && typeof r === 'object') return Object.keys(r).length > 0;
+          return false;
+        }) ??
+        pollPayloads[pollPayloads.length - 1] ??
+        null;
       const rawSnippet =
-        req.includeRaw && lastPoll ? JSON.stringify(lastPoll) : null;
+        req.includeRaw && lastNonEmptyPoll
+          ? JSON.stringify(lastNonEmptyPoll)
+          : null;
 
       return {
         httpStatus,
         itineraries,
         rawSnippet,
+        domBagStatus,
         blocked: blockCheck.blocked,
         blockReason: blockCheck.reason,
         retryAfter: blockCheck.retryAfter,
@@ -284,6 +353,16 @@ export async function runKayakScrape(
 
       if (planResult.rawSnippet) {
         rawChunks.push(planResult.rawSnippet);
+      }
+      if (carryOnBags > 0 && !planResult.domBagStatus.carryOnConfirmed) {
+        if (!kayakDegradedFilters.includes('carry_on_bags')) {
+          kayakDegradedFilters.push('carry_on_bags');
+        }
+      }
+      if (checkedBags > 0 && !planResult.domBagStatus.checkedBagsConfirmed) {
+        if (!kayakDegradedFilters.includes('checked_bags')) {
+          kayakDegradedFilters.push('checked_bags');
+        }
       }
 
       if (planResult.blocked) {

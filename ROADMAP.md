@@ -1,7 +1,7 @@
 # OpenFareScraper Roadmap
 
-*Last updated: 2026-12-13*  
-*Current Version: v0.6.7*
+*Last updated: 2026-12-14*  
+*Current Version: v0.6.8*
 
 ## Overview
 Tracks planned features, improvements, and technical debt for OpenFareScraper.

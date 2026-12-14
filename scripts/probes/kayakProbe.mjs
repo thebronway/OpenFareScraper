@@ -496,18 +496,23 @@ async function runSingleKayakPlan(session, opts, plan) {
     const rUrl = res.url();
     const ct = (res.headers()['content-type'] || '').toLowerCase();
     if (!ct.includes('json')) return;
-    if (!/\/flights\/poll|\/search\/.*flights|\/i\/api\/|graphql/i.test(rUrl)) return;
+    if (!/\/flights\/poll|\/search\/dynamic\/flights|\/search\/.*flights/i.test(rUrl)) return;
 
     observedApiUrls.push(`${res.status()} ${rUrl.slice(0, 140)}`);
     try {
       const json = await res.json();
-      if (json && typeof json === 'object') {
+      if (
+        json &&
+        typeof json === 'object' &&
+        (json.results !== undefined ||
+          json.legs !== undefined ||
+          json.segments !== undefined ||
+          json.providers !== undefined)
+      ) {
         pollPayloads.push(json);
-        if (json.results !== undefined || json.legs !== undefined) {
-          lastPollReceivedAt = Date.now();
-          if (typeof json.status === 'string') {
-            lastPollStatus = json.status;
-          }
+        lastPollReceivedAt = Date.now();
+        if (typeof json.status === 'string') {
+          lastPollStatus = json.status;
         }
         const statusStr = String(json.status || '').toLowerCase();
         if (
@@ -528,6 +533,31 @@ async function runSingleKayakPlan(session, opts, plan) {
   try {
     const navRes = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 40000 });
     const httpStatus = navRes ? navRes.status() : null;
+
+    const ssrApiResponse = await page
+      .evaluate(() => {
+        const el = document.getElementById('jsonData_R9DataStorage');
+        if (!el || !el.textContent) return null;
+        try {
+          const root = JSON.parse(el.textContent);
+          return root?.serverData?.searchState?.response?.apiResponse ?? null;
+        } catch {
+          return null;
+        }
+      })
+      .catch(() => null);
+
+    if (ssrApiResponse && typeof ssrApiResponse === 'object' && (ssrApiResponse.results || ssrApiResponse.legs)) {
+      pollPayloads.push(ssrApiResponse);
+      lastPollReceivedAt = Date.now();
+      if (typeof ssrApiResponse.status === 'string') {
+        lastPollStatus = ssrApiResponse.status;
+      }
+      const ssrStatus = String(ssrApiResponse.status || '').toLowerCase();
+      if (ssrStatus === 'complete' || ssrStatus === 'finished' || ssrApiResponse.isComplete === true) {
+        pollCompleteSeen = true;
+      }
+    }
 
     // Wait up to 28s for KAYAK's multi-stage /flights/poll stream to reach status="complete"
     // or achieve 4s of poll quiescence after moving past "first-phase"

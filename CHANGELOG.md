@@ -1,9 +1,15 @@
 # OpenFareScraper Changelog
 
-*Last updated: 2026-12-13*  
-*Current Version: v0.6.7*
+*Last updated: 2026-12-14*  
+*Current Version: v0.6.8*
 
 ## Changelog
+
+### Release v0.6.8
+- Fixed KAYAK 1-bag and multi-bag scraping by filtering non-flight `/i/api/*` responses (such as `compareToItems`), extracting cached `#jsonData_R9DataStorage` `apiResponse` payloads via `kayakSsrExtractor.ts`, and fixing DOM card parsing (`Compare` prefix stripping, non-layover duration, and `+1d` arrival offsets) in `kayakScraper.ts` and `kayakDomParser.ts`.
+- Hardened KAYAK provider classification and option filtering in `kayakProviderClassifier.ts` and `kayakPollParser.ts` for `AIRLINE` badge metadata, requested cabin codes, and self-transfer fares.
+- Fixed `Recent Scrape Logs` desktop column sizing and truncation in `ScrapeLogsCard.tsx`, and added **Load into Test Scrape** from `ScrapeLogDetailModal` into `LiveTestScrapeCard`.
+- Added unit tests for KAYAK SSR extraction, cabin/self-transfer filtering, and log-to-test-scrape presets.
 
 ### Release v0.6.7
 - Moved Google Flights scraper modules into `src/scraper/google/` with explicit `google*` / `Google*` naming (`googleUrlBuilder.ts`, `googleFareTierGuard.ts`, `googleShoppingTokenInspector.ts`, `googleBaggageGuard.ts`, `googleDs1Parser.ts`, `googleDomParser.ts`, `googleNavigationAttempt.ts`, `googleReturnResolver.ts`, `googleFlightsScraper.ts`).

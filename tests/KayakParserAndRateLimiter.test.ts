@@ -4,6 +4,7 @@ import { applyScrapeFilters } from '@/scraper/itineraryFilter';
 import { formatKayakDuration, normalizeKayakTimestamp } from '@/scraper/kayak/kayakLegResolver';
 import { parseKayakPollPayloads } from '@/scraper/kayak/kayakPollParser';
 import { getEnabledKayakTiers } from '@/scraper/kayak/kayakProviderClassifier';
+import { extractKayakSsrApiResponseFromJson } from '@/scraper/kayak/kayakSsrExtractor';
 import { checkPreScrapeAllowance } from '@/scraper/rateLimiter';
 import type { ScrapeRequest } from '@/types';
 
@@ -376,5 +377,137 @@ describe('v0.6.4 Independent Google vs. KAYAK Rate Limiter & Circuit Breakers', 
     expect(formatKayakDuration(45)).toBe('45m');
     expect(formatKayakDuration(120)).toBe('2h');
     expect(formatKayakDuration(465)).toBe('7h 45m');
+  });
+
+  it('extracts SSR apiResponse from #jsonData_R9DataStorage, recognizes AIRLINE badgeType, excludes non-matching cabins, and classifies self-transfers as other_otas', () => {
+    const ssrJson = JSON.stringify({
+      serverData: {
+        searchState: {
+          response: {
+            apiResponse: {
+              status: 'complete',
+              airlines: { AF: { name: 'Air France' }, WS: { name: 'WestJet' } },
+              providers: {
+                AF_DIRECT: {
+                  displayName: 'Air France',
+                  providerQualityScore: { badgeType: 'AIRLINE', badgeText: 'Airline' },
+                },
+                WS: {
+                  displayName: 'WestJet',
+                  providerQualityScore: { badgeType: 'AIRLINE', badgeText: 'Airline' },
+                },
+              },
+              segments: {
+                s1: {
+                  airline: 'AF',
+                  flightNumber: '24',
+                  origin: 'CDG',
+                  destination: 'LAS',
+                  departure: '2027-03-05T14:05:00',
+                  arrival: '2027-03-05T20:12:00',
+                  duration: 727,
+                },
+                s2: {
+                  airline: 'WS',
+                  flightNumber: '9',
+                  origin: 'CDG',
+                  destination: 'LAS',
+                  departure: '2027-03-05T13:30:00',
+                  arrival: '2027-03-05T20:45:00',
+                  duration: 975,
+                },
+              },
+              legs: {
+                l1: {
+                  origin: 'CDG',
+                  destination: 'LAS',
+                  departure: '2027-03-05T14:05:00',
+                  arrival: '2027-03-05T20:12:00',
+                  duration: 727,
+                  stops: 0,
+                  segments: ['s1'],
+                },
+                l2: {
+                  origin: 'CDG',
+                  destination: 'LAS',
+                  departure: '2027-03-05T13:30:00',
+                  arrival: '2027-03-05T20:45:00',
+                  duration: 975,
+                  stops: 1,
+                  segments: ['s2'],
+                },
+              },
+              results: [
+                {
+                  resultId: 'res-af',
+                  type: 'core',
+                  legs: ['l1'],
+                  bookingOptions: [
+                    {
+                      providerCode: 'AF_DIRECT',
+                      displayPrice: { price: 752 },
+                      legFarings: [{ legId: 'l1', segmentFarings: [{ segmentId: 's1', cabinCode: 'e' }] }],
+                    },
+                    {
+                      providerCode: 'AF_DIRECT',
+                      displayPrice: { price: 2500 },
+                      legFarings: [{ legId: 'l1', segmentFarings: [{ segmentId: 's1', cabinCode: 'p' }] }],
+                    },
+                  ],
+                },
+                {
+                  resultId: 'res-ws-selftransfer',
+                  type: 'core',
+                  legs: [{ id: 'l2', segments: [{ id: 's2', hasSelfTransfer: true }] }],
+                  bookingOptions: [
+                    {
+                      providerCode: 'WS',
+                      displayPrice: { price: 403 },
+                      legFarings: [{ legId: 'l2', segmentFarings: [{ segmentId: 's2', cabinCode: 'e', isSelfTransfer: true }] }],
+                    },
+                  ],
+                },
+              ],
+            },
+          },
+        },
+      },
+    });
+
+    const extracted = extractKayakSsrApiResponseFromJson(ssrJson);
+    expect(extracted).not.toBeNull();
+
+    const req: ScrapeRequest = {
+      origin: 'CDG',
+      destination: 'LAS',
+      departureDate: '2027-03-05',
+      departureDates: ['2027-03-05'],
+      cabinClass: 'economy',
+      fareTier: 'Standard',
+      currency: 'USD',
+      passengers: 1,
+      checkedBags: 1,
+    };
+
+    const airlinesOnly = parseKayakPollPayloads([extracted!], req, {
+      enabledTiers: getEnabledKayakTiers({ allowMajorOtas: false, allowOtherOtas: false }),
+      allowedDates: new Set(['2027-03-05']),
+    });
+    expect(airlinesOnly).toHaveLength(1);
+    expect(airlinesOnly[0].airline).toBe('AF');
+    expect(airlinesOnly[0].price).toBe(752);
+    expect(airlinesOnly[0].bookingProviderTier).toBe('airlines');
+
+    // Premium economy request picks the $2500 cabinCode='p' option and ignores $752 economy
+    const premEcon = parseKayakPollPayloads(
+      [extracted!],
+      { ...req, cabinClass: 'premium_economy' },
+      {
+        enabledTiers: getEnabledKayakTiers({ allowMajorOtas: false, allowOtherOtas: false }),
+        allowedDates: new Set(['2027-03-05']),
+      }
+    );
+    expect(premEcon).toHaveLength(1);
+    expect(premEcon[0].price).toBe(2500);
   });
 });

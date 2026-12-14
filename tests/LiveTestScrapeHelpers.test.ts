@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildVerificationUrls, expandDepartureDatesByFlexibility, normalizeDepartureDates, parseAirportList } from '@/components/dashboard/useLiveTestScrape';
+import { buildVerificationUrls, expandDepartureDatesByFlexibility, normalizeDepartureDates, parseAirportList, parseScrapeLogToFormPreset } from '@/components/dashboard/useLiveTestScrape';
 
 describe('v0.6.5 Live Test Scrape Helpers', () => {
   it('parses and deduplicates 1-8 IATA airport codes and flags invalid entries', () => {
@@ -152,5 +152,85 @@ describe('v0.6.5 Live Test Scrape Helpers', () => {
       maxStops: '',
     });
     expect(result).toEqual({ googleFlightsUrl: null, kayakUrl: null });
+  });
+
+  it('maps one-way and round-trip ScrapeLogEntry rows into LiveTestScrape presets', () => {
+    const oneWayPreset = parseScrapeLogToFormPreset({
+      id: 1,
+      apiKeyId: null,
+      provider: 'kayak',
+      route: 'CDG -> LAS',
+      flightNumber: null,
+      departureDate: '2027-03-04,2027-03-05,2027-03-06',
+      returnDate: null,
+      cabinClass: 'economy',
+      fareTier: 'Standard',
+      passengers: 2,
+      carryOnBags: 1,
+      checkedBags: 1,
+      status: 'Success',
+      statusCode: 200,
+      itineraryCount: 12,
+      lowestPrice: 571,
+      currency: 'USD',
+      errorMessage: null,
+      durationMs: 4200,
+      queriedAt: '2026-12-14T14:00:00Z',
+    });
+
+    expect(oneWayPreset).toMatchObject({
+      tripType: 'one_way',
+      origin: 'CDG',
+      destination: 'LAS',
+      departureDate: '2027-03-05',
+      dateFlexibility: 'pm1',
+      cabinClass: 'economy',
+      fareTier: 'Standard',
+      currency: 'USD',
+      provider: 'kayak',
+      passengers: 2,
+      carryOnBags: 1,
+      checkedBags: 1,
+      airline: '',
+      flightNumber: '',
+    });
+
+    const roundTripPreset = parseScrapeLogToFormPreset({
+      id: 2,
+      apiKeyId: 1,
+      provider: 'google',
+      route: 'DCA,IAD <-> LAX',
+      flightNumber: 'UA219/UA1283 <-> UA400',
+      departureDate: '2027-04-10',
+      returnDate: '2027-04-17',
+      cabinClass: 'business',
+      fareTier: 'Basic',
+      passengers: 1,
+      carryOnBags: 0,
+      checkedBags: 0,
+      status: 'SoldOut',
+      statusCode: 200,
+      itineraryCount: 0,
+      lowestPrice: null,
+      currency: 'EUR',
+      errorMessage: null,
+      durationMs: 5100,
+      queriedAt: '2026-12-14T14:05:00Z',
+    });
+
+    expect(roundTripPreset).toMatchObject({
+      tripType: 'round_trip',
+      origin: 'DCA,IAD',
+      destination: 'LAX',
+      departureDate: '2027-04-10',
+      dateFlexibility: 'exact',
+      returnDate: '2027-04-17',
+      cabinClass: 'business',
+      fareTier: 'Basic',
+      currency: 'EUR',
+      provider: 'google',
+      flightNumber: 'UA219,UA1283',
+      returnFlightNumber: 'UA400',
+    });
   });
 });

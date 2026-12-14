@@ -1,12 +1,13 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams, usePathname } from 'next/navigation';
 import { RefreshCw } from 'lucide-react';
 import { ApiUsageCard } from '@/components/ApiUsageCard';
 import { isAnyModalOpen } from '@/components/common/modalState';
 import { EngineStatusCard } from '@/components/EngineStatusCard';
 import { LiveTestScrapeCard } from '@/components/LiveTestScrapeCard';
+import { parseScrapeLogToFormPreset, type LiveTestScrapePreset } from '@/components/dashboard/useLiveTestScrape';
 import { SETTINGS_UPDATED_EVENT } from '@/components/Navbar';
 import OnboardingModal from '@/components/onboarding/OnboardingModal';
 import { normalizeOnboardingStep, type OnboardingStepId } from '@/components/onboarding/types';
@@ -56,6 +57,24 @@ export default function DashboardClient({
   const [activeOnboardingStep, setActiveOnboardingStep] =
     useState<OnboardingStepId>(routeStep);
   const [refreshing, setRefreshing] = useState(false);
+  const testScrapeRef = useRef<HTMLElement>(null);
+  const [testScrapePreset, setTestScrapePreset] = useState<{
+    id: number;
+    data: LiveTestScrapePreset;
+  } | null>(null);
+
+  const handleLoadLogIntoTestScrape = useCallback((log: ScrapeLogEntry) => {
+    setTestScrapePreset({
+      id: Date.now(),
+      data: parseScrapeLogToFormPreset(log),
+    });
+    requestAnimationFrame(() => {
+      testScrapeRef.current?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'start',
+      });
+    });
+  }, []);
 
   useEffect(() => {
     setOnboardingOpen(isOnboardingRoute);
@@ -273,12 +292,15 @@ export default function DashboardClient({
       <LiveTestScrapeCard
         globalPaused={settings.globalPaused}
         onScrapeCompleted={refreshDashboardData}
+        preset={testScrapePreset}
+        sectionRef={testScrapeRef}
       />
 
       <ScrapeLogsCard
         logs={logs}
         timeFormat={settings.timeFormat}
         onRefresh={refreshDashboardData}
+        onLoadIntoTestScrape={handleLoadLogIntoTestScrape}
       />
 
       <OnboardingModal

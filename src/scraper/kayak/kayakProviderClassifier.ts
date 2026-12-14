@@ -1,4 +1,5 @@
 import type { KayakProviderTier } from '@/types';
+import { resolveAirlineCodeFromName } from '@/utils/airline';
 
 const IATA_CARRIER_CODE_REGEX = /^(?=[A-Z0-9]*[A-Z])[A-Z0-9]{2}$/;
 
@@ -26,6 +27,7 @@ export const KAYAK_TIER_PRIORITY: Record<KayakProviderTier, number> = {
 export interface ClassifyKayakProviderInput {
   providerName?: string | null;
   providerCode?: string | null;
+  providerBadgeType?: string | null;
   isAirlineFlag?: boolean;
   isHackerFare?: boolean;
   knownAirlinesMap?: ReadonlyMap<string, string> | null;
@@ -56,8 +58,10 @@ export function classifyKayakProvider(
   }
 
   const cleanCode = String(input.providerCode ?? '').trim().toUpperCase();
+  const badgeType = String(input.providerBadgeType ?? '').trim().toUpperCase();
   if (
     input.isAirlineFlag ||
+    badgeType === 'AIRLINE' ||
     (IATA_CARRIER_CODE_REGEX.test(cleanCode) &&
       input.knownAirlinesMap &&
       input.knownAirlinesMap.has(cleanCode))
@@ -71,7 +75,10 @@ export function classifyKayakProvider(
     return 'major_otas';
   }
 
-  if (AIRLINE_NAME_PATTERN.test(providerName)) {
+  if (
+    AIRLINE_NAME_PATTERN.test(providerName) ||
+    resolveAirlineCodeFromName(providerName) !== 'XX'
+  ) {
     return 'airlines';
   }
 

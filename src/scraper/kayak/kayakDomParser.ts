@@ -3,6 +3,7 @@ import type { KayakProviderTier, RouteItinerary, ScrapeRequest } from '@/types';
 import { resolveAirlineCodeFromName, resolveAirlineName } from '@/utils/airline';
 import { filterValidItineraries } from '../itineraryValidator';
 import { classifyKayakProvider, KAYAK_TIER_PRIORITY } from './kayakProviderClassifier';
+import { addDaysToIsoDate } from './kayakUrlBuilder';
 
 function parseDurationTextToMinutes(text: string): number {
   const hrMatch = text.match(/(\d+)\s*h/i);
@@ -19,6 +20,135 @@ function formatDuration(minutes: number): string {
   if (hrs === 0) return `${mins}m`;
   if (mins === 0) return `${hrs}h`;
   return `${hrs}h ${mins}m`;
+}
+
+export interface KayakDomBagStatus {
+  carryOnConfirmed: boolean;
+  checkedBagsConfirmed: boolean;
+}
+
+export async function inspectKayakDomBagStatus(
+  page: Page,
+  requestedCarryOn: number,
+  requestedChecked: number
+): Promise<KayakDomBagStatus> {
+  if (requestedCarryOn <= 0 && requestedChecked <= 0) {
+    return { carryOnConfirmed: true, checkedBagsConfirmed: true };
+  }
+
+  return page
+    .evaluate(
+      ({ reqCarryOn, reqChecked }) => {
+        const readBagStepperCount = (labelPattern: RegExp): number => {
+          const inputs = Array.from(document.querySelectorAll('input[aria-label]'));
+          for (const el of inputs) {
+            const aria = el.getAttribute('aria-label') || '';
+            if (!labelPattern.test(aria)) continue;
+            const inputEl = el as HTMLInputElement;
+            const rawVal =
+              inputEl.value ||
+              inputEl.getAttribute('aria-valuenow') ||
+              inputEl.getAttribute('value') ||
+              '';
+            const parsed = Number.parseInt(rawVal, 10);
+            if (Number.isFinite(parsed) && parsed > 0) {
+              return parsed;
+            }
+            const prevBtn = inputEl.previousElementSibling;
+            if (
+              prevBtn &&
+              prevBtn.tagName === 'BUTTON' &&
+              !prevBtn.hasAttribute('disabled') &&
+              prevBtn.getAttribute('aria-disabled') !== 'true'
+            ) {
+              return 1;
+            }
+          }
+          return 0;
+        };
+
+        const carryOnCount = readBagStepperCount(/carry-on\s+bag/i);
+        const checkedCount = readBagStepperCount(/checked\s+bag/i);
+
+        const ariaTexts = Array.from(document.querySelectorAll('[aria-label]')).map(
+          (el) => el.getAttribute('aria-label') || ''
+        );
+        const joined = ariaTexts.join('\n');
+
+        const carryOnIncludedInCards =
+          /\b[1-9]\s+carry-on\s+bags?\s+included\s+in\s+price/i.test(joined);
+        const checkedIncludedInCards =
+          /\b[1-9]\s+checked\s+bags?\s+included\s+in\s+price/i.test(joined);
+
+        return {
+          carryOnConfirmed:
+            reqCarryOn <= 0 ||
+            carryOnCount >= reqCarryOn ||
+            (reqCarryOn === 1 && carryOnIncludedInCards),
+          checkedBagsConfirmed:
+            reqChecked <= 0 ||
+            checkedCount >= reqChecked ||
+            (reqChecked === 1 && checkedIncludedInCards),
+        };
+      },
+      { reqCarryOn: requestedCarryOn, reqChecked: requestedChecked }
+    )
+    .catch(() => ({
+      carryOnConfirmed: requestedCarryOn <= 0,
+      checkedBagsConfirmed: requestedChecked <= 0,
+    }));
+}
+
+function cleanKayakDomLines(rawText: string): string[] {
+  return rawText
+    .replace(/\bCompare(?:\s+flights\s+once\s+the\s+results\s+have\s+fully\s+loaded\.?)?\b/gi, ' ')
+    .split(/[\n]+/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+}
+
+function extractAirlineFromDomCardText(
+  text: string,
+  lines: string[]
+): { code: string; name: string } | null {
+  for (const line of lines) {
+    const cleanedLine = line
+      .replace(/\b(?:self-transfer(?:\s+hack)?|basic\s+economy|standard\s+economy|economy\s+light|ultrabasic|select)\b/gi, ' ')
+      .trim();
+    if (!cleanedLine) continue;
+
+    const segments = cleanedLine.split(/[,•·/|]+/).map((s) => s.trim()).filter(Boolean);
+    for (const seg of segments) {
+      if (
+        /^\d/.test(seg) ||
+        /\$|€|£/.test(seg) ||
+        /^(?:nonstop|\d+\s*stops?|layover|view\s+deal|select|cheapest|best|quickest|compare)$/i.test(
+          seg
+        )
+      ) {
+        continue;
+      }
+      const code = resolveAirlineCodeFromName(seg);
+      if (code !== 'XX') {
+        return { code, name: resolveAirlineName(code, seg) };
+      }
+    }
+  }
+
+  const fallbackMatch = text.match(
+    /\b(British Airways|Air France|KLM|Lufthansa|Virgin Atlantic|Delta|United|American Airlines|JetBlue|Alaska|Southwest|Aer Lingus|Finnair|Iberia|SWISS|Air Canada|WestJet|Turkish Airlines|Emirates|Qatar Airways)\b/i
+  );
+  if (fallbackMatch?.[1]) {
+    const code = resolveAirlineCodeFromName(fallbackMatch[1]);
+    if (code !== 'XX') {
+      return {
+        code,
+        name: resolveAirlineName(code, fallbackMatch[1]),
+      };
+    }
+  }
+
+  return null;
 }
 
 export async function parseKayakItinerariesFromDom(
@@ -57,15 +187,16 @@ export async function parseKayakItinerariesFromDom(
     const perPersonPrice = Math.round(Number(priceMatch[1]) * 100) / 100;
     if (!Number.isFinite(perPersonPrice) || perPersonPrice <= 0) continue;
 
-    const lines = card.text
-      .split('\n')
-      .map((l) => l.trim())
-      .filter(Boolean);
+    const lines = cleanKayakDomLines(card.text);
 
-    const timeMatches =
-      card.text.match(/\b(\d{1,2}:\d{2}\s*(?:AM|PM)?)\b/gi) ?? [];
+    const timeTokens = Array.from(
+      card.text.matchAll(/\b(\d{1,2}:\d{2}\s*(?:AM|PM)?)(?:\s*\+(\d+))?\b/gi)
+    ).map((m) => ({
+      clock: m[1].trim(),
+      dayOffset: m[2] ? Number(m[2]) : 0,
+    }));
     const requiredTimes = req.returnDate ? 4 : 2;
-    if (timeMatches.length < requiredTimes) continue;
+    if (timeTokens.length < requiredTimes) continue;
 
     const stopLines = lines.filter((l) =>
       /nonstop|\b\d+\s*stops?\b/i.test(l)
@@ -75,30 +206,22 @@ export async function parseKayakItinerariesFromDom(
       ? 0
       : Number(stopLine.match(/(\d+)\s*stop/i)?.[1] ?? 0);
 
-    const durLines = lines.filter((l) => /\b\d+h\s*\d*m?\b/i.test(l));
+    const durLines = lines.filter(
+      (l) => /\b\d+h\s*\d*m?\b/i.test(l) && !/layover/i.test(l)
+    );
     const durLine = durLines[0] ?? '';
     const durationMinutes = parseDurationTextToMinutes(durLine);
     if (durationMinutes <= 0) continue;
 
-    const candidateAirline = lines.find(
-      (l) =>
-        !/^\d/.test(l) &&
-        !/\$|€|£/.test(l) &&
-        !/nonstop|stop|hr|min|view\s+deal|select|cheapest|best|quickest|hacker/i.test(l) &&
-        l.length >= 2 &&
-        l.length <= 60
-    );
-    if (!candidateAirline) continue;
-
-    const airline = resolveAirlineCodeFromName(candidateAirline);
-    if (airline === 'XX') continue;
+    const resolvedAirline = extractAirlineFromDomCardText(card.text, lines);
+    if (!resolvedAirline) continue;
 
     const providerLine =
       lines.find((l) =>
         /expedia|priceline|booking\.com|gotogate|kiwi|orbitz|travelocity|airlines|airways|delta|united|american|british|lufthansa|virgin/i.test(
           l
         )
-      ) ?? candidateAirline;
+      ) ?? resolvedAirline.name;
 
     const tier = classifyKayakProvider({
       providerName: providerLine,
@@ -123,14 +246,19 @@ export async function parseKayakItinerariesFromDom(
       const retOrigin = airportPairs[1]?.[1] ?? destination;
       const retDest = airportPairs[1]?.[2] ?? origin;
 
+      const retArrDate =
+        timeTokens[3].dayOffset > 0
+          ? addDaysToIsoDate(req.returnDate, timeTokens[3].dayOffset)
+          : req.returnDate;
+
       returnSlice = {
-        airline,
-        airlineName: resolveAirlineName(airline, candidateAirline),
+        airline: resolvedAirline.code,
+        airlineName: resolvedAirline.name,
         flightNumber: '',
         origin: retOrigin,
         destination: retDest,
-        departureTime: `${req.returnDate} ${timeMatches[2]}`,
-        arrivalTime: `${req.returnDate} ${timeMatches[3]}`,
+        departureTime: `${req.returnDate} ${timeTokens[2].clock}`,
+        arrivalTime: `${retArrDate} ${timeTokens[3].clock}`,
         duration: formatDuration(retDurMinutes),
         durationMinutes: retDurMinutes,
         stops: retStops,
@@ -140,16 +268,21 @@ export async function parseKayakItinerariesFromDom(
       };
     }
 
+    const outArrDate =
+      timeTokens[1].dayOffset > 0
+        ? addDaysToIsoDate(targetDate, timeTokens[1].dayOffset)
+        : targetDate;
+
     results.push({
-      airline,
-      airlineName: resolveAirlineName(airline, candidateAirline),
+      airline: resolvedAirline.code,
+      airlineName: resolvedAirline.name,
       flightNumber: '',
       origin,
       destination,
       price: perPersonPrice,
       totalPrice: Math.round(perPersonPrice * passengers * 100) / 100,
-      departureTime: `${targetDate} ${timeMatches[0]}`,
-      arrivalTime: `${targetDate} ${timeMatches[1]}`,
+      departureTime: `${targetDate} ${timeTokens[0].clock}`,
+      arrivalTime: `${outArrDate} ${timeTokens[1].clock}`,
       duration: formatDuration(durationMinutes),
       durationMinutes,
       stops,

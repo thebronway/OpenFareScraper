@@ -9,6 +9,7 @@ interface ScrapeLogsCardProps {
   logs: ScrapeLogEntry[];
   timeFormat?: TimeFormat;
   onRefresh: () => Promise<void>;
+  onLoadIntoTestScrape?: (log: ScrapeLogEntry) => void;
 }
 
 function badgeStyle(status: ScrapeStatus): string {
@@ -30,6 +31,7 @@ export function ScrapeLogsCard({
   logs,
   timeFormat = '12h',
   onRefresh,
+  onLoadIntoTestScrape,
 }: ScrapeLogsCardProps) {
   const [selectedLog, setSelectedLog] = useState<ScrapeLogEntry | null>(null);
 
@@ -58,17 +60,17 @@ export function ScrapeLogsCard({
           No scrape requests logged yet.
         </p>
       ) : (
-        <div className="max-h-80 overflow-y-auto overflow-x-auto border border-gunmetal-border rounded-lg">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-gunmetal-canvas/60 sticky top-0 border-b border-gunmetal-border text-[11px] font-bold uppercase tracking-wider text-slate-400">
+        <div className="max-h-80 overflow-y-auto overflow-x-auto lg:overflow-x-hidden border border-gunmetal-border rounded-lg">
+          <table className="w-full text-left text-xs lg:table-fixed">
+            <thead className="bg-gunmetal-canvas/95 sticky top-0 z-10 border-b border-gunmetal-border text-[11px] font-bold uppercase tracking-wider text-slate-400">
               <tr>
-                <th className="py-2.5 px-3">Time</th>
-                <th className="py-2.5 px-3">Engine</th>
-                <th className="py-2.5 px-3">Route</th>
-                <th className="py-2.5 px-3">Date / Cabin</th>
-                <th className="py-2.5 px-3">Status</th>
-                <th className="py-2.5 px-3">Result</th>
-                <th className="py-2.5 px-3 text-right">Duration</th>
+                <th className="py-2.5 px-2.5 lg:w-[104px] whitespace-nowrap">Time</th>
+                <th className="py-2.5 px-2.5 lg:w-[76px] whitespace-nowrap">Engine</th>
+                <th className="py-2.5 px-2.5 lg:w-[16%] whitespace-nowrap">Route</th>
+                <th className="py-2.5 px-2.5 lg:w-[27%] whitespace-nowrap">Date / Cabin</th>
+                <th className="py-2.5 px-2.5 lg:w-[108px] whitespace-nowrap">Status</th>
+                <th className="py-2.5 px-2.5 whitespace-nowrap">Result</th>
+                <th className="py-2.5 px-2.5 lg:w-[82px] text-right whitespace-nowrap">Duration</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gunmetal-border/60">
@@ -113,12 +115,12 @@ export function ScrapeLogsCard({
                     title="Click to inspect full scrape log details"
                     className="hover:bg-gunmetal-canvas/60 focus-visible:bg-gunmetal-canvas/80 focus-visible:outline-none cursor-pointer transition-colors"
                   >
-                    <td className="py-2 px-3 text-gunmetal-muted whitespace-nowrap">
+                    <td className="py-2 px-2.5 text-gunmetal-muted whitespace-nowrap">
                       {new Date(log.queriedAt).toLocaleTimeString(undefined, {
                         hour12: timeFormat !== '24h',
                       })}
                     </td>
-                    <td className="py-2 px-3 whitespace-nowrap">
+                    <td className="py-2 px-2.5 whitespace-nowrap">
                       <span
                         className={`inline-block px-2 py-0.5 rounded border text-[10px] font-semibold uppercase ${
                           isKayak
@@ -129,15 +131,25 @@ export function ScrapeLogsCard({
                         {isKayak ? 'KAYAK' : 'Google'}
                       </span>
                     </td>
-                    <td className="py-2 px-3 font-medium text-slate-100 whitespace-nowrap">
-                      {log.route}
-                      {log.flightNumber ? ` (${log.flightNumber})` : ''}
+                    <td className="py-2 px-2.5 font-medium text-slate-100 whitespace-nowrap">
+                      <div
+                        className="truncate"
+                        title={`${log.route}${log.flightNumber ? ` (${log.flightNumber})` : ''}`}
+                      >
+                        {log.route}
+                        {log.flightNumber ? ` (${log.flightNumber})` : ''}
+                      </div>
                     </td>
-                    <td className="py-2 px-3 text-gunmetal-muted whitespace-nowrap">
-                      {dateLabel} • {log.cabinClass} ({log.fareTier})
-                      {metaSuffix ? ` • ${metaSuffix}` : ''}
+                    <td className="py-2 px-2.5 text-gunmetal-muted whitespace-nowrap">
+                      <div
+                        className="truncate"
+                        title={`${dateLabel} • ${log.cabinClass} (${log.fareTier})${metaSuffix ? ` • ${metaSuffix}` : ''}`}
+                      >
+                        {dateLabel} • {log.cabinClass} ({log.fareTier})
+                        {metaSuffix ? ` • ${metaSuffix}` : ''}
+                      </div>
                     </td>
-                    <td className="py-2 px-3 whitespace-nowrap">
+                    <td className="py-2 px-2.5 whitespace-nowrap">
                       <span
                         className={`inline-block px-2 py-0.5 rounded border text-[11px] font-medium ${badgeStyle(
                           log.status
@@ -146,10 +158,12 @@ export function ScrapeLogsCard({
                         {log.status}
                       </span>
                     </td>
-                    <td className="py-2 px-3 text-slate-300 max-w-[220px] sm:max-w-sm">
-                      <div className="truncate">{resultPreview}</div>
+                    <td className="py-2 px-2.5 text-slate-300 max-w-[220px] lg:max-w-none">
+                      <div className="truncate" title={resultPreview}>
+                        {resultPreview}
+                      </div>
                     </td>
-                    <td className="py-2 px-3 text-right text-gunmetal-muted whitespace-nowrap">
+                    <td className="py-2 px-2.5 text-right text-gunmetal-muted whitespace-nowrap">
                       {log.durationMs}ms
                     </td>
                   </tr>
@@ -164,6 +178,7 @@ export function ScrapeLogsCard({
         log={selectedLog}
         timeFormat={timeFormat}
         onClose={() => setSelectedLog(null)}
+        onLoadIntoTestScrape={onLoadIntoTestScrape}
       />
     </section>
   );

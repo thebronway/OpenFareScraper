@@ -1,4 +1,4 @@
-import type { KayakProviderTier, RouteItinerary, ScrapeRequest } from '@/types';
+import type { CabinClass, KayakProviderTier, RouteItinerary, ScrapeRequest } from '@/types';
 import { filterValidItineraries } from '../itineraryValidator';
 import { resolveKayakLegSlice, type ResolvedKayakLegSlice } from './kayakLegResolver';
 import { classifyKayakProvider, KAYAK_TIER_PRIORITY } from './kayakProviderClassifier';
@@ -45,6 +45,82 @@ function extractPriceNumber(priceObj: unknown): number | null {
     }
   }
   return null;
+}
+
+function mapRequestedCabinToKayakCode(cabin: CabinClass): string {
+  switch (cabin) {
+    case 'premium_economy':
+      return 'p';
+    case 'business':
+      return 'b';
+    case 'first':
+      return 'f';
+    case 'economy':
+    default:
+      return 'e';
+  }
+}
+
+function hasResultSelfTransfer(res: Record<string, unknown>): boolean {
+  const legs = Array.isArray(res.legs) ? res.legs : [];
+  for (const leg of legs) {
+    if (!leg || typeof leg !== 'object') continue;
+    const segments = Array.isArray((leg as Record<string, unknown>).segments)
+      ? ((leg as Record<string, unknown>).segments as unknown[])
+      : [];
+    for (const seg of segments) {
+      if (seg && typeof seg === 'object') {
+        const segObj = seg as Record<string, unknown>;
+        if (segObj.hasSelfTransfer === true || segObj.isSelfTransfer === true) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
+function hasOptionSelfTransfer(
+  legFarings: Array<Record<string, unknown>>
+): boolean {
+  for (const lf of legFarings) {
+    const segFarings = Array.isArray(lf?.segmentFarings)
+      ? (lf.segmentFarings as Array<Record<string, unknown>>)
+      : [];
+    for (const sf of segFarings) {
+      if (sf?.isSelfTransfer === true || sf?.hasSelfTransfer === true) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function optionMatchesRequestedCabin(
+  legFarings: Array<Record<string, unknown>>,
+  requestedCabin: CabinClass
+): boolean {
+  const cabinCodes: string[] = [];
+  for (const lf of legFarings) {
+    const segFarings = Array.isArray(lf?.segmentFarings)
+      ? (lf.segmentFarings as Array<Record<string, unknown>>)
+      : [];
+    for (const sf of segFarings) {
+      if (typeof sf?.cabinCode === 'string' && sf.cabinCode.trim()) {
+        cabinCodes.push(sf.cabinCode.trim().toLowerCase());
+      }
+    }
+  }
+
+  if (cabinCodes.length === 0) {
+    return true;
+  }
+
+  const targetCode = mapRequestedCabinToKayakCode(requestedCabin);
+  if (requestedCabin === 'economy') {
+    return cabinCodes.every((code) => code === 'e');
+  }
+  return cabinCodes.some((code) => code === targetCode);
 }
 
 export interface ParseKayakPollOptions {
@@ -149,7 +225,10 @@ export function parseKayakPollPayloads(
 
   for (const res of resultsById.values()) {
     const isHackerFare = Boolean(
-      res.isHackerFare || res.multiTicket || res.fareType === 'HACKER'
+      res.isHackerFare ||
+        res.multiTicket ||
+        res.fareType === 'HACKER' ||
+        hasResultSelfTransfer(res)
     );
 
     const rawOptions = Array.isArray(res.bookingOptions)
@@ -174,17 +253,37 @@ export function parseKayakPollPayloads(
           providerMeta.displayName ??
           (pCode || 'Unknown Provider')
       );
+      const pqsObj =
+        providerMeta.providerQualityScore &&
+        typeof providerMeta.providerQualityScore === 'object'
+          ? (providerMeta.providerQualityScore as Record<string, unknown>)
+          : null;
+      const providerBadgeType =
+        typeof pqsObj?.badgeType === 'string' ? pqsObj.badgeType : null;
       const isAirlineFlag = Boolean(
         opt.isAirline ||
           providerMeta.isAirline ||
-          providerMeta.type === 'airline'
+          providerMeta.type === 'airline' ||
+          providerBadgeType === 'AIRLINE'
       );
+
+      const optLegFarings = Array.isArray(opt.legFarings)
+        ? (opt.legFarings as Array<Record<string, unknown>>)
+        : [];
+
+      if (!optionMatchesRequestedCabin(optLegFarings, req.cabinClass)) {
+        continue;
+      }
 
       const tier = classifyKayakProvider({
         providerName: pName,
         providerCode: pCode,
+        providerBadgeType,
         isAirlineFlag,
-        isHackerFare: isHackerFare || Boolean(opt.isHackerFare),
+        isHackerFare:
+          isHackerFare ||
+          Boolean(opt.isHackerFare) ||
+          hasOptionSelfTransfer(optLegFarings),
         knownAirlinesMap: airlinesMap,
       });
 
@@ -222,9 +321,7 @@ export function parseKayakPollPayloads(
           providerCode: pCode.toUpperCase(),
           tier,
           tierRank: KAYAK_TIER_PRIORITY[tier],
-          legFarings: Array.isArray(opt.legFarings)
-            ? (opt.legFarings as Array<Record<string, unknown>>)
-            : [],
+          legFarings: optLegFarings,
           perPersonPrice: Math.round(perPersonPrice * 100) / 100,
           totalPrice: Math.round(totalPrice * 100) / 100,
         });

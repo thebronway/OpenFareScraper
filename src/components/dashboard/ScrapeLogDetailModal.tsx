@@ -1,6 +1,6 @@
 'use client';
 
-import { AlertCircle, Check, Copy, Terminal, X } from 'lucide-react';
+import { AlertCircle, Check, Copy, RotateCcw, Terminal, X } from 'lucide-react';
 import { useState } from 'react';
 import ModalShell from '@/components/common/ModalShell';
 import type { ScrapeLogEntry, ScrapeStatus, TimeFormat } from '@/types';
@@ -9,6 +9,7 @@ interface ScrapeLogDetailModalProps {
   log: ScrapeLogEntry | null;
   timeFormat?: TimeFormat;
   onClose: () => void;
+  onLoadIntoTestScrape?: (log: ScrapeLogEntry) => void;
 }
 
 function statusBadgeStyle(status: ScrapeStatus): string {
@@ -29,6 +30,7 @@ export default function ScrapeLogDetailModal({
   log,
   timeFormat = '12h',
   onClose,
+  onLoadIntoTestScrape,
 }: ScrapeLogDetailModalProps) {
   const [copiedError, setCopiedError] = useState(false);
 
@@ -201,14 +203,27 @@ export default function ScrapeLogDetailModal({
         )}
       </div>
 
-      <div className="px-4 sm:px-6 py-3.5 border-t border-gunmetal-border bg-gunmetal-card flex justify-end flex-shrink-0">
+      <div className="px-4 sm:px-6 py-3.5 border-t border-gunmetal-border bg-gunmetal-card flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5 flex-shrink-0">
         <button
           type="button"
           onClick={onClose}
-          className="min-h-[44px] sm:min-h-[38px] px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold bg-gunmetal-canvas hover:bg-gunmetal-border border border-gunmetal-border text-slate-200 hover:text-white transition-colors cursor-pointer"
+          className="min-h-[44px] sm:min-h-[38px] px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold bg-gunmetal-canvas hover:bg-gunmetal-border border border-gunmetal-border text-slate-300 hover:text-white transition-colors cursor-pointer"
         >
           Close
         </button>
+        {onLoadIntoTestScrape && (
+          <button
+            type="button"
+            onClick={() => {
+              onLoadIntoTestScrape(log);
+              onClose();
+            }}
+            className="min-h-[44px] sm:min-h-[38px] px-4 py-2 rounded-lg text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 bg-slate-800/75 hover:bg-slate-700/85 border border-slate-500/80 hover:border-slate-400 text-slate-100 hover:text-white font-semibold shadow-sm transition-colors cursor-pointer"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>Load into Test Scrape</span>
+          </button>
+        )}
       </div>
     </ModalShell>
   );
