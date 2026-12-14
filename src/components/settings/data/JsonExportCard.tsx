@@ -131,7 +131,7 @@ export default function JsonExportCard({ onNotify }: Props) {
                 Settings &amp; Guardrails
               </span>
               <span className="text-[11px] text-gunmetal-muted block">
-                Jitter delays, settle delay, rolling hourly/daily caps, circuit-breaker cooldown, browser recycle threshold, session lifetime, and GitHub update sync preference.
+                Dual-engine routing mode, failback and KAYAK OTA toggles, independent Google/KAYAK jitter, settle delays, hourly/daily caps, cooldowns, browser recycle threshold, session lifetime, and GitHub update sync preference.
               </span>
             </div>
           </label>

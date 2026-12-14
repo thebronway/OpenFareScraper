@@ -6,30 +6,30 @@ const HIGHLIGHTS = [
   {
     icon: Binary,
     accent: 'text-sky-400',
-    title: 'Direct Google Flights Searches',
+    title: 'Dual-Engine Google Flights & KAYAK',
     description:
-      'Checks single airports or multi-airport metro areas (up to 8 airports at once) across all cabin classes and multi-stop connections.',
+      'Routes US/Canada searches to Google Flights and international searches to KAYAK, supporting one-way, round-trip, multi-airport (1–8), multi-date, and baggage filters.',
   },
   {
     icon: Cpu,
     accent: 'text-emerald-400',
-    title: 'Paced Headless Browser',
+    title: 'Independent Engine Guardrails',
     description:
-      'Runs one search at a time with randomized human-like pauses, daily rate limits, and automatic browser restarts to stay under the radar.',
+      'Runs one search at a time inside a serial FIFO browser queue with separate Google and KAYAK jitter pacing, rolling quotas, and independent circuit breakers.',
   },
   {
     icon: ShieldCheck,
     accent: 'text-amber-400',
-    title: 'Basic vs. Standard Fare Filtering',
+    title: 'Smart Failback & Provider Tiers',
     description:
-      'Uses Google Flights’ built-in Basic Economy exclusion so Standard fare checks accurately skip restrictive Basic tickets.',
+      'Uses Google Flights’ native Basic Economy exclusion, automatically fails back to KAYAK when bags or filters are unavailable, and locks KAYAK Airlines Direct ON.',
   },
   {
     icon: PlugZap,
     accent: 'text-purple-400',
     title: 'Built for FlightSentry & Custom Apps',
     description:
-      'Connects directly to FlightSentry or your own tools using secure, revocable API keys.',
+      'Connects directly to FlightSentry or your own tools using secure, revocable API keys and dual-engine health telemetry.',
   },
 ];
 

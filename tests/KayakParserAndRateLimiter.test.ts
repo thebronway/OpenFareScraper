@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { resetGoogleCircuitBreaker, resetKayakCircuitBreaker, tripGoogleCircuitBreaker, tripKayakCircuitBreaker } from '@/db/settings';
-import { applyScrapeFilters } from '@/scraper/flightParser';
+import { applyScrapeFilters } from '@/scraper/itineraryFilter';
+import { formatKayakDuration, normalizeKayakTimestamp } from '@/scraper/kayak/kayakLegResolver';
 import { parseKayakPollPayloads } from '@/scraper/kayak/kayakPollParser';
 import { getEnabledKayakTiers } from '@/scraper/kayak/kayakProviderClassifier';
 import { checkPreScrapeAllowance } from '@/scraper/rateLimiter';
@@ -368,5 +369,12 @@ describe('v0.6.4 Independent Google vs. KAYAK Rate Limiter & Circuit Breakers', 
     const kayakBlocked = checkPreScrapeAllowance('kayak');
     expect(kayakBlocked.allowed).toBe(false);
     expect(kayakBlocked.reason).toContain('KAYAK sitecaptcha test');
+  });
+
+  it('normalizes KAYAK leg timestamps and durations cleanly via kayakLegResolver', () => {
+    expect(normalizeKayakTimestamp('2027-06-10T18:30:00')).toBe('2027-06-10 18:30');
+    expect(formatKayakDuration(45)).toBe('45m');
+    expect(formatKayakDuration(120)).toBe('2h');
+    expect(formatKayakDuration(465)).toBe('7h 45m');
   });
 });

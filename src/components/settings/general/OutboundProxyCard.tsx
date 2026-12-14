@@ -67,7 +67,7 @@ export default function OutboundProxyCard({
               Outbound Chromium Proxy
             </h3>
             <p className="text-xs text-gunmetal-muted mt-0.5">
-              Route all headless Chromium requests to Google Flights through an optional HTTP, HTTPS, or SOCKS5 proxy. Saves automatically on blur or Enter.
+              Route all headless Chromium requests to Google Flights and KAYAK through an optional HTTP, HTTPS, or SOCKS5 proxy. Saves automatically on blur or Enter.
             </p>
           </div>
         </div>

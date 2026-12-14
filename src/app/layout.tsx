@@ -14,7 +14,7 @@ export const dynamic = 'force-dynamic';
 export const metadata: Metadata = {
   title: 'OpenFareScraper',
   description:
-    'A Self-hosted headless Chromium Google Flights scraper microservice with a REST API. Built for FlightSentry, compatible flight trackers, and custom API integrations.',
+    'A self-hosted headless Chromium Google Flights & KAYAK scraper microservice with a REST API. Built for FlightSentry, compatible flight trackers, and custom API integrations.',
   icons: {
     icon: [
       { url: '/favicon/favicon.ico' },

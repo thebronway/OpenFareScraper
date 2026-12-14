@@ -36,7 +36,7 @@ const ENDPOINTS: ApiEndpointDoc[] = [
     path: '/api/v1/scrape',
     summary: 'Execute a one-way or round-trip dual-engine flight scrape query (Google Flights & KAYAK)',
     description:
-      'Routes one-way and round-trip requests across Google Flights and KAYAK using the configured routing mode (or explicit provider override) inside the serial FIFO Chromium queue. Supports 1–8 origin/destination airports, one-way flexible date windows up to ±3 days (7-calendar-day span) or exact round-trip departureDate + returnDate pairs, 1–9 passengers, carry-on/checked bag filters, automatic Google-to-KAYAK capability/cooldown failback, per-engine pacing (0ms cross-engine wait), 2-layer deduplication preserving codeshares[], and per-person price normalization.',
+      'Routes one-way and round-trip requests across Google Flights and KAYAK using the configured routing mode (or explicit provider override) inside the serial FIFO Chromium queue. Supports 1–8 origin/destination airports, one-way flexible date windows up to ±3 days (7-calendar-day span) or exact round-trip departureDate + returnDate pairs, 1–9 passengers, carry-on/checked bag filters, automatic Google-to-KAYAK capability/cooldown failback, machine-readable meta.degradedFilters reporting, per-engine pacing (0ms cross-engine wait), 2-layer deduplication preserving codeshares[], and per-person price normalization.',
     parameters: [],
     bodyFields: [
       {
@@ -58,7 +58,7 @@ const ENDPOINTS: ApiEndpointDoc[] = [
         type: 'YYYY-MM-DD',
         required: false,
         description:
-          'Single one-way departure date in ISO 8601 format. Required unless departureDates[] is supplied.',
+          'Single departure date in ISO 8601 format (required for round-trip queries and for one-way queries unless departureDates[] is supplied).',
       },
       {
         name: 'departureDates',

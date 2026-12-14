@@ -19,7 +19,7 @@ export default function GuideView() {
             </h1>
           </div>
           <p className="text-xs sm:text-sm text-gunmetal-muted max-w-2xl leading-relaxed">
-            A high-level reference for how OpenFareScraper&apos;s FlightSentry bridge, protobuf fare filtering, multi-stop extraction, anti-bot guardrails, and Docker runtime work together.
+            A high-level reference for how OpenFareScraper&apos;s FlightSentry bridge, dual-engine Google Flights &amp; KAYAK routing, multi-stop extraction, independent anti-bot guardrails, and Docker runtime work together.
           </p>
         </div>
 

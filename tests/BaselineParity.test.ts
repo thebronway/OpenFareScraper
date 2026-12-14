@@ -3,12 +3,13 @@ import path from 'node:path';
 import Database from 'better-sqlite3';
 import { describe, expect, it } from 'vitest';
 import { initializeDatabase } from '@/db/init';
-import { applyScrapeFilters, extractDs1JsonFromHtml } from '@/scraper/flightParser';
-import { inspectShoppingResponse } from '@/scraper/shoppingTokenInspector';
-import { buildGoogleFlightsUrl } from '@/scraper/urlBuilder';
+import { extractGoogleDs1JsonFromHtml } from '@/scraper/google/googleDs1Parser';
+import { inspectGoogleShoppingResponse } from '@/scraper/google/googleShoppingTokenInspector';
+import { buildGoogleFlightsUrl } from '@/scraper/google/googleUrlBuilder';
+import { applyScrapeFilters } from '@/scraper/itineraryFilter';
 import { decryptSecret, encryptSecret, isEncryptedPayload } from '@/services/crypto';
 import { cleanFlightNumber, normalizeAirlineCode } from '@/utils/airline';
-import { supportsBasicEconomyExclusion } from '@/utils/northAmericaAirports';
+import { supportsGoogleBasicEconomyExclusion } from '@/utils/northAmericaAirports';
 import { buildOpenApiSpec } from '@/utils/openapi';
 import { validateProxyUrl } from '@/utils/ssrfValidation';
 import packageInfo from '../package.json';
@@ -56,7 +57,7 @@ describe('BaselineParity — Google Flights Protobuf URL & Token Inspection', ()
     );
     expect(standardUrl.searchParams.get('tfu')).toBe('EgYIABAAGAA');
     const standardTfs = standardUrl.searchParams.get('tfs')!;
-    const standardInspection = inspectShoppingResponse(JSON.stringify([standardTfs]));
+    const standardInspection = inspectGoogleShoppingResponse(JSON.stringify([standardTfs]));
     expect(standardInspection.hasValidQueryToken).toBe(true);
     expect(standardInspection.hasExplicitExclusion).toBe(true);
 
@@ -72,22 +73,22 @@ describe('BaselineParity — Google Flights Protobuf URL & Token Inspection', ()
     );
     expect(basicUrl.searchParams.get('tfu')).toBeNull();
     const basicTfs = basicUrl.searchParams.get('tfs')!;
-    const basicInspection = inspectShoppingResponse(JSON.stringify([basicTfs]));
+    const basicInspection = inspectGoogleShoppingResponse(JSON.stringify([basicTfs]));
     expect(basicInspection.hasValidQueryToken).toBe(true);
     expect(basicInspection.hasExplicitExclusion).toBe(false);
   });
 
   it('classifies North America Basic-exclusion eligibility and carrier/flight filters', () => {
-    expect(supportsBasicEconomyExclusion(['DCA', 'IAD'], 'LAX')).toBe(true);
-    expect(supportsBasicEconomyExclusion('YYZ', 'SJU')).toBe(true);
-    expect(supportsBasicEconomyExclusion('JFK', 'LHR')).toBe(false);
+    expect(supportsGoogleBasicEconomyExclusion(['DCA', 'IAD'], 'LAX')).toBe(true);
+    expect(supportsGoogleBasicEconomyExclusion('YYZ', 'SJU')).toBe(true);
+    expect(supportsGoogleBasicEconomyExclusion('JFK', 'LHR')).toBe(false);
 
     expect(normalizeAirlineCode('United Airlines')).toBe('UA');
     expect(normalizeAirlineCode('Unknown')).toBe('XX');
     expect(cleanFlightNumber('UA 1492', 'UA')).toBe('1492');
 
     const sampleHtml = `<script>AF_initDataCallback({key: 'ds:1', hash: '2', data:[["test",123]], sideChannel: {}});</script>`;
-    expect(extractDs1JsonFromHtml(sampleHtml)).toBe('[["test",123]]');
+    expect(extractGoogleDs1JsonFromHtml(sampleHtml)).toBe('[["test",123]]');
 
     const filtered = applyScrapeFilters(
       [

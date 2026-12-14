@@ -60,7 +60,7 @@ export function Footer({ initialLatestVersion = null }: FooterProps) {
             </a>
           </span>
           <span className="text-xs text-gunmetal-muted">
-            Google Flights REST Bridge{' '}
+            Google Flights &amp; KAYAK REST Bridge{' '}
             <code className="px-1.5 py-0.5 rounded bg-gunmetal-canvas border border-gunmetal-border text-slate-300">
               /api/v1
             </code>

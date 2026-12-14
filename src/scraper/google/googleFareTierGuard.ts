@@ -11,9 +11,9 @@ const BASIC_ECONOMY_CARD_PATTERNS: RegExp[] = [
 ];
 
 /**
- * Returns true if a rendered DOM itinerary card explicitly advertises a Basic Economy fare tier.
+ * Returns true if a rendered Google Flights DOM itinerary card explicitly advertises a Basic Economy fare tier.
  */
-export function isBasicEconomyDomCard(
+export function isGoogleBasicEconomyDomCard(
   cardText: string,
   cardAriaLabel = ''
 ): boolean {
@@ -25,7 +25,7 @@ export function isBasicEconomyDomCard(
  * Inspects rendered Google Flights cabin/fare controls to verify whether
  * "Economy (exclude Basic)" is visibly active in the hydrated UI.
  */
-export async function isStandardEconomyActiveInDom(
+export async function isGoogleStandardEconomyActiveInDom(
   page: Page
 ): Promise<boolean> {
   return page
@@ -73,10 +73,10 @@ export async function isStandardEconomyActiveInDom(
  * Fast-exits in <5ms when already active; otherwise opens the cabin dropdown and selects
  * "Economy (exclude Basic)" so Google dispatches a post-filter GetShoppingResults XHR.
  */
-export async function ensureStandardEconomyFilterActive(
+export async function ensureGoogleStandardEconomyFilterActive(
   page: Page
 ): Promise<boolean> {
-  if (await isStandardEconomyActiveInDom(page)) {
+  if (await isGoogleStandardEconomyActiveInDom(page)) {
     return true;
   }
 
@@ -123,5 +123,5 @@ export async function ensureStandardEconomyFilterActive(
     // Best-effort UI filter recovery
   }
 
-  return isStandardEconomyActiveInDom(page);
+  return isGoogleStandardEconomyActiveInDom(page);
 }

@@ -1,9 +1,16 @@
 # OpenFareScraper Changelog
 
 *Last updated: 2026-12-13*  
-*Current Version: v0.6.6*
+*Current Version: v0.6.7*
 
 ## Changelog
+
+### Release v0.6.7
+- Moved Google Flights scraper modules into `src/scraper/google/` with explicit `google*` / `Google*` naming (`googleUrlBuilder.ts`, `googleFareTierGuard.ts`, `googleShoppingTokenInspector.ts`, `googleBaggageGuard.ts`, `googleDs1Parser.ts`, `googleDomParser.ts`, `googleNavigationAttempt.ts`, `googleReturnResolver.ts`, `googleFlightsScraper.ts`).
+- Extracted shared scraper utilities (`src/scraper/scrapeHelpers.ts`, `src/scraper/itineraryFilter.ts`, `ScrapeExecutionResult` in `src/types/scrape.ts`) and split KAYAK leg resolution into `src/scraper/kayak/kayakLegResolver.ts`.
+- Renamed `inspectForUpstreamBlock` to `inspectForGoogleUpstreamBlock` and `supportsBasicEconomyExclusion` to `supportsGoogleBasicEconomyExclusion`, and required explicit `provider` arguments on `getUsageStats()`, `checkPreScrapeAllowance()`, and `enqueueScrape()`.
+- Added `meta.degradedFilters` (`exclude_basic_economy`, `carry_on_bags`, `checked_bags`) across Google Flights, KAYAK, `scrapeOrchestrator.ts`, and `TestScrapeResults.tsx` so API consumers can detect unapplied filters programmatically.
+- Updated UI copy, `/guide`, `/help`, `/api-docs`, `src/utils/openapi.ts` (`docs/openapi.json`), and `README.md` for dual-engine Google Flights and KAYAK coverage, and added `docs/FLIGHTSENTRY_V0.6_CHEATSHEET.md`.
 
 ### Release v0.6.6
 - Added round-trip support (`returnDate`, `returnAirline`, `returnFlightNumber`, `returnLegs`, and paired `returnSlice` on `RouteItinerary`) across Google Flights (`tfs` round-trip slices + direct `field 4` `SelectedLeg` Step 2 resolution) and KAYAK (`legs[0]` + `legs[1]` single-navigation pairing).

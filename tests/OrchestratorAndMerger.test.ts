@@ -1,9 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ScrapeExecutionResult } from '@/scraper/googleFlightsScraper';
 import { mergeCrossProviderItineraries } from '@/scraper/itineraryMerger';
 import { resetProviderPacingState } from '@/scraper/queueManager';
 import { executeOrchestratedScrape, resolveRoutingDecision } from '@/scraper/scrapeOrchestrator';
-import type { RouteItinerary, ScrapeRequest, ScraperSettings } from '@/types';
+import type { RouteItinerary, ScrapeExecutionResult, ScrapeRequest, ScraperSettings } from '@/types';
 
 function makeSettings(overrides: Partial<ScraperSettings> = {}): ScraperSettings {
   return {
@@ -411,5 +410,45 @@ describe('v0.6.4 Multi-Provider Orchestrator (Failback & Both Mode)', () => {
     const kayakWait = await waitForProviderPacing('kayak', sleep);
     expect(kayakWait).toBeGreaterThan(0);
     expect(sleep).toHaveBeenCalledTimes(1);
+  });
+
+  it('propagates degradedFilters in both mode only from engines that contributed itineraries', async () => {
+    const runGoogle = vi.fn().mockResolvedValue(
+      makeExecResult('google', [makeItinerary({ provider: 'google', price: 270 })], {
+        meta: {
+          durationMs: 1000,
+          retryAfter: null,
+          rawPayload: null,
+          provider: 'google',
+          degradedFilters: [],
+          jitterMs: 0,
+          navigationsRun: 1,
+        },
+      })
+    );
+    const runKayak = vi.fn().mockResolvedValue(
+      makeExecResult('kayak', [makeItinerary({ provider: 'kayak', price: 255 })], {
+        meta: {
+          durationMs: 1000,
+          retryAfter: null,
+          rawPayload: null,
+          provider: 'kayak',
+          degradedFilters: ['exclude_basic_economy'],
+          jitterMs: 0,
+          navigationsRun: 1,
+        },
+      })
+    );
+
+    const res = await executeOrchestratedScrape(baseReq, null, {
+      getSettings: () => makeSettings({ scraperRoutingMode: 'both' }),
+      checkAllowance: healthyAllowance,
+      runGoogle,
+      runKayak,
+      enqueue: async (task) => task(),
+      sleep: async () => {},
+    });
+
+    expect(res.response.meta.degradedFilters).toEqual(['exclude_basic_economy']);
   });
 });

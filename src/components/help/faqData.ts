@@ -57,8 +57,8 @@ export const FAQ_ITEMS: FaqItem[] = [
     answer:
       'OpenFareScraper uses distinct HTTP status codes so FlightSentry and custom clients know whether to wait, fail over immediately, or log an upstream error.',
     details: [
-      'HTTP 429 (RateLimited): Rolling hourly/daily quota is exhausted or the anti-bot circuit breaker is in cooldown. Includes a Retry-After timestamp so consumers can fail over cleanly.',
-      'HTTP 502 (Error): Upstream Google Flights navigation failed, returned 0 parseable itineraries without an empty-results notice, or timed out.',
+      'HTTP 429 (RateLimited): Rolling hourly/daily quota is exhausted or the active engine’s anti-bot circuit breaker is in cooldown. Includes a Retry-After timestamp so consumers can fail over cleanly.',
+      'HTTP 502 (Error): Upstream Google Flights or KAYAK navigation failed, returned 0 parseable itineraries without an empty-results notice, or timed out.',
       'HTTP 503 (Paused): Global Pause is enabled by an administrator. Requests are rejected immediately without launching Chromium or consuming rolling quota.',
     ],
     keywords: ['429', '502', '503', 'status', 'rate limit', 'paused', 'error', 'failover'],
@@ -98,13 +98,13 @@ export const FAQ_ITEMS: FaqItem[] = [
     category: 'scraper-fare-filtering',
     question: 'How does Standard (exclude Basic) vs. Basic Economy filtering work?',
     answer:
-      'OpenFareScraper encodes Google Flights’ native "Economy (exclude Basic)" protobuf flag (field 25 = 1 + tfu=EgYIABAAGAA) directly into the search URL.',
+      'On US, US-territory, and Canada routes, Google Flights encodes the native "Economy (exclude Basic)" protobuf flag (field 25 = 1 + tfu=EgYIABAAGAA) directly into the search URL.',
     details: [
-      'This accurately excludes Basic Economy even on airlines that include a free carry-on bag (American, Delta, Alaska, JetBlue, Southwest).',
-      'Intercepted GetShoppingResults XHR payloads are inspected to reject pre-filter responses and wait for verified post-filter results.',
-      'On intercontinental routes outside the US, US territories, and Canada where Google Flights does not support the exclusion flag, OpenFareScraper automatically falls back to standard Economy.',
+      'This accurately excludes Basic Economy on Google Flights even on airlines that include a free carry-on bag (American, Delta, Alaska, JetBlue, Southwest), and intercepted GetShoppingResults XHR payloads are inspected to reject pre-filter responses.',
+      'KAYAK natively enforces carry-on (cfc) and checked bag (bfc) filters in the URL, but does not have a native "Exclude Basic Economy" toggle.',
+      'Whenever a requested fare-tier or bag filter cannot be natively enforced (such as KAYAK handling a Standard economy request or Google falling back to unfiltered Economy), OpenFareScraper reports the exact unapplied filter(s) in meta.degradedFilters (e.g. ["exclude_basic_economy"]).',
     ],
-    keywords: ['basic', 'standard', 'protobuf', 'tfs', 'tfu', 'exclude basic', 'carry-on'],
+    keywords: ['basic', 'standard', 'protobuf', 'tfs', 'tfu', 'exclude basic', 'carry-on', 'degradedFilters'],
     action: { label: 'Run Live Test Scrape', href: '/dashboard' },
   },
   {
@@ -112,10 +112,10 @@ export const FAQ_ITEMS: FaqItem[] = [
     category: 'scraper-fare-filtering',
     question: 'How do multi-airport arrays and multi-stop (2-stop / 3-stop) scrapes work?',
     answer:
-      'You can pass 1 to 8 unique 3-letter IATA codes for origin and/or destination in a single request, consuming only 1 quota unit.',
+      'You can pass 1 to 8 unique 3-letter IATA codes for origin and/or destination in a single request on both Google Flights and KAYAK, consuming only 1 quota unit.',
     details: [
-      'When maxStops is not 0, Chromium scrolls to the results footer and clicks "View more flights" so collapsed 1-stop, 2-stop, and 3-stop (up to 4 legs) itineraries are extracted.',
-      'For exact connecting flights, pass legs[] with operating airline and optional bookingAirline codeshares, or comma-separated flight numbers (e.g. UA219,UA1283).',
+      'When maxStops is not 0, Google Flights expands "View more flights" and KAYAK parses full leg/segment graphs so 1-stop, 2-stop, and 3-stop (up to 4 legs) itineraries are extracted.',
+      'For exact connecting flights, pass legs[] (and returnLegs[] on round-trips) with operating airline and optional bookingAirline codeshares, or comma-separated flight numbers (e.g. UA219,UA1283).',
     ],
     keywords: ['multi-airport', 'multi-stop', 'layover', 'legs', 'codeshare', 'bookingAirline', 'view more flights'],
     action: { label: 'View Scrape Schema', href: '/api-docs' },
@@ -176,14 +176,14 @@ export const FAQ_ITEMS: FaqItem[] = [
   {
     id: 'sorry-index-cooldown',
     category: 'guardrails-quotas',
-    question: 'Why did the Circuit Breaker trip (/sorry/index, 429, or reCAPTCHA)?',
+    question: 'Why did a Circuit Breaker trip (/sorry/index, sitecaptcha, 429, or reCAPTCHA)?',
     answer:
-      'If Google returns HTTP 429/403, redirects to /sorry/index, stays stuck on consent.google.com, or serves a reCAPTCHA challenge with no flight payload, the circuit breaker trips automatically.',
+      'Google Flights and KAYAK maintain independent circuit breakers. If Google returns HTTP 429/403, /sorry/index, consent.google.com, or reCAPTCHA, or if KAYAK returns HTTP 429/403, sitecaptcha, or PerimeterX/Akamai verification, only that engine’s circuit breaker trips.',
     details: [
-      'All scrapes pause for the configured Cooldown Minutes (default 60 min) to let your IP reputation recover.',
-      'You can manually clear the cooldown anytime from the Dashboard using "Reset Cooldown", and tune Min/Max Jitter or hourly caps in Settings → Guardrails.',
+      'Google Flights defaults to a 60-minute cooldown and KAYAK defaults to a 90-minute cooldown. When Google is in cooldown and failback is enabled, KAYAK continues serving traffic normally.',
+      'You can manually clear each engine’s cooldown independently from the Dashboard ("Reset Google Cooldown" / "Reset KAYAK Cooldown") and tune per-engine jitter or caps in Settings → Guardrails.',
     ],
-    keywords: ['sorry', 'captcha', 'recaptcha', 'circuit breaker', 'cooldown', '429', '403', 'blocked'],
+    keywords: ['sorry', 'sitecaptcha', 'perimeterx', 'captcha', 'recaptcha', 'circuit breaker', 'cooldown', '429', '403', 'blocked'],
     action: { label: 'Adjust Guardrails', href: '/settings/guardrails' },
   },
   {
@@ -191,9 +191,9 @@ export const FAQ_ITEMS: FaqItem[] = [
     category: 'guardrails-quotas',
     question: 'What does Chromium Browser Recycling do, and why is shm_size: "1gb" recommended?',
     answer:
-      'OpenFareScraper reuses a persistent headless Chromium context for speed, then automatically closes and relaunches it after N scrapes (default 100) to keep memory and disk cache lean.',
+      'OpenFareScraper reuses a persistent headless Chromium context across both Google Flights and KAYAK for speed, then automatically closes and relaunches it after N scrapes (default 100) to keep memory and disk cache lean.',
     details: [
-      'During relaunch, HTTP disk caches over 250 MB are pruned while preserving Google consent cookies.',
+      'During relaunch, HTTP disk caches over 250 MB are pruned while preserving browser profile cookies and consent state.',
       'Setting shm_size: "1gb" in docker-compose.yml prevents Chromium /dev/shm exhaustion and blank tab crashes during heavy multi-stop expansions.',
     ],
     keywords: ['chromium', 'recycle', 'memory', 'cache', 'shm_size', 'docker', 'browser'],
@@ -204,12 +204,12 @@ export const FAQ_ITEMS: FaqItem[] = [
     category: 'guardrails-quotas',
     question: 'How are rolling hourly and daily quotas counted?',
     answer:
-      'Quotas are calculated over sliding 60-minute and 24-hour windows from scrape_logs, excluding RateLimited (429) and Paused (503) rejections.',
+      'Google Flights and KAYAK each track independent sliding 60-minute and 24-hour quotas from scrape_logs, excluding RateLimited (429) and Paused (503) rejections.',
     details: [
-      'Both API key scrapes and Dashboard Live Test Scrapes count toward the rolling engine caps.',
-      'Enabling Global Pause halts all scrapes immediately without consuming any quota.',
+      'Both API key scrapes and Dashboard Live Test Scrapes count toward the active engine’s rolling caps (default 20/hr & 150/day for Google; 15/hr & 100/day for KAYAK).',
+      'Enabling Global Pause halts both engines immediately without consuming any quota.',
     ],
-    keywords: ['quota', 'hourly', 'daily', 'rolling', 'pause', 'limit'],
+    keywords: ['quota', 'hourly', 'daily', 'rolling', 'pause', 'limit', 'google', 'kayak'],
     action: { label: 'View Engine Telemetry', href: '/dashboard' },
   },
 

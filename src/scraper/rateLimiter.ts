@@ -11,7 +11,7 @@ export interface RateCheckResult {
   usage: UsageQuotaStats;
 }
 
-export function getUsageStats(provider: ScraperProvider = 'google'): UsageQuotaStats {
+export function getUsageStats(provider: ScraperProvider): UsageQuotaStats {
   const settings = getSettings();
   const counts = getRollingUsageCounts(provider);
   const isKayak = provider === 'kayak';
@@ -28,7 +28,7 @@ export function getUsageStats(provider: ScraperProvider = 'google'): UsageQuotaS
 }
 
 export function checkPreScrapeAllowance(
-  provider: ScraperProvider = 'google'
+  provider: ScraperProvider
 ): RateCheckResult {
   const settings = getSettings();
   const usage = getUsageStats(provider);
@@ -98,7 +98,7 @@ export function checkPreScrapeAllowance(
   };
 }
 
-export async function inspectForUpstreamBlock(
+export async function inspectForGoogleUpstreamBlock(
   page: Page,
   httpStatus: number | null,
   hasParsedFlights: boolean

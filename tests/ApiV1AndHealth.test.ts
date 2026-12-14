@@ -138,13 +138,23 @@ describe('v0.6.4 POST /api/admin/circuit-breaker Per-Engine Reset', () => {
   });
 });
 
-describe('v0.6.4 OpenAPI 3.1 Spec Coverage', () => {
-  it('documents pacing, engines, multi-date departureDates, passengers, bags, and provider', () => {
+describe('v0.6.4–v0.6.7 OpenAPI 3.1 Spec Coverage', () => {
+  it('documents dual-engine info, pacing, engines, scrape request/response schemas, and degradedFilters', () => {
     const spec = buildOpenApiSpec();
+    expect(spec.info.description).toContain('Google Flights');
+    expect(spec.info.description).toContain('KAYAK');
+
     const healthProps = spec.components.schemas.HealthResponse.properties;
     expect(healthProps.pacing).toBeDefined();
     expect(healthProps.engines).toBeDefined();
     expect(healthProps.routingMode).toBeDefined();
+
+    expect(spec.components.schemas.ScrapeLegInput).toBeDefined();
+    expect(spec.components.schemas.RouteSegment).toBeDefined();
+    expect(spec.components.schemas.ReturnFlightSlice).toBeDefined();
+    expect(spec.components.schemas.RouteItinerary).toBeDefined();
+    expect(spec.components.schemas.ScrapeMeta.properties.degradedFilters).toBeDefined();
+    expect(spec.components.schemas.ScrapeResponse).toBeDefined();
 
     const scrapeProps =
       spec.paths['/api/v1/scrape'].post.requestBody.content['application/json']

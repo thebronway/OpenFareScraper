@@ -10,7 +10,7 @@ interface ProtoFieldEntry {
 
 type ProtoFieldMap = Map<number, ProtoFieldEntry[]>;
 
-export interface ShoppingPayloadInspection {
+export interface GoogleShoppingPayloadInspection {
   hasValidQueryToken: boolean;
   hasExplicitExclusion: boolean;
   isBaselineUnfilteredEconomy: boolean;
@@ -122,7 +122,9 @@ function getFirstBytes(map: ProtoFieldMap, fieldNumber: number): Buffer | null {
   return null;
 }
 
-function inspectDecodedQueryToken(token: string): ShoppingPayloadInspection | null {
+function inspectDecodedQueryToken(
+  token: string
+): GoogleShoppingPayloadInspection | null {
   if (
     token.length < MIN_PROTO_TOKEN_LENGTH ||
     token.length > MAX_PROTO_TOKEN_LENGTH ||
@@ -365,10 +367,10 @@ function hasExcludeBasicFlagInFReq(fReq: string): boolean {
   return false;
 }
 
-export function inspectShoppingResponse(
+export function inspectGoogleShoppingResponse(
   responseBody: string,
   requestPostData?: string | null
-): ShoppingPayloadInspection {
+): GoogleShoppingPayloadInspection {
   const requestCandidates: string[] = [];
   if (requestPostData) {
     try {
@@ -395,8 +397,8 @@ export function inspectShoppingResponse(
     new Set([...requestCandidates, ...responseCandidates])
   );
 
-  let baselineInspection: ShoppingPayloadInspection | null = null;
-  let matchedInspection: ShoppingPayloadInspection | null = null;
+  let baselineInspection: GoogleShoppingPayloadInspection | null = null;
+  let matchedInspection: GoogleShoppingPayloadInspection | null = null;
 
   for (const candidate of candidates) {
     const inspection = inspectDecodedQueryToken(candidate);

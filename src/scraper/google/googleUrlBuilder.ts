@@ -78,7 +78,7 @@ function fieldString(fieldNumber: number, text: string): Uint8Array {
   return fieldBytes(fieldNumber, textEncoder.encode(text));
 }
 
-function encodeCabinEnum(cabin: CabinClass): number {
+function encodeGoogleCabinEnum(cabin: CabinClass): number {
   switch (cabin) {
     case 'premium_economy':
       return 2;
@@ -100,7 +100,7 @@ export interface SelectedGoogleLegInput {
   flightNumber: string;
 }
 
-export interface BuildFlightsUrlOptions {
+export interface BuildGoogleFlightsUrlOptions {
   excludeBasicEconomy?: boolean;
   departureDateOverride?: string;
   returnDateOverride?: string | null;
@@ -109,7 +109,7 @@ export interface BuildFlightsUrlOptions {
 
 export function buildGoogleFlightsUrl(
   req: ScrapeRequest,
-  options?: BuildFlightsUrlOptions
+  options?: BuildGoogleFlightsUrlOptions
 ): string {
   const originAirports = normalizeAirportCodes(req.origin);
   const destAirports = normalizeAirportCodes(req.destination);
@@ -195,7 +195,7 @@ export function buildGoogleFlightsUrl(
     rootParts.push(fieldVarint(8, 1));
   }
 
-  rootParts.push(fieldVarint(9, encodeCabinEnum(req.cabinClass)));
+  rootParts.push(fieldVarint(9, encodeGoogleCabinEnum(req.cabinClass)));
 
   // Google Flights tfs field 13 encodes baggage hints (field 1 = checked bags, field 2 = carry-on bags)
   if (checkedBags > 0 || carryOnBags > 0) {

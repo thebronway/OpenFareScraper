@@ -97,6 +97,11 @@ export interface RouteItinerary {
   codeshares?: string[];
 }
 
+export type ScrapeDegradedFilter =
+  | 'exclude_basic_economy'
+  | 'carry_on_bags'
+  | 'checked_bags';
+
 export interface GoogleBaggageCapabilities {
   basicExclusionRequested: boolean;
   basicExclusionActive: boolean;
@@ -108,6 +113,7 @@ export interface GoogleBaggageCapabilities {
   triggeredUiBagUpdate: boolean;
   requiresFailback: boolean;
   failbackReasons: string[];
+  degradedFilters: ScrapeDegradedFilter[];
 }
 
 export interface ScrapeMeta {
@@ -118,6 +124,7 @@ export interface ScrapeMeta {
   provider?: ScraperProvider | 'both';
   failbackUsed?: boolean;
   failbackReasons?: string[];
+  degradedFilters?: ScrapeDegradedFilter[];
   jitterMs?: number;
   navigationsRun?: number;
   passengers?: number;
@@ -137,6 +144,11 @@ export interface ScrapeResponse {
   itineraries: RouteItinerary[];
   errorMessage: string | null;
   meta: ScrapeMeta;
+}
+
+export interface ScrapeExecutionResult {
+  httpStatus: number;
+  response: ScrapeResponse;
 }
 
 export interface ScrapeLogEntry {

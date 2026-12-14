@@ -1,13 +1,14 @@
 import { insertScrapeLog } from '@/db/logs';
 import { getSettings } from '@/db/settings';
-import type { ScrapeRequest, ScrapeResponse, ScraperProvider, ScraperSettings } from '@/types';
+import type { ScrapeDegradedFilter, ScrapeExecutionResult, ScrapeRequest, ScrapeResponse, ScraperProvider, ScraperSettings } from '@/types';
 import { formatLocationDisplay } from '@/utils/coLocations';
-import { supportsBasicEconomyExclusion } from '@/utils/northAmericaAirports';
-import { runGoogleFlightsScrape, type ScrapeExecutionResult } from './googleFlightsScraper';
+import { supportsGoogleBasicEconomyExclusion } from '@/utils/northAmericaAirports';
+import { runGoogleFlightsScrape } from './google/googleFlightsScraper';
 import { mergeCrossProviderItineraries } from './itineraryMerger';
 import { runKayakScrape } from './kayak/kayakScraper';
 import { enqueueScrape, markProviderCompleted, waitForProviderPacing } from './queueManager';
 import { checkPreScrapeAllowance, type RateCheckResult } from './rateLimiter';
+import { formatFlightLogLabel, resolveRequestedDates } from './scrapeHelpers';
 
 export interface RoutingDecision {
   primary: ScraperProvider;
@@ -28,7 +29,7 @@ export interface OrchestratorDeps {
   ) => Promise<ScrapeExecutionResult>;
   enqueue: <T>(
     task: () => Promise<T>,
-    provider?: ScraperProvider
+    provider: ScraperProvider
   ) => Promise<T>;
   sleep: (ms: number) => Promise<void>;
 }
@@ -41,35 +42,6 @@ const defaultDeps: OrchestratorDeps = {
   enqueue: enqueueScrape,
   sleep: (ms: number) => new Promise((resolve) => setTimeout(resolve, ms)),
 };
-
-function resolveRequestedDates(req: ScrapeRequest): string[] {
-  const list =
-    Array.isArray(req.departureDates) && req.departureDates.length > 0
-      ? req.departureDates
-      : [req.departureDate];
-  return Array.from(new Set(list.map((d) => d.trim()).filter(Boolean))).sort();
-}
-
-function formatFlightLogLabel(req: ScrapeRequest): string | null {
-  const outboundPart =
-    req.legs && req.legs.length > 0
-      ? req.legs.map((leg) => `${leg.airline}${leg.flightNumber}`).join('/')
-      : req.airline || req.flightNumber
-        ? `${req.airline ?? ''}${req.flightNumber ?? ''}`
-        : null;
-
-  const returnPart =
-    req.returnLegs && req.returnLegs.length > 0
-      ? req.returnLegs.map((leg) => `${leg.airline}${leg.flightNumber}`).join('/')
-      : req.returnAirline || req.returnFlightNumber
-        ? `${req.returnAirline ?? ''}${req.returnFlightNumber ?? ''}`
-        : null;
-
-  if (outboundPart && returnPart) {
-    return `${outboundPart} <-> ${returnPart}`;
-  }
-  return outboundPart ?? returnPart ?? null;
-}
 
 export function resolveRoutingDecision(
   req: ScrapeRequest,
@@ -97,7 +69,7 @@ export function resolveRoutingDecision(
       return { primary: 'google', runBoth: true, allowFailback: false };
     case 'us_ca_google_else_kayak':
     default: {
-      const isNorthAmericaSupported = supportsBasicEconomyExclusion(
+      const isNorthAmericaSupported = supportsGoogleBasicEconomyExclusion(
         req.origin,
         req.destination
       );
@@ -288,6 +260,23 @@ export async function executeOrchestratedScrape(
         kRes.response.itineraries,
       ]);
 
+      const mergedDegradedSet = new Set<ScrapeDegradedFilter>();
+      const includeGoogleDegraded =
+        gRes.response.itineraries.length > 0 || mergedItineraries.length === 0;
+      const includeKayakDegraded =
+        kRes.response.itineraries.length > 0 || mergedItineraries.length === 0;
+      if (includeGoogleDegraded) {
+        for (const f of gRes.response.meta.degradedFilters ?? []) {
+          mergedDegradedSet.add(f);
+        }
+      }
+      if (includeKayakDegraded) {
+        for (const f of kRes.response.meta.degradedFilters ?? []) {
+          mergedDegradedSet.add(f);
+        }
+      }
+      const mergedDegradedFilters = Array.from(mergedDegradedSet);
+
       const totalJitterMs =
         (gRes.response.meta.jitterMs ?? 0) +
         kayakPacingWaitMs +
@@ -323,6 +312,7 @@ export async function executeOrchestratedScrape(
               tripType,
               provider: 'both',
               failbackUsed: false,
+              degradedFilters: mergedDegradedFilters,
               jitterMs: totalJitterMs,
               navigationsRun: totalNavigations,
               passengers,
@@ -366,6 +356,7 @@ export async function executeOrchestratedScrape(
             tripType,
             provider: 'both',
             failbackUsed: false,
+            degradedFilters: mergedDegradedFilters,
             jitterMs: totalJitterMs,
             navigationsRun: totalNavigations,
             passengers,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { evaluateGoogleCapabilities } from '@/scraper/googleBaggageGuard';
-import { buildGoogleFlightsUrl } from '@/scraper/urlBuilder';
+import { evaluateGoogleCapabilities } from '@/scraper/google/googleBaggageGuard';
+import { buildGoogleFlightsUrl } from '@/scraper/google/googleUrlBuilder';
 
 function decodeTopLevelProtoFields(tfsToken: string): Map<number, Array<{ wireType: number; value?: number; bytes?: Buffer }>> {
   const buf = Buffer.from(tfsToken, 'base64url');
@@ -162,9 +162,10 @@ describe('v0.6.3 Google Baggage & Capability Guard Evaluation', () => {
 
     expect(result.requiresFailback).toBe(false);
     expect(result.failbackReasons).toEqual([]);
+    expect(result.degradedFilters).toEqual([]);
   });
 
-  it('emits deterministic failback reasons when exclude-basic or bags cannot be applied', () => {
+  it('emits deterministic failback reasons and degradedFilters when exclude-basic or bags cannot be applied', () => {
     const result = evaluateGoogleCapabilities({
       basicExclusionRequested: true,
       basicExclusionActive: false,
@@ -183,5 +184,10 @@ describe('v0.6.3 Google Baggage & Capability Guard Evaluation', () => {
     expect(result.failbackReasons[0]).toContain('Exclude-Basic-Economy');
     expect(result.failbackReasons[1]).toContain('carryOnBags=1');
     expect(result.failbackReasons[2]).toContain('checkedBags=2');
+    expect(result.degradedFilters).toEqual([
+      'exclude_basic_economy',
+      'carry_on_bags',
+      'checked_bags',
+    ]);
   });
 });

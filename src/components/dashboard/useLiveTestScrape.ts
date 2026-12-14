@@ -1,8 +1,8 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { buildGoogleFlightsUrl } from '@/scraper/google/googleUrlBuilder';
 import { addDaysToIsoDate, buildKayakUrl, diffCalendarDays } from '@/scraper/kayak/kayakUrlBuilder';
-import { buildGoogleFlightsUrl } from '@/scraper/urlBuilder';
 import type { CabinClass, FareTier, ScrapeRequest, ScrapeResponse, ScraperProvider, TripType } from '@/types';
 import type { ScrapeProgressState } from './ScrapeProgressToast';
 

@@ -1,8 +1,8 @@
 import type { Page } from 'playwright';
-import type { GoogleBaggageCapabilities, ScrapeRequest } from '@/types';
-import { isStandardEconomyActiveInDom } from './fareTierGuard';
+import type { GoogleBaggageCapabilities, ScrapeDegradedFilter, ScrapeRequest } from '@/types';
+import { isGoogleStandardEconomyActiveInDom } from './googleFareTierGuard';
 
-export interface CapabilityEvaluationInput {
+export interface GoogleCapabilityEvaluationInput {
   basicExclusionRequested: boolean;
   basicExclusionActive: boolean;
   bagsChipPresent: boolean;
@@ -16,24 +16,28 @@ export interface CapabilityEvaluationInput {
 }
 
 export function evaluateGoogleCapabilities(
-  input: CapabilityEvaluationInput
+  input: GoogleCapabilityEvaluationInput
 ): GoogleBaggageCapabilities {
   const failbackReasons: string[] = [];
+  const degradedFilters: ScrapeDegradedFilter[] = [];
 
   if (input.basicExclusionRequested && !input.basicExclusionActive) {
     failbackReasons.push(
       'Google Exclude-Basic-Economy unavailable/inactive on route'
     );
+    degradedFilters.push('exclude_basic_economy');
   }
   if (input.carryOnRequested > 0 && !input.carryOnApplied) {
     failbackReasons.push(
       `Requested carryOnBags=${input.carryOnRequested} unavailable on Google route`
     );
+    degradedFilters.push('carry_on_bags');
   }
   if (input.checkedBagsRequested > 0 && !input.checkedBagApplied) {
     failbackReasons.push(
       `Requested checkedBags=${input.checkedBagsRequested} unavailable on Google route`
     );
+    degradedFilters.push('checked_bags');
   }
 
   return {
@@ -47,6 +51,7 @@ export function evaluateGoogleCapabilities(
     triggeredUiBagUpdate: input.triggeredUiBagUpdate,
     requiresFailback: failbackReasons.length > 0,
     failbackReasons,
+    degradedFilters,
   };
 }
 
@@ -67,7 +72,7 @@ export async function inspectAndEnsureGoogleBaggageAndCapabilities(
   const checkedBagsRequested = Math.max(0, Math.min(2, req.checkedBags ?? 0));
 
   const basicExclusionActive = basicExclusionRequested
-    ? await isStandardEconomyActiveInDom(page)
+    ? await isGoogleStandardEconomyActiveInDom(page)
     : false;
 
   let bagsChipPresent = false;

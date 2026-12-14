@@ -139,7 +139,7 @@ function normalizeAirportList(input: string | string[]): string[] {
  * Returns true when all origin and destination airports are within the United States,
  * US territories, or Canada, where Google Flights natively enforces "Economy (exclude Basic)".
  */
-export function supportsBasicEconomyExclusion(
+export function supportsGoogleBasicEconomyExclusion(
   origin: string | string[],
   destination: string | string[]
 ): boolean {

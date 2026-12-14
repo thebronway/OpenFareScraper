@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { applyScrapeFilters, parseStructuredPayload } from '@/scraper/flightParser';
+import { parseGoogleStructuredPayload } from '@/scraper/google/googleDs1Parser';
+import { applyScrapeFilters } from '@/scraper/itineraryFilter';
 import { isValidItinerary } from '@/scraper/itineraryValidator';
 import type { RouteItinerary, ScrapeRequest } from '@/types';
 
@@ -48,7 +49,7 @@ describe('v0.6.3 Google Flights Per-Person Price Normalization', () => {
     };
 
     const payload = JSON.stringify([makeGoogleTuple([2027, 4, 10], '219', 897)]);
-    const parsed = parseStructuredPayload([payload], req, '2027-04-10');
+    const parsed = parseGoogleStructuredPayload([payload], req, '2027-04-10');
 
     expect(parsed).toHaveLength(1);
     expect(parsed[0].price).toBe(299);
@@ -68,7 +69,7 @@ describe('v0.6.3 Google Flights Per-Person Price Normalization', () => {
     };
 
     const payload = JSON.stringify([makeGoogleTuple([2027, 4, 10], '219', 249)]);
-    const parsed = parseStructuredPayload([payload], req);
+    const parsed = parseGoogleStructuredPayload([payload], req);
 
     expect(parsed).toHaveLength(1);
     expect(parsed[0].price).toBe(249);

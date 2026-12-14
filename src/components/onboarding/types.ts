@@ -25,7 +25,7 @@ export const ONBOARDING_STEPS: OnboardingStepDefinition[] = [
     shortTitle: 'Welcome',
     title: 'Welcome to OpenFareScraper',
     subtitle:
-      'A quick guided tour to configure your headless Chromium Google Flights scraper, review anti-bot guardrails, and connect your FlightSentry instance.',
+      'A quick guided tour to configure your dual-engine Google Flights & KAYAK Chromium scraper, review anti-bot guardrails, and connect your FlightSentry instance.',
   },
   {
     id: 'restore',

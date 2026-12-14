@@ -1,14 +1,12 @@
-import type { Page } from 'playwright';
-import type { ReturnFlightSlice, RouteItinerary, RouteSegment, ScrapeLegInput, ScrapeRequest } from '@/types';
+import type { RouteItinerary, RouteSegment, ScrapeRequest } from '@/types';
 import { cleanFlightNumber, normalizeAirlineCode, resolveAirlineCodeFromName, resolveAirlineName } from '@/utils/airline';
-import { isBasicEconomyDomCard } from './fareTierGuard';
-import { filterValidItineraries } from './itineraryValidator';
+import { filterValidItineraries } from '../itineraryValidator';
 
 function pad2(n: number): string {
   return String(n).padStart(2, '0');
 }
 
-function formatDuration(minutes: number): string {
+export function formatGoogleDuration(minutes: number): string {
   const safeMinutes = Math.max(0, Math.round(minutes));
   const hrs = Math.floor(safeMinutes / 60);
   const mins = safeMinutes % 60;
@@ -17,12 +15,71 @@ function formatDuration(minutes: number): string {
   return `${hrs}h ${mins}m`;
 }
 
-function parseDurationTextToMinutes(text: string): number {
+export function parseGoogleDurationTextToMinutes(text: string): number {
   const hrMatch = text.match(/(\d+)\s*h/i);
   const minMatch = text.match(/(\d+)\s*m/i);
   const hours = hrMatch ? Number(hrMatch[1]) : 0;
   const mins = minMatch ? Number(minMatch[1]) : 0;
   return hours * 60 + mins;
+}
+
+export function normalizeGooglePrices(
+  rawGroupPrice: number,
+  passengers: number
+): { price: number; totalPrice: number } {
+  const safePassengers = Math.max(1, Math.min(9, Math.round(passengers)));
+  const totalPrice = Math.round(rawGroupPrice * 100) / 100;
+  const price =
+    safePassengers > 1
+      ? Math.round((rawGroupPrice / safePassengers) * 100) / 100
+      : totalPrice;
+  return { price, totalPrice };
+}
+
+export function deduplicateGoogleItineraries(
+  items: RouteItinerary[]
+): RouteItinerary[] {
+  const seen = new Set<string>();
+  const unique: RouteItinerary[] = [];
+
+  for (const item of items) {
+    const legSignature =
+      item.legs && item.legs.length > 0
+        ? item.legs
+            .map((leg) => `${leg.airline}${leg.flightNumber}:${leg.origin}-${leg.destination}`)
+            .join('>')
+        : '';
+
+    const returnSignature = item.returnSlice
+      ? [
+          item.returnSlice.airline,
+          item.returnSlice.flightNumber,
+          item.returnSlice.origin,
+          item.returnSlice.destination,
+          item.returnSlice.departureTime,
+          item.returnSlice.arrivalTime,
+        ].join(':')
+      : '';
+
+    const key = [
+      item.airline,
+      item.flightNumber,
+      item.origin,
+      item.destination,
+      item.departureTime,
+      item.arrivalTime,
+      item.price,
+      legSignature,
+      returnSignature,
+    ].join('|');
+
+    if (!seen.has(key)) {
+      seen.add(key);
+      unique.push(item);
+    }
+  }
+
+  return unique;
 }
 
 function extractIsoDateFromTuple(
@@ -85,7 +142,7 @@ function parseTimestampToUtcMs(timestamp: string): number | null {
   return Number.isFinite(ms) ? ms : null;
 }
 
-function extractRouteSegments(
+function extractGoogleRouteSegments(
   rawLegs: unknown[],
   defaultAirline: string,
   fallbackOrigin: string,
@@ -259,7 +316,7 @@ function extractBalancedJson(source: string, startIndex: number): string | null 
   return null;
 }
 
-export function extractDs1JsonFromHtml(html: string): string | null {
+export function extractGoogleDs1JsonFromHtml(html: string): string | null {
   const markerRegex = /AF_initDataCallback\s*\(\s*\{[\s\S]*?key\s*:\s*['"]ds:1['"][\s\S]*?data\s*:\s*/g;
   const match = markerRegex.exec(html);
   if (!match) return null;
@@ -274,20 +331,7 @@ export function extractDs1JsonFromHtml(html: string): string | null {
   return null;
 }
 
-function normalizeGooglePrices(
-  rawGroupPrice: number,
-  passengers: number
-): { price: number; totalPrice: number } {
-  const safePassengers = Math.max(1, Math.min(9, Math.round(passengers)));
-  const totalPrice = Math.round(rawGroupPrice * 100) / 100;
-  const price =
-    safePassengers > 1
-      ? Math.round((rawGroupPrice / safePassengers) * 100) / 100
-      : totalPrice;
-  return { price, totalPrice };
-}
-
-function tryParseFlightGroupArray(
+function tryParseGoogleFlightGroupArray(
   node: unknown,
   fallbackDate: string,
   passengers: number,
@@ -327,7 +371,6 @@ function tryParseFlightGroupArray(
           ? lastLeg[6]
           : null;
 
-    // Price extraction from priceBlock
     let price: number | null = null;
     if (Array.isArray(priceBlock[0]) && typeof priceBlock[0][1] === 'number') {
       price = priceBlock[0][1];
@@ -396,13 +439,12 @@ function tryParseFlightGroupArray(
       const durationMinutes =
         typeof summary[9] === 'number' && summary[9] > 0 ? summary[9] : 0;
 
-      const summaryStartDate = effectiveStartDate;
-      const routeSegments = extractRouteSegments(
+      const routeSegments = extractGoogleRouteSegments(
         legs,
         airline,
         origin,
         destination,
-        summaryStartDate
+        effectiveStartDate
       );
 
       const stops = Math.max(0, legs.length > 0 ? legs.length - 1 : 0);
@@ -434,7 +476,7 @@ function tryParseFlightGroupArray(
         totalPrice: normalizedPrices.totalPrice,
         departureTime,
         arrivalTime,
-        duration: formatDuration(durationMinutes),
+        duration: formatGoogleDuration(durationMinutes),
         durationMinutes,
         stops,
         isNonstop: stops === 0,
@@ -449,12 +491,12 @@ function tryParseFlightGroupArray(
 
   for (const child of node) {
     if (Array.isArray(child)) {
-      tryParseFlightGroupArray(child, fallbackDate, passengers, results);
+      tryParseGoogleFlightGroupArray(child, fallbackDate, passengers, results);
     }
   }
 }
 
-export function parseStructuredPayload(
+export function parseGoogleStructuredPayload(
   rawPayloads: string[],
   req: ScrapeRequest,
   targetDateOverride?: string
@@ -469,7 +511,7 @@ export function parseStructuredPayload(
 
     try {
       const json = JSON.parse(cleaned);
-      tryParseFlightGroupArray(json, fallbackDate, passengers, parsedItineraries);
+      tryParseGoogleFlightGroupArray(json, fallbackDate, passengers, parsedItineraries);
     } catch {
       // Handle Google batchexecute multi-line envelopes
       const lines = cleaned.split('\n');
@@ -482,7 +524,7 @@ export function parseStructuredPayload(
             for (const entry of outer) {
               if (Array.isArray(entry) && typeof entry[2] === 'string') {
                 const innerJson = JSON.parse(entry[2]);
-                tryParseFlightGroupArray(
+                tryParseGoogleFlightGroupArray(
                   innerJson,
                   fallbackDate,
                   passengers,
@@ -498,380 +540,5 @@ export function parseStructuredPayload(
     }
   }
 
-  return filterValidItineraries(deduplicateItineraries(parsedItineraries), req);
-}
-
-export async function parseItinerariesFromDom(
-  page: Page,
-  req: ScrapeRequest,
-  targetDateOverride?: string
-): Promise<RouteItinerary[]> {
-  const domCards = await page.evaluate(() => {
-    const items = Array.from(
-      document.querySelectorAll('div[role="main"] ul.Rk10dc > li, ul.Rk10dc > li.pIav2d')
-    ).filter((el) => !el.closest('aside, [role="complementary"], [role="dialog"]'));
-
-    return items
-      .map((el) => {
-        const text = (el as HTMLElement).innerText || '';
-        const aria = el.getAttribute('aria-label') || '';
-        return { text, aria };
-      })
-      .filter((entry) => /\$\d+|€\d+|£\d+|\d+\s*(USD|EUR|GBP|CAD|AUD)/i.test(entry.text));
-  });
-
-  const enforceStandardEconomy =
-    req.cabinClass === 'economy' && req.fareTier === 'Standard';
-  const results: RouteItinerary[] = [];
-
-  for (const card of domCards) {
-    if (enforceStandardEconomy && isBasicEconomyDomCard(card.text, card.aria)) {
-      continue;
-    }
-
-    const combined = `${card.aria}\n${card.text}`;
-    const priceMatch = combined.match(/(?:\$|€|£|USD|EUR|GBP|CAD|AUD)\s*([\d,]+)/i);
-    if (!priceMatch?.[1]) continue;
-
-    const rawPrice = Number(priceMatch[1].replace(/,/g, ''));
-    if (!Number.isFinite(rawPrice) || rawPrice <= 0) continue;
-    const normalizedPrices = normalizeGooglePrices(rawPrice, req.passengers ?? 1);
-    const targetDate = targetDateOverride ?? req.departureDate;
-
-    const airportPairMatch = combined.match(/\b([A-Z]{3})\s*[–—-]\s*([A-Z]{3})\b/);
-    const fallbackOrigin = Array.isArray(req.origin) ? req.origin[0] : req.origin;
-    const fallbackDestination = Array.isArray(req.destination)
-      ? req.destination[0]
-      : req.destination;
-    const origin = airportPairMatch?.[1] ?? fallbackOrigin;
-    const destination = airportPairMatch?.[2] ?? fallbackDestination;
-
-    const durationMatch = combined.match(/\b(\d+\s*hr?\s*(?:\d+\s*m(?:in)?)?)\b/i);
-    const durationText = durationMatch?.[1] ?? '0m';
-    const durationMinutes = parseDurationTextToMinutes(durationText);
-
-    let stops = 0;
-    if (/nonstop/i.test(combined)) {
-      stops = 0;
-    } else {
-      const stopMatch = combined.match(/\b(\d+)\s+stops?\b/i);
-      if (stopMatch?.[1]) {
-        stops = Number(stopMatch[1]);
-      }
-    }
-
-    const lines = card.text
-      .split('\n')
-      .map((l) => l.trim())
-      .filter(Boolean);
-
-    const candidateAirline = lines.find(
-      (l) =>
-        !/^\d/.test(l) &&
-        !/\$|€|£/.test(l) &&
-        !/nonstop|stop|hr|min|kg|co2|emissions|from\s+\$|cheapest|price|avoid/i.test(l) &&
-        l.length >= 2 &&
-        l.length <= 60
-    );
-    if (!candidateAirline) continue;
-
-    const airline = resolveAirlineCodeFromName(candidateAirline);
-    if (airline === 'XX') continue;
-    const airlineName = resolveAirlineName(airline, candidateAirline);
-
-    const timeMatches = combined.match(/\b(\d{1,2}:\d{2}\s*(?:AM|PM)?)\b/gi) ?? [];
-    if (timeMatches.length < 2) continue;
-    const depTime = timeMatches[0];
-    const arrTime = timeMatches[1];
-
-    results.push({
-      airline,
-      airlineName,
-      flightNumber: '',
-      origin,
-      destination,
-      price: normalizedPrices.price,
-      totalPrice: normalizedPrices.totalPrice,
-      departureTime: `${targetDate} ${depTime}`,
-      arrivalTime: `${targetDate} ${arrTime}`,
-      duration: durationMinutes > 0 ? formatDuration(durationMinutes) : durationText,
-      durationMinutes,
-      stops,
-      isNonstop: stops === 0,
-      layoverAirports: [],
-      maxLayoverMinutes: null,
-      provider: 'google',
-    });
-  }
-
-  return filterValidItineraries(deduplicateItineraries(results), req);
-}
-
-function deduplicateItineraries(items: RouteItinerary[]): RouteItinerary[] {
-  const seen = new Set<string>();
-  const unique: RouteItinerary[] = [];
-
-  for (const item of items) {
-    const legSignature =
-      item.legs && item.legs.length > 0
-        ? item.legs
-            .map((leg) => `${leg.airline}${leg.flightNumber}:${leg.origin}-${leg.destination}`)
-            .join('>')
-        : '';
-
-    const returnSignature = item.returnSlice
-      ? [
-          item.returnSlice.airline,
-          item.returnSlice.flightNumber,
-          item.returnSlice.origin,
-          item.returnSlice.destination,
-          item.returnSlice.departureTime,
-          item.returnSlice.arrivalTime,
-        ].join(':')
-      : '';
-
-    const key = [
-      item.airline,
-      item.flightNumber,
-      item.origin,
-      item.destination,
-      item.departureTime,
-      item.arrivalTime,
-      item.price,
-      legSignature,
-      returnSignature,
-    ].join('|');
-
-    if (!seen.has(key)) {
-      seen.add(key);
-      unique.push(item);
-    }
-  }
-
-  return unique;
-}
-
-function parseFlightToken(
-  rawToken: string,
-  fallbackCarrier?: string
-): { targetCarrier?: string; targetNum: string } {
-  const trimmed = rawToken.trim().toUpperCase().replace(/\s+/g, '');
-  const embeddedCarrierMatch = trimmed.match(
-    /^(?=[A-Z0-9]*[A-Z])([A-Z0-9]{2})\d+[A-Z]?$/
-  );
-  const targetCarrier = embeddedCarrierMatch?.[1] ?? fallbackCarrier;
-  const targetNum = cleanFlightNumber(trimmed, targetCarrier);
-  return { targetCarrier, targetNum };
-}
-
-export function matchesSliceFlightFilter(
-  slice: Pick<ReturnFlightSlice, 'airline' | 'flightNumber' | 'legs' | 'codeshares'>,
-  filter: {
-    airline?: string;
-    flightNumber?: string;
-    legs?: ScrapeLegInput[];
-  }
-): boolean {
-  if (filter.legs && filter.legs.length > 0) {
-    if (!slice.legs || slice.legs.length !== filter.legs.length) {
-      return false;
-    }
-
-    for (let i = 0; i < filter.legs.length; i++) {
-      const targetLeg = filter.legs[i];
-      const actualLeg = slice.legs[i];
-      const targetCarrier = normalizeAirlineCode(targetLeg.airline);
-      const targetBookingCarrier = targetLeg.bookingAirline
-        ? normalizeAirlineCode(targetLeg.bookingAirline)
-        : null;
-      const targetNum = cleanFlightNumber(
-        targetLeg.flightNumber,
-        targetCarrier
-      );
-      const carrierMatches =
-        actualLeg.airline === targetCarrier ||
-        (targetBookingCarrier !== null &&
-          actualLeg.airline === targetBookingCarrier);
-
-      if (
-        actualLeg.origin !== targetLeg.origin ||
-        actualLeg.destination !== targetLeg.destination ||
-        !carrierMatches ||
-        actualLeg.flightNumber !== targetNum
-      ) {
-        return false;
-      }
-    }
-
-    return true;
-  }
-
-  if (filter.flightNumber) {
-    const flightTokens = filter.flightNumber
-      .split(',')
-      .map((t) => t.trim())
-      .filter(Boolean);
-
-    const codeshareList = Array.isArray(slice.codeshares)
-      ? slice.codeshares
-      : [];
-
-    if (flightTokens.length > 1) {
-      const parsedTokens = flightTokens.map((token, idx) =>
-        parseFlightToken(token, idx === 0 ? filter.airline : undefined)
-      );
-
-      const matchesPrimaryLegs =
-        Boolean(slice.legs && slice.legs.length === parsedTokens.length) &&
-        parsedTokens.every(({ targetCarrier, targetNum }, i) => {
-          const actualLeg = slice.legs![i];
-          return (
-            Boolean(targetNum) &&
-            actualLeg.flightNumber === targetNum &&
-            (!targetCarrier || actualLeg.airline === targetCarrier)
-          );
-        });
-
-      if (matchesPrimaryLegs) {
-        return true;
-      }
-
-      return codeshareList.some((alias) => {
-        const aliasParts = alias
-          .split('/')
-          .map((p) => p.trim())
-          .filter(Boolean);
-        if (aliasParts.length !== parsedTokens.length) return false;
-        return parsedTokens.every(({ targetCarrier, targetNum }, i) => {
-          const parsedAlias = parseFlightToken(aliasParts[i]);
-          return (
-            Boolean(targetNum) &&
-            parsedAlias.targetNum === targetNum &&
-            (!targetCarrier || parsedAlias.targetCarrier === targetCarrier)
-          );
-        });
-      });
-    }
-
-    const { targetCarrier, targetNum } = parseFlightToken(
-      flightTokens[0] ?? filter.flightNumber,
-      filter.airline
-    );
-
-    if (targetNum) {
-      const matchesCodeshare = codeshareList.some((alias) =>
-        alias
-          .split('/')
-          .map((part) => part.trim())
-          .filter(Boolean)
-          .some((part) => {
-            const parsedAlias = parseFlightToken(part);
-            return (
-              parsedAlias.targetNum === targetNum &&
-              (!targetCarrier || parsedAlias.targetCarrier === targetCarrier)
-            );
-          })
-      );
-
-      if (slice.legs && slice.legs.length > 0) {
-        const matchesAnyLeg = slice.legs.some(
-          (leg) =>
-            leg.flightNumber === targetNum &&
-            (!targetCarrier || leg.airline === targetCarrier)
-        );
-        if (!matchesAnyLeg && !matchesCodeshare) {
-          return false;
-        }
-      } else {
-        const matchesTopLevel =
-          (!targetCarrier || slice.airline === targetCarrier) &&
-          Boolean(slice.flightNumber && slice.flightNumber === targetNum);
-        if (!matchesTopLevel && !matchesCodeshare) {
-          return false;
-        }
-      }
-    }
-  } else if (filter.airline && slice.airline !== filter.airline) {
-    return false;
-  }
-
-  return true;
-}
-
-export function applyScrapeFilters(
-  itineraries: RouteItinerary[],
-  req: ScrapeRequest
-): RouteItinerary[] {
-  const hasReturnSpecificFilter = Boolean(
-    req.returnAirline ||
-      req.returnFlightNumber ||
-      (req.returnLegs && req.returnLegs.length > 0)
-  );
-
-  return filterValidItineraries(itineraries, req)
-    .filter((item) => {
-      if (req.maxStops !== undefined) {
-        if (item.stops > req.maxStops) return false;
-        if (item.returnSlice && item.returnSlice.stops > req.maxStops) {
-          return false;
-        }
-      }
-
-      const outboundCarriers =
-        item.legs && item.legs.length > 0
-          ? item.legs.map((leg) => leg.airline)
-          : [item.airline];
-      const returnCarriers = item.returnSlice
-        ? item.returnSlice.legs && item.returnSlice.legs.length > 0
-          ? item.returnSlice.legs.map((leg) => leg.airline)
-          : [item.returnSlice.airline]
-        : [];
-      const operatingCarriers = [...outboundCarriers, ...returnCarriers];
-
-      if (req.includedAirlines && req.includedAirlines.length > 0) {
-        const allAllowed = operatingCarriers.every((code) =>
-          req.includedAirlines!.includes(code)
-        );
-        if (!allAllowed) {
-          return false;
-        }
-      }
-
-      if (req.excludedAirlines && req.excludedAirlines.length > 0) {
-        const hasExcluded = operatingCarriers.some((code) =>
-          req.excludedAirlines!.includes(code)
-        );
-        if (hasExcluded) {
-          return false;
-        }
-      }
-
-      if (
-        !matchesSliceFlightFilter(item, {
-          airline: req.airline,
-          flightNumber: req.flightNumber,
-          legs: req.legs,
-        })
-      ) {
-        return false;
-      }
-
-      if (hasReturnSpecificFilter) {
-        if (!item.returnSlice) {
-          return false;
-        }
-        if (
-          !matchesSliceFlightFilter(item.returnSlice, {
-            airline: req.returnAirline,
-            flightNumber: req.returnFlightNumber,
-            legs: req.returnLegs,
-          })
-        ) {
-          return false;
-        }
-      }
-
-      return true;
-    })
-    .sort((a, b) => a.price - b.price);
+  return filterValidItineraries(deduplicateGoogleItineraries(parsedItineraries), req);
 }

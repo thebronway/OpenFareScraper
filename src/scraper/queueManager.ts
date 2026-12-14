@@ -94,7 +94,7 @@ export function getQueueDepth(): number {
 
 export function enqueueScrape<T>(
   task: () => Promise<T>,
-  provider: ScraperProvider = 'google'
+  provider: ScraperProvider
 ): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     pendingQueue.push({

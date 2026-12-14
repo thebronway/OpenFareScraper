@@ -1,8 +1,14 @@
 'use client';
 
-import { ArrowRightLeft } from 'lucide-react';
-import type { ScrapeResponse } from '@/types';
+import { AlertTriangle, ArrowRightLeft } from 'lucide-react';
+import type { ScrapeDegradedFilter, ScrapeResponse } from '@/types';
 import RawPayloadAccordion from './RawPayloadAccordion';
+
+const DEGRADED_FILTER_LABELS: Record<ScrapeDegradedFilter, string> = {
+  exclude_basic_economy: 'Exclude Basic Economy',
+  carry_on_bags: 'Carry-On Bag Filter',
+  checked_bags: 'Checked Bag Filter',
+};
 
 interface TestScrapeResultsProps {
   result: ScrapeResponse;
@@ -38,6 +44,7 @@ export default function TestScrapeResults({
   const providerBadge = providerBadgeMeta(result.meta.provider);
   const passengers = result.meta.passengers ?? 1;
   const failbackReasons = result.meta.failbackReasons ?? [];
+  const degradedFilters = result.meta.degradedFilters ?? [];
 
   return (
     <div className="mt-4 p-3.5 rounded-lg bg-gunmetal-canvas border border-gunmetal-border text-xs space-y-3">
@@ -82,6 +89,26 @@ export default function TestScrapeResults({
             : ''}
         </span>
       </div>
+
+      {degradedFilters.length > 0 && (
+        <div className="p-2.5 rounded-md bg-amber-950/30 border border-amber-800/60 text-amber-200 text-[11px] flex items-start gap-2">
+          <AlertTriangle className="w-3.5 h-3.5 text-amber-400 flex-shrink-0 mt-0.5" />
+          <div>
+            <span className="font-semibold text-amber-100">
+              Unapplied Filters:{' '}
+            </span>
+            <span>
+              {degradedFilters
+                .map((f) => DEGRADED_FILTER_LABELS[f] ?? f)
+                .join(', ')}
+            </span>
+            <span className="text-amber-200/80">
+              {' '}
+              — returned prices may include unfiltered fares for these options.
+            </span>
+          </div>
+        </div>
+      )}
 
       {failbackReasons.length > 0 && (
         <div className="p-2.5 rounded-md bg-amber-950/30 border border-amber-800/60 text-amber-200 text-[11px] space-y-1">

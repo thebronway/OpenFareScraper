@@ -1,177 +1,130 @@
 # OpenFareScraper Roadmap
 
 *Last updated: 2026-12-13*  
-*Current Version: v0.6.6*
+*Current Version: v0.6.7*
 
 ## Overview
 Tracks planned features, improvements, and technical debt for OpenFareScraper.
 
-## Locked-In Architectural Rules (`v0.6.3–v0.6.7`)
-
-- **Routing Modes (`scraperRoutingMode`):**
-  - `us_ca_google_else_kayak` *(Default)*: Uses Google Flights on US, US-territory, and Canada routes where Google natively supports `"Exclude Basic Economy"` (`supportsBasicEconomyExclusion`); routes all other origins/destinations to KAYAK.
-  - `google_only`, `kayak_only`, `both` (sequential FIFO execution with jitter + merged deduplicated itineraries).
-- **Unified Capability Failback (`googleFailbackToKayak`, default `true`):** Automatically fails back to KAYAK whenever Google Flights cannot enforce requested `"Exclude Basic Economy"`, cannot apply requested carry-on/checked bags, or is in circuit-breaker cooldown while KAYAK is healthy.
-- **Pricing, Passengers & Baggage:** `passengers` (`1–9` adults, default `1`), `carryOnBags` (`0–1` per person, default `0`), and `checkedBags` (`0–2` per person, default `0`). `price` on `ScrapeResponse` and `RouteItinerary` is always normalized **per person**, with `totalPrice` (`perPerson × passengers`) also exposed.
-- **Multi-Date Departure Queries:** Supports comparing multiple requested departure calendar dates (`departureDate` or `departureDates[]`, 1–7 dates) in one request—using KAYAK's native flexible date URLs in a single navigation where supported and sequential per-date Google Flights queries with jitter.
-- **API Jitter & Pacing Telemetry:** Expose configured per-engine pacing/jitter values on `GET /api/v1/health` and actual `jitterMs` waited + `navigationsRun` in `POST /api/v1/scrape` `meta` so companion apps (such as FlightSentry) know when OpenFareScraper is waiting between multi-date or failback searches.
-- **KAYAK Booking Providers:**
-  - **Airlines Direct:** Always ON (locked `true`).
-  - **Major OTAs:** Optional toggle (default `false`).
-  - **All Other OTAs / Hacker Fares:** Optional toggle (default `false`).
-- **2-Layer Deduplication & Tie-Breaker:**
-  - Layer 1 (within a result): Lowest price among enabled tiers; price ties break `airlines > major_otas > other_otas`.
-  - Layer 2 (across codeshares/OTAs): Collapse identical physical flights (same route, timestamps, stops, layovers) while preserving `codeshares[]` so specific flight-number tracking still matches.
-- **Independent Guardrails:** Separate rate caps, jitter, and circuit breakers for Google Flights vs. KAYAK.
-
-### Release v0.6.7: Provider-Specific Naming Audit & Generic Google Cleanup
-- **Codebase-Wide Provider Naming Audit:**
-  - Audit all `src/` modules, types, API routes, scraper helpers, UI components, guides, FAQs, and tests to eliminate generic or implicitly Google-only naming (`urlBuilder`, `flightParser`, `fareTierGuard`, `shoppingTokenInspector`, generic UI copy, unprefixed helper/variable names).
-  - Explicitly label every Google Flights–specific symbol, file, and UI copy with `Google` / `google*` and every KAYAK-specific symbol, file, and UI copy with `Kayak` / `kayak*`, keeping only genuinely shared infrastructure provider-agnostic.
-  - Remove leftover single-engine Google assumptions from comments, error diagnostics, OpenAPI descriptions, and documentation.
-  - decompose large files and put into folders when needed.
-  - look at filenames too
-- Update README to account for kayak integration
-- Audit api docs to for all both kayak and google flights
-  - Make a markdown cheatsheet for sister app of all the changes in 0.6.X
-
-### Release v0.7.X: Automated Zero-Downtime SQLite Shadow-Database Migration Engine & Pre-Migration Snapshots
+### Release v0.7.0: Automated Zero-Downtime SQLite Shadow-Database Migration Engine & Pre-Migration Snapshots
 *Eliminates manual JSON export/re-import cutovers on schema upgrades by introducing an atomic, self-verifying shadow-database migration engine with automatic pre-migration snapshots and fail-safe rollback.*
 
-- **Automated SQLite Drift Detection & Shadow-Database Migration Engine (`src/db/migration/`)**
-  - *Problem:* OpenFareScraper relies on a greenfield `CREATE TABLE IF NOT EXISTS` schema (`src/db/schema.ts`), requiring manual Portable JSON Backup export, database reset, and re-import whenever columns, `CHECK` constraints, or tables change across releases—creating upgrade friction and risk of partial or broken schemas if a user upgrades the container directly.
+- **Automated SQLite Drift Detection & Shadow-Database Migration Engine**
+  - *Problem:* OpenFareScraper relies on a greenfield schema initializer that only creates missing tables, requiring manual Portable JSON Backup export, database reset, and re-import whenever columns, `CHECK` constraints, or tables change across releases—creating upgrade friction and risking partial or broken schemas if a user upgrades the container directly.
   - *Proposed Solution:*
-    1. Add `src/db/migration/` to compare `src/db/schema.ts` against the live `/app/data/openfarescraper.db` on startup using an ephemeral `:memory:` reference database to detect structural drift (missing/altered tables, columns, indexes, or `CHECK` constraints).
-    2. Coordinate startup access with an exclusive `/app/data/.db_migration.lock` file guard to prevent concurrent migrations during rapid container restarts or overlapping CLI/process invocations.
-    3. Rebuild `/app/data/openfarescraper.migrating.db` against the target schema via column-intersection copying and declarative row normalizers, copying AES-256-GCM encrypted secrets (`settings.proxyUrl`) verbatim without requiring decryption.
+    1. Compare the target schema against the live SQLite database on startup using an ephemeral in-memory reference database to detect structural drift (missing or altered tables, columns, indexes, or constraints).
+    2. Coordinate startup access with an exclusive migration lock guard so rapid container restarts or overlapping invocations cannot run concurrent migrations.
+    3. Rebuild a shadow database against the target schema using column-intersection copying and row normalizers, preserving AES-256-GCM encrypted secrets verbatim without requiring decryption.
 
 - **Automatic Pre-Migration Binary Snapshots & Admin Management UI**
   - *Problem:* Operators upgrading container images do not have an automatic point-in-time binary fallback captured immediately before a schema transition, nor a way to inspect, download, or prune pre-migration snapshots from the Admin Console.
   - *Proposed Solution:*
-    1. Automatically capture a consistent `VACUUM INTO` binary snapshot at `/app/data/backups/openfarescraper-pre-v<version>-<timestamp>.db` (`0600` file permissions) prior to every migration, automatically pruning older files to retain the 5 most recent snapshots.
-    2. Add authenticated admin endpoints (`GET /api/admin/backup/snapshots` to list snapshots; `GET` and `DELETE /api/admin/backup/snapshots/[filename]` with strict filename/path-traversal validation) guarded by `requireAdminAuth()`.
-    3. Add an **Automatic Pre-Migration Snapshots** card under **Settings → Backup & Data** (`/settings/data`) to view, download, or delete retained snapshots.
+    1. Automatically capture a consistent binary snapshot (`VACUUM INTO`) with restricted permissions prior to every migration, pruning older snapshots to retain only the most recent 5.
+    2. Expose authenticated admin endpoints to list, download, and delete retained pre-migration snapshots with strict filename and path-traversal validation.
+    3. Add an **Automatic Pre-Migration Snapshots** management card under **Settings → Backup & Data**.
 
 - **Atomic Verification, Fail-Safe Rollback & Recovery Banner**
-  - *Problem:* A failed or partially written schema migration could corrupt `openfarescraper.db` or allow incoming API scrapes to write against an inconsistent database state.
+  - *Problem:* A failed or partially written schema migration could corrupt the live database or allow incoming API scrapes to write against an inconsistent database state.
   - *Proposed Solution:*
-    1. Execute `PRAGMA foreign_key_check` and `PRAGMA integrity_check` against `openfarescraper.migrating.db` before performing an atomic `fs.renameSync` swap over `openfarescraper.db`.
-    2. On any validation or copy failure, abort safely—leaving the original `openfarescraper.db` untouched, pausing scrape execution so no writes occur against a drifted schema, and surfacing an authenticated recovery notice in `SystemBanners.tsx`.
+    1. Run SQLite foreign-key and integrity checks against the rebuilt shadow database before atomically swapping it into place.
+    2. On any validation or copy failure, abort without modifying the live database, pause scrape execution to prevent writes against a drifted schema, and display an authenticated recovery notice in the global system banners.
 
 - **Migration & Snapshot Regression Test Suite**
   - *Problem:* Automated schema rebuilds, lock contention, snapshot retention, and rollback paths are high-risk infrastructure that must be verified before release.
   - *Proposed Solution:*
-    1. Add Vitest unit and API regression suites covering drift detection, lock guards, snapshot pruning, shadow migration, rollback safety, and admin snapshot routes in `tests/db/driftAndLock.test.ts`, `tests/db/snapshots.test.ts`, `tests/db/shadowMigration.test.ts`, and `tests/backup/autoSnapshotsApi.test.ts`.
+    1. Add automated unit and API regression tests covering drift detection, lock contention, snapshot pruning, shadow migration, rollback safety, and admin snapshot management endpoints.
 
-### Release v0.7.X: Breaking Legacy Compatibility Removal & Codebase Cleanup
-*Removes pre-v0.6.3 backward-compatibility shims across public API contracts, backup importers, and internal helpers once FlightSentry enforces `v0.7.X` as its minimum required OpenFareScraper version.*
+### Release v0.7.1: Breaking Legacy Compatibility Removal & Codebase Cleanup
+*Removes pre-v0.6.3 backward-compatibility shims across public API contracts, backup importers, and internal helpers once FlightSentry enforces `v0.7.1` as its minimum required OpenFareScraper version.*
 
 - **Public REST API Legacy Alias & Shim Removal (`/api/v1/*`)**
-  - *Problem:* To avoid breaking older FlightSentry builds during the `v0.6.x` dual-engine transition, `/api/v1/health` and `/api/v1/scrape` retain legacy single-engine top-level fields and compatibility fallbacks alongside the newer dual-engine telemetry and multi-date fields, duplicating contract surface area and complicating maintenance.
+  - *Problem:* To avoid breaking older FlightSentry builds during the `v0.6.x` dual-engine transition, `GET /api/v1/health` and `POST /api/v1/scrape` retain legacy single-engine top-level fields and compatibility fallbacks alongside the newer dual-engine telemetry and multi-date fields, duplicating contract surface area and complicating maintenance.
   - *Proposed Solution:*
-    1. Remove deprecated single-engine compatibility aliases from `GET /api/v1/health`, `POST /api/v1/scrape`, `src/types/scrape.ts`, and the OpenAPI 3.1 specification (`docs/openapi.json`).
+    1. Remove deprecated single-engine compatibility aliases from the public health and scrape endpoints, shared scrape types, and the OpenAPI 3.1 specification.
     2. Standardize all `/api/v1/*` request and response payloads strictly onto the canonical dual-engine, multi-date, per-person pricing schema.
 
 - **Legacy Backup Import Remapping & Dead-Code Cleanup**
-  - *Problem:* `src/services/backup/importBackup.ts` and supporting modules still carry legacy `v0.5.3`–`v0.6.2` key remappers (`minJitterMs` → `googleMinJitterMs`, `updateCheckEnabled` → `githubSyncEnabled`, `sessionTtlDays` → `sessionDurationDays`) and deprecated compatibility branches that accumulate complexity over time.
+  - *Problem:* The portable backup importer and supporting modules still carry legacy `v0.5.3`–`v0.6.2` key remappers (such as unprefixed jitter/quota/cooldown keys and renamed sync/session keys) and deprecated compatibility branches that accumulate complexity over time.
   - *Proposed Solution:*
-    1. Remove pre-v0.6.3 JSON backup field remappers and legacy schema shims in `src/services/backup/importBackup.ts` and `src/services/backup/types.ts`.
-    2. Audit and delete any remaining dead code, unused fallback branches, and compatibility wrappers across `src/` and `tests/`, and update Vitest suites to target the clean `v0.7.X` contract.
+    1. Remove pre-v0.6.3 JSON backup field remappers and legacy schema shims from the backup import service and types.
+    2. Audit and delete remaining dead code, unused fallback branches, and compatibility wrappers, updating automated tests to target the clean `v0.7.1` contract.
 
 - **Coordinated FlightSentry Minimum Version Enforcement**
   - *Problem:* Breaking contract cleanup must not silently fail against outdated companion clients.
   - *Proposed Solution:*
-    1. Coordinate with FlightSentry to enforce `OPENFARESCRAPER_MIN_VERSION = '0.7.X'` so incompatible older instances fail fast with a clear upgrade prompt.
+    1. Coordinate with FlightSentry to bump its minimum required OpenFareScraper version to `v0.7.1` so incompatible older instances fail fast with a clear upgrade prompt.
 
-### Release v0.7.X: Dependency Security Updates, Lockfile Enforcement (`npm ci`) & Clean OpenAPI Export
-*Patches upstream framework advisories, enforces deterministic lockfile builds, and replaces custom VM OpenAPI script transpilation with `tsx`.*
+### Release v0.7.2: Dependency Security Upgrades, Multi-Stage Container Hardening & Liveness Probe
+*Patches upstream framework and WebAuthn advisories, shrinks and hardens the production container image, adds an unauthenticated liveness probe, and completes operational documentation.*
 
-- **Framework & WebAuthn Dependency Security Upgrades**
-  - *Problem:* `package.json` pins `next` at `14.2.15` and `@simplewebauthn/{browser,server}` at `^11.0.0`, leaving resolved Next.js 14 security advisories unpatched and diverging from FlightSentry's tested dependency baselines (`next@14.2.35`, `@simplewebauthn/browser@^14.2.0`, `@simplewebauthn/server@^14.0.3`). Additionally, passkey registration and login option routes request `userVerification: 'preferred'` while verification enforces `requireUserVerification: true`, which can cause authenticators that skip UV on `'preferred'` to fail verification.
+- **Framework & WebAuthn Security Upgrades**
+  - *Problem:* The project pins Next.js 14 and `@simplewebauthn` to older versions, leaving resolved Next.js 14 security advisories unpatched and diverging from FlightSentry's tested dependency baselines. Additionally, passkey registration and login option endpoints request `userVerification: 'preferred'` while verification enforces `requireUserVerification: true`, which can cause authenticators that skip user verification to fail login or enrollment.
   - *Proposed Solution:*
-    1. Update `next` (`14.2.15` → `14.2.35`), `@simplewebauthn/browser` (`^14.2.0`), and `@simplewebauthn/server` (`^14.0.3`) in `package.json`.
-    2. Align `src/app/api/admin/passkeys/{register,login}/options/route.ts` to set `userVerification: 'required'` so option generation and `requireUserVerification: true` verification match.
+    1. Upgrade Next.js and `@simplewebauthn` browser/server packages to current patched baselines and resynchronize the lockfile inside Docker.
+    2. Align passkey registration and login option generation to request `userVerification: 'required'` so option generation and verification match.
 
-- **Lockfile-Enforced `npm ci` & Standardized Docker Maintenance Scripts**
-  - *Problem:* `Dockerfile` and `.github/workflows/export-openapi.yml` execute `npm install` without enforcing a committed `package-lock.json`, and the repository lacks FlightSentry's Docker-based maintenance scripts (`scripts/sync-lockfile.sh`, `scripts/test.sh`, `scripts/build.sh`) and `MAINTENANCE.md` runbook.
+- **Multi-Stage Production Container Build & Standardized Entrypoint**
+  - *Problem:* The current single-stage container build ships native build compilers and development headers inside the final runtime image, retains the full source tree alongside the standalone output, and uses a non-standard entrypoint naming convention compared to FlightSentry.
   - *Proposed Solution:*
-    1. Generate and commit `package-lock.json` using the container Node 20 runtime via `scripts/sync-lockfile.sh`.
-    2. Switch `.github/workflows/export-openapi.yml` (upgraded to `actions/checkout@v6` and `actions/setup-node@v6` with npm cache) and `Dockerfile` from `npm install` to `npm ci`.
-    3. Add `scripts/test.sh` (verifying `npm ci --dry-run`, `npx tsc --noEmit --incremental false`, and tests), `scripts/build.sh`, and `MAINTENANCE.md`.
+    1. Refactor the container build into a 3-stage pipeline (dependency compilation → application build → minimal non-root runtime image with Playwright Chromium and standalone artifacts only).
+    2. Standardize the container entrypoint to prepare persistent data and browser profile ownership before dropping privileges to the non-root runtime user.
 
-- **`tsx`-Driven OpenAPI Export & Prebuild/Version Hooks**
-  - *Problem:* `scripts/export-openapi.mjs` manually transpiles `src/utils/openapi.ts` via `ts.transpileModule` and `vm.runInThisContext`, which breaks when the OpenAPI spec imports modular path or schema files, and `docs/openapi.json` is not automatically synchronized on `npm run build` or `npm version`.
+- **Unauthenticated Container Liveness Endpoint & Healthcheck**
+  - *Problem:* `GET /api/v1/health` requires an authenticated `ofs_...` API key, leaving Docker healthchecks, orchestrators, and CI container smoke tests without an unauthenticated SQLite liveness probe.
   - *Proposed Solution:*
-    1. Add `tsx` to `devDependencies`, replace `scripts/export-openapi.mjs` with `scripts/export-openapi.ts`, and wire `"openapi:export": "tsx scripts/export-openapi.ts"` into `"prebuild"`, `"pretest"`, and `"version": "npm run openapi:export && git add docs/openapi.json"` in `package.json`.
+    1. Add an unauthenticated `GET /api/health` liveness endpoint that verifies SQLite responsiveness and returns minimal status and version metadata with `Cache-Control: no-store`.
+    2. Wire a native container healthcheck to poll `GET /api/health`, while keeping full dual-engine quota, cooldown, and announcement telemetry authenticated on `GET /api/v1/health`.
 
-### Release v0.7.X: Multi-Stage Production `Dockerfile`, Unauthenticated `/api/health` & `.env.example`
-*Hardens container image size, non-root entrypoint supervision, container liveness probes, and environment documentation.*
-
-- **Multi-Stage `Dockerfile` & Standardized `docker-entrypoint.sh`**
-  - *Problem:* The current single-stage `Dockerfile` ships `python3`, `make`, `g++`, and `libsqlite3-dev` inside the final runtime image, copies the full source tree alongside `.next/standalone`, and names the entrypoint `entrypoint.sh` instead of FlightSentry's `docker-entrypoint.sh`.
+- **Environment Variable Reference & Maintenance Runbook**
+  - *Problem:* The environment configuration template is empty, leaving supported runtime variables (`TZ`, `PORT`, `DATABASE_PATH`, `CHROME_PROFILE_PATH`, `TRUST_PROXY`, `COOKIE_SECURE`, `ENCRYPTION_SECRET`, `ADMIN_USERNAME`, `ADMIN_PASSWORD`) undocumented, and the repository lacks a standardized developer maintenance runbook.
   - *Proposed Solution:*
-    1. Refactor `Dockerfile` into a 3-stage `node:20-bookworm-slim` build (`deps` compiling `better-sqlite3` with `npm ci` → `builder` running `npm run build` → minimal `runner` with `tzdata`, `ca-certificates`, Playwright Chromium in `/ms-playwright`, `.next/standalone`, `.next/static`, `public`, `NODE_ENV=production`, `PORT=4001`, and `HOSTNAME=0.0.0.0`).
-    2. Rename `entrypoint.sh` to `docker-entrypoint.sh`, ensuring `/app/data` and `/app/data/chrome-profile` ownership as root before dropping privileges to `node:node` via `setpriv`.
+    1. Populate the environment variable template with all supported options and defaults, and add a concise Docker-only maintenance runbook covering lockfile sync, testing, and builds.
 
-- **Unauthenticated `GET /api/health` Liveness Endpoint & Docker `HEALTHCHECK`**
-  - *Problem:* `GET /api/v1/health` requires an `ofs_...` Bearer token, leaving Docker `HEALTHCHECK`, orchestrators, and CI container smoke tests without an unauthenticated SQLite liveness probe.
+### Release v0.7.3: Multi-Arch CI/CD Publishing & Expanded Auth/Snapshot Test Coverage
+*Automates multi-architecture container validation and Docker Hub publishing while closing the remaining unit test gaps ahead of structural refactoring.*
+
+- **Automated Multi-Arch (`linux/amd64` & `linux/arm64`) Smoke-Test & Publish Pipeline**
+  - *Problem:* There is no automated CI/CD workflow to run the test suite, verify that the production container boots cleanly with Playwright Chromium, or publish multi-architecture images (`linux/amd64` and `linux/arm64`) to Docker Hub, and existing CI workflows still reference older GitHub Actions versions.
   - *Proposed Solution:*
-    1. Add unauthenticated `GET /api/health` (`src/app/api/health/route.ts`) running `SELECT 1 AS ok` against SQLite and returning `{ status: 'ok', version }` (`200`, or `503` on error) with `Cache-Control: no-store`.
-    2. Add a `HEALTHCHECK` instruction in `Dockerfile` polling `http://127.0.0.1:4001/api/health`, while keeping full quota/cooldown/announcement telemetry authenticated on `GET /api/v1/health`.
+    1. Add a gated multi-stage CI/CD pipeline that runs lockfile-verified tests and production builds, boots the built image for an automated `/api/health` and startup-log smoke test, and publishes multi-architecture images on version tags and manual dispatch.
+    2. Upgrade existing CI workflow actions to current major versions.
 
-- **Complete `.env.example` & `docker-compose.yml` Environment Parity**
-  - *Problem:* `.env.example` is empty, leaving `TZ`, `PORT`, `DATABASE_PATH`, `CHROME_PROFILE_PATH`, `TRUST_PROXY`, `COOKIE_SECURE`, `ENCRYPTION_SECRET`, `ADMIN_USERNAME`, and `ADMIN_PASSWORD` undocumented.
+- **Remaining Auth, Snapshot & UI-State Regression Tests**
+  - *Problem:* While core scraper, schema, crypto, SSRF, backup JSON, and OpenAPI parity tests exist, timing-safe API key verification, SQLite-backed login lockout backoff, ref-counted modal scroll locking, and live binary SQLite snapshot creation lack dedicated automated regression tests.
   - *Proposed Solution:*
-    1. Document all supported environment variables and defaults in `.env.example` matching FlightSentry's format, and update `.dockerignore` to exclude `tests`, `vitest.config.ts`, and `*.tsbuildinfo`.
+    1. Expand the Vitest suite to cover API key authentication edge cases, exponential login lockout behavior, modal scroll-lock reference counting, and live binary SQLite snapshot generation.
 
-### Release v0.7.X: Vitest Unit/Regression Test Suite & Automated Multi-Arch CI/CD
-*Establishes automated regression coverage and multi-architecture (`linux/amd64` & `linux/arm64`) Docker Hub publishing ahead of structural refactoring.*
+### Release v0.7.4: Shared Setup Wizard URL State, Centralized Server Auth & Encryption Mismatch Banner
+*Eliminates duplicated server-auth and URL-validation logic, standardizes onboarding navigation onto `?wizard=<step>`, and surfaces encryption key mismatches to administrators.*
 
-- **Vitest Unit & Regression Test Suite**
-  - *Problem:* OpenFareScraper has zero automated tests, leaving protobuf encoding/inspection, `ds:1` and `GetShoppingResults` parsing, multi-leg filtering, SSRF proxy validation, AES-256-GCM encryption, and JSON backup migrations unverified prior to code reorganization.
+- **Shared `?wizard=<step>` Setup Wizard URL State**
+  - *Problem:* OpenFareScraper drives onboarding through nested dashboard routes on the Dashboard and a local React boolean in Settings, causing inconsistent URL behavior and divergence from FlightSentry's `?wizard=<step>` pattern.
   - *Proposed Solution:*
-    1. Add `vitest` to `devDependencies`, create `vitest.config.ts` with `@` path resolution, and update `initializeDatabase(targetDb?)` in `src/db/init.ts` so tests can initialize isolated `:memory:` SQLite databases.
-    2. Create unit and regression suites under `tests/`:
-       - `tests/scraper/urlBuilderAndTokenInspector.test.ts` — `buildGoogleFlightsUrl` (`tfs` field `25 = 1` + `tfu=EgYIABAAGAA`, multi-airport arrays) and `inspectShoppingResponse` (`f.req` `queryTuple[28] === 1`, explicit Basic exclusion vs. unfiltered baseline).
-       - `tests/scraper/flightParserAndValidator.test.ts` — `extractDs1JsonFromHtml`, `parseStructuredPayload` multi-leg `RouteSegment` extraction, overnight date rollover, `maxLayoverMinutes`, `isValidItinerary`, `applyScrapeFilters` (`legs[]`, `bookingAirline`, `maxStops`, carrier filters), and `airline.ts` normalization.
-       - `tests/security/cryptoAndSsrf.test.ts` — AES-256-GCM `encryptSecret`/`decryptSecret`, tamper detection, `hasEncryptionKeyMismatch()`, and `validateProxyUrl` blocking loopback, unspecified, link-local, IPv4-mapped IPv6, and cloud metadata targets.
-       - `tests/backup/backupService.test.ts` — Scoped JSON export, legacy `v0.5.3` key remapping, unknown field stripping, `api_keys` SHA-256 hash upsert preservation, and `createSqliteSnapshotFile()` (`VACUUM INTO`).
-       - `tests/db/schemaAndAuth.test.ts` — Greenfield SQLite `CHECK` constraints, `authenticateApiKey` timing-safe bearer verification, login lockout backoff, and `modalState` ref-counted scroll locking.
-       - `tests/publicApi/openapi.test.ts` — Validates `docs/openapi.json` parses cleanly without conflict markers and matches `package.json` version and `buildOpenApiSpec()`.
+    1. Adopt a shared client-side `?wizard=<step>` URL-state hook across both `/dashboard` and `/settings/[tab]` so the setup wizard persists across refreshes and supports browser Back/Forward without triggering server layout re-fetches.
+    2. Redirect first-run dashboard visits and legacy onboarding paths to `/dashboard?wizard=<step>`, backed by unit tests for the URL-state helper.
 
-- **Multi-Arch (`linux/amd64` & `linux/arm64`) Docker Smoke Test & Publish Workflow**
-  - *Problem:* There is no GitHub Actions workflow to run Vitest, verify that the production container boots cleanly with Playwright Chromium, or publish multi-architecture images (`linux/amd64` and `linux/arm64`) to `thebronway/openfarescraper`.
+- **Centralized Server Auth Guard, Deduplicated Helpers & Tailwind Scan Alignment**
+  - *Problem:* Protected server pages duplicate raw session-cookie reads and login redirects; redirect-path sanitization and safe HTTP URL checks are duplicated across multiple modules; and Tailwind content globs scan a narrower subset of the source tree than FlightSentry.
   - *Proposed Solution:*
-    1. Add `.github/workflows/docker-publish.yml` with three gated jobs (`test` → `smoke-test` → `publish`):
-       - `test`: Runs `npm ci`, `npm test`, and `npm run build`.
-       - `smoke-test`: Builds `openfarescraper:smoke`, boots the container with `--shm-size=1gb` and a mounted `/app/data` volume, polls `GET /api/health` until HTTP `200` `{"status":"ok"}`, and checks container logs for startup errors.
-       - `publish`: Uses QEMU + Docker Buildx to build and push `linux/amd64,linux/arm64` images to `thebronway/openfarescraper` (`{{version}}` and `latest`) on `v*.*.*` tags and `workflow_dispatch`.
+    1. Introduce a shared server-side session guard for all protected pages, consolidate redirect and HTTP URL validation into single-source utilities, and expand Tailwind scanning to cover the full source tree.
 
-### Release v0.7.X: FlightSentry Code-Pattern, URL-State, `*Db` & Spec-Driven `/api-docs` Alignment
-*Aligns internal routing, server auth helpers, database module conventions, and OpenAPI documentation rendering so OpenFareScraper's code structure matches FlightSentry.*
-
-- **Shared `?wizard=<step>` Setup Wizard URL State (`useWizardUrlState`)**
-  - *Problem:* OpenFareScraper drives onboarding via `/dashboard/onboarding/[step]` routes on Dashboard and a local `showSetupWizard` boolean in `SettingsForm.tsx`, whereas FlightSentry standardized onto `?wizard=<step>` across both `/dashboard` and `/settings/[tab]`.
+- **Encryption Key Mismatch Recovery Banner**
+  - *Problem:* When stored outbound proxy credentials fail to decrypt (for example after a container migration with a different encryption key), the backend detects the mismatch, but the Admin Console does not surface a visible warning banner to operators.
   - *Proposed Solution:*
-    1. Port `src/hooks/useWizardUrlState.ts` (and `tests/utils/wizardUrlState.test.ts`) so `OnboardingModal` opens, navigates steps, persists across refreshes, and handles browser Back/Forward via `?wizard=<step>` on both `/dashboard` and `/settings/[tab]`.
-    2. Update `src/app/dashboard/page.tsx` first-run redirect and legacy `/dashboard/onboarding` routes to redirect to `/dashboard?wizard=<step>`.
+    1. Expose encryption key mismatch status in the admin banner telemetry payload and render an amber recovery warning banner in the Admin Console whenever a decryption mismatch is detected.
 
-- **Centralized `requireServerAuth()`, Deduplicated Helpers & Encryption Mismatch Banner**
-  - *Problem:* Protected pages (`dashboard/layout.tsx`, `settings/layout.tsx`, `guide/page.tsx`, `help/page.tsx`, `api-docs/page.tsx`) duplicate raw cookie reads and redirects; `sanitizeRedirectPath` is defined in both `src/utils/auth.ts` and `src/utils/redirect.ts`; `isSafeHttpUrl` is duplicated inline in `SystemBanners.tsx` and `SafeRichText.tsx`; `tailwind.config.js` uses narrower content globs than FlightSentry; and `SystemBanners.tsx` does not surface `hasEncryptionKeyMismatch()` when `proxyUrl` decryption fails.
-  - *Proposed Solution:*
-    1. Add `src/services/auth/serverSession.ts` (`requireServerAuth(nextPath?)`) and `src/utils/url.ts` (`isSafeHttpUrl`), remove `src/utils/redirect.ts` duplication, and update `tailwind.config.js` `content` to `["./src/**/*.{js,ts,jsx,tsx,mdx}"]`.
-    2. Expose `encryptionKeyMismatch: hasEncryptionKeyMismatch()` in `UpdateBannerStatus` and render the `amber` Encryption Key Mismatch warning banner in `SystemBanners.tsx` matching FlightSentry.
+### Release v0.7.5: Spec-Driven `/api-docs` & Consolidated Domain Data-Access Layer
+*Removes the hardcoded API documentation duplication and aligns database access modules with FlightSentry's standardized domain-object pattern.*
 
-- **Spec-Driven `/api-docs` (`specToEndpoints.ts`)**
-  - *Problem:* `src/components/apiDocs/ApiReferenceViewer.tsx` hardcodes a duplicate `ENDPOINTS` constant with a `__FUTURE_DATE__` string-replacement hack instead of reading from the OpenAPI 3.1 specification.
+- **Spec-Driven `/api-docs` Reference**
+  - *Problem:* The interactive `/api-docs` page hardcodes a duplicate endpoint catalog and uses a string-replacement hack for future example dates instead of reading from the OpenAPI 3.1 specification, causing drift whenever endpoints or fields evolve.
   - *Proposed Solution:*
-    1. Enrich the OpenAPI 3.1 spec with complete request/response schemas (`ScrapeRequest`, `ScrapeLegInput`, `ScrapeResponse`, `RouteItinerary`, `HealthResponse`) and examples.
-    2. Add `src/components/apiDocs/specToEndpoints.ts` and pass derived `endpoints` from `src/app/api-docs/page.tsx` (`buildOpenApiSpec()`) into `ApiReferenceViewer.tsx`.
+    1. Derive `/api-docs` endpoint definitions, parameters, and example payloads directly from the live OpenAPI 3.1 specification builder on the server and pass them into the interactive viewer, removing the hardcoded duplicate catalog.
 
-- **Standardized `*Db` Data-Access Objects (`src/db/`)**
-  - *Problem:* FlightSentry encapsulates table queries inside `*Db` objects (`settingsDb`, `authDb`, `apiKeysDb`, `logsDb`, `releaseSyncDb`), whereas OpenFareScraper exports loose functions across 10 separate `src/db/` files (`authConfig.ts`, `sessions.ts`, `passkeys.ts`, `loginAttempts.ts`, etc.).
+- **Standardized Domain Data-Access Objects**
+  - *Problem:* OpenFareScraper exports loose database query functions across 10 separate files (splitting auth config, sessions, passkeys, and login attempts), whereas FlightSentry encapsulates related table queries into cohesive domain data-access objects.
   - *Proposed Solution:*
-    1. Refactor `src/db/` exports onto FlightSentry's `*Db` object convention (`settingsDb`, `authDb` consolidating `authConfig`/`sessions`/`passkeys`/`loginAttempts`, `apiKeysDb`, `logsDb`, `releaseSyncDb`) and update callers across routes, services, and tests.
+    1. Consolidate database access behind standardized domain data-access objects (settings, unified auth/sessions/passkeys/lockouts, API keys, scrape logs, and release sync) and update all API routes, services, and tests to consume them consistently.
 
 ### Release v0.8.X: Monolithic Breakups & Canonical Folder Reorganization
 *Decomposes oversized scraper, component, type, and validation monoliths into `DESIGN_GUIDE.md` v1.9 domain folders, guarded by the Vitest suite.*
