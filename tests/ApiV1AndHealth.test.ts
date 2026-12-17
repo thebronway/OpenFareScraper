@@ -4,7 +4,9 @@ import { NextRequest } from 'next/server';
 import { GET as getAdminAuth } from '@/app/api/admin/auth/route';
 import { POST as resetCircuitBreakerRoute } from '@/app/api/admin/circuit-breaker/route';
 import { GET as getAdminLogs } from '@/app/api/admin/logs/route';
+import { GET as getLivenessHealth } from '@/app/api/health/route';
 import { GET as getV1Health } from '@/app/api/v1/health/route';
+import packageInfo from '../package.json';
 import { createApiKey } from '@/db/apiKeys';
 import { setInitialAdminCredentials } from '@/db/authConfig';
 import { createAdminSession } from '@/db/sessions';
@@ -208,5 +210,17 @@ describe('v0.6.5 Admin Dual-Engine Telemetry (/api/admin/auth & /api/admin/logs)
         kayak: { ...authBody.engineUsage.kayak, hourlyUsed: 99 },
       })
     ).toBe(false);
+  });
+});
+
+describe('v0.7.0 Unauthenticated Liveness Probe (GET /api/health)', () => {
+  it('returns status ok, current version, and Cache-Control: no-store without auth', async () => {
+    const res = await getLivenessHealth();
+    expect(res.status).toBe(200);
+    expect(res.headers.get('Cache-Control')).toBe('no-store');
+    expect(await res.json()).toEqual({
+      status: 'ok',
+      version: packageInfo.version,
+    });
   });
 });

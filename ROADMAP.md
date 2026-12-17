@@ -41,11 +41,10 @@ Tracks planned features, improvements, and technical debt for OpenFareScraper.
     1. Refactor the container build into a 3-stage pipeline (dependency compilation → application build → minimal non-root runtime image with standalone artifacts only) and install Chromium with `npx playwright install --with-deps --no-shell chromium` so `chromium-headless-shell` is never bundled or accidentally invoked.
     2. Standardize the container entrypoint to prepare persistent data and browser profile ownership before dropping privileges to the non-root runtime user.
 
-- **Unauthenticated Container Liveness Endpoint & Healthcheck**
-  - *Problem:* `GET /api/v1/health` requires an authenticated `ofs_...` API key, leaving Docker healthchecks, orchestrators, and CI container smoke tests without an unauthenticated SQLite liveness probe.
+- **Native Container Healthcheck**
+  - *Problem:* The `Dockerfile` does not yet declare a native `HEALTHCHECK` instruction for Docker, Compose, and orchestrators.
   - *Proposed Solution:*
-    1. Add an unauthenticated `GET /api/health` liveness endpoint that verifies SQLite responsiveness and returns minimal status and version metadata with `Cache-Control: no-store`.
-    2. Wire a native container healthcheck to poll `GET /api/health`, while keeping full dual-engine quota, cooldown, and announcement telemetry authenticated on `GET /api/v1/health`.
+    1. Wire a native `Dockerfile` `HEALTHCHECK` to poll the unauthenticated `GET /api/health` SQLite liveness endpoint, while keeping full dual-engine quota, cooldown, and announcement telemetry authenticated on `GET /api/v1/health`.
 
 - **Environment Variable Reference & Maintenance Runbook**
   - *Problem:* The environment configuration template is empty, leaving supported runtime variables (`TZ`, `PORT`, `DATABASE_PATH`, `CHROME_PROFILE_PATH`, `TRUST_PROXY`, `COOKIE_SECURE`, `ENCRYPTION_SECRET`, `ADMIN_USERNAME`, `ADMIN_PASSWORD`) undocumented, and the repository lacks a standardized developer maintenance runbook.
