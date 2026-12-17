@@ -1,7 +1,7 @@
 # OpenFareScraper Roadmap
 
-*Last updated: 2026-12-14*  
-*Current Version: v0.6.8*
+*Last updated: 2026-12-17*  
+*Current Version: v0.6.9*
 
 ## Overview
 Tracks planned features, improvements, and technical debt for OpenFareScraper.
@@ -54,19 +54,19 @@ Tracks planned features, improvements, and technical debt for OpenFareScraper.
   - *Proposed Solution:*
     1. Coordinate with FlightSentry to bump its minimum required OpenFareScraper version to `v0.7.1` so incompatible older instances fail fast with a clear upgrade prompt.
 
-### Release v0.7.2: Dependency Security Upgrades, Multi-Stage Container Hardening & Liveness Probe
-*Patches upstream framework and WebAuthn advisories, shrinks and hardens the production container image, adds an unauthenticated liveness probe, and completes operational documentation.*
+### Release v0.7.2: Dependency Security Upgrades, Node.js 22 LTS, Multi-Stage Container Hardening & Liveness Probe
+*Patches upstream framework and WebAuthn advisories, upgrades the container runtime to Node.js 22 LTS with `--no-shell` Chromium, shrinks and hardens the production container image, adds an unauthenticated liveness probe, and completes operational documentation.*
 
-- **Framework & WebAuthn Security Upgrades**
-  - *Problem:* The project pins Next.js 14 and `@simplewebauthn` to older versions, leaving resolved Next.js 14 security advisories unpatched and diverging from FlightSentry's tested dependency baselines. Additionally, passkey registration and login option endpoints request `userVerification: 'preferred'` while verification enforces `requireUserVerification: true`, which can cause authenticators that skip user verification to fail login or enrollment.
+- **Framework, WebAuthn & Playwright/Node.js 22 LTS Upgrades**
+  - *Problem:* The project pins Next.js 14 and `@simplewebauthn` to older versions, leaving resolved Next.js 14 security advisories unpatched and diverging from FlightSentry's tested dependency baselines. Additionally, passkey registration and login option endpoints request `userVerification: 'preferred'` while verification enforces `requireUserVerification: true`, which can cause authenticators that skip user verification to fail login or enrollment. Finally, the container and Docker helper scripts pin `node:20-bookworm-slim`, capping Playwright at `1.64.1` because Playwright `1.65+` dropped Node.js 20 support, risking future Chromium version drift against upstream flight providers.
   - *Proposed Solution:*
-    1. Upgrade Next.js and `@simplewebauthn` browser/server packages to current patched baselines and resynchronize the lockfile inside Docker.
-    2. Align passkey registration and login option generation to request `userVerification: 'required'` so option generation and verification match.
+    1. Upgrade Next.js and `@simplewebauthn` browser/server packages to current patched baselines and align passkey option generation to request `userVerification: 'required'` so option generation and verification match.
+    2. Upgrade the container base image and Docker helper scripts (`scripts/test.sh`, `scripts/sync-lockfile.sh`) to `node:22-bookworm-slim`, bump Playwright to current stable, and resynchronize `package-lock.json` inside Docker.
 
-- **Multi-Stage Production Container Build & Standardized Entrypoint**
-  - *Problem:* The current single-stage container build ships native build compilers and development headers inside the final runtime image, retains the full source tree alongside the standalone output, and uses a non-standard entrypoint naming convention compared to FlightSentry.
+- **Multi-Stage Production Container Build, `--no-shell` Chromium & Standardized Entrypoint**
+  - *Problem:* The current single-stage container build ships native build compilers and development headers inside the final runtime image, retains the full source tree alongside the standalone output, installs the unused `chromium-headless-shell` binary alongside full Chromium, and uses a non-standard entrypoint naming convention compared to FlightSentry.
   - *Proposed Solution:*
-    1. Refactor the container build into a 3-stage pipeline (dependency compilation → application build → minimal non-root runtime image with Playwright Chromium and standalone artifacts only).
+    1. Refactor the container build into a 3-stage pipeline (dependency compilation → application build → minimal non-root runtime image with standalone artifacts only) and install Chromium with `npx playwright install --with-deps --no-shell chromium` so `chromium-headless-shell` is never bundled or accidentally invoked.
     2. Standardize the container entrypoint to prepare persistent data and browser profile ownership before dropping privileges to the non-root runtime user.
 
 - **Unauthenticated Container Liveness Endpoint & Healthcheck**
@@ -80,21 +80,36 @@ Tracks planned features, improvements, and technical debt for OpenFareScraper.
   - *Proposed Solution:*
     1. Populate the environment variable template with all supported options and defaults, and add a concise Docker-only maintenance runbook covering lockfile sync, testing, and builds.
 
-### Release v0.7.3: Multi-Arch CI/CD Publishing & Expanded Auth/Snapshot Test Coverage
-*Automates multi-architecture container validation and Docker Hub publishing while closing the remaining unit test gaps ahead of structural refactoring.*
+### Release v0.7.3: Scraper Resilience, Fast-Failover & Engine Degradation Visibility
+*Reduces failover latency during upstream homepage bounces and surfaces silent primary-engine degradation to both the Admin Console and companion API consumers.*
 
-- **Automated Multi-Arch (`linux/amd64` & `linux/arm64`) Smoke-Test & Publish Pipeline**
-  - *Problem:* There is no automated CI/CD workflow to run the test suite, verify that the production container boots cleanly with Playwright Chromium, or publish multi-architecture images (`linux/amd64` and `linux/arm64`) to Docker Hub, and existing CI workflows still reference older GitHub Actions versions.
+- **Fast-Failover & Short Soft-Cooldown on Confirmed `homepageBounce`**
+  - *Problem:* When Google Flights silently bounces navigations to its homepage, `googleFlightsScraper.ts` runs up to 3 retry attempts per requested date (up to 9 attempts / ~60 seconds on a 3-day flexible window) before returning `Error` and failing back to KAYAK, and repeated bounces never trigger a brief cooldown—causing every subsequent request to absorb the same delay.
   - *Proposed Solution:*
-    1. Add a gated multi-stage CI/CD pipeline that runs lockfile-verified tests and production builds, boots the built image for an automated `/api/health` and startup-log smoke test, and publishes multi-architecture images on version tags and manual dispatch.
-    2. Upgrade existing CI workflow actions to current major versions.
+    1. Short-circuit Google retries after a single recycled-context retry when `homepageBounce=true` so multi-date failback to KAYAK completes in ~10 seconds instead of ~60 seconds.
+    2. Trip a brief automatic soft cooldown (e.g., 10–15 minutes) after consecutive `homepageBounce` or 0-itinerary `Error` responses so failback routes directly to KAYAK until recovery, with unit tests covering fast-failover and cooldown thresholds.
+
+- **Silent Primary-Engine Degradation Telemetry & Admin Warning Banner**
+  - *Problem:* Automatic Google-to-KAYAK failback preserves fare availability during a Google outage, but masks sustained primary-engine failures until an operator manually inspects `Recent Scrape Logs`.
+  - *Proposed Solution:*
+    1. Track consecutive `Error` / `homepageBounce` streaks per engine and expose additive `consecutiveErrors` and `degraded` fields under `engines.{google,kayak}` on `GET /api/v1/health` (and `docs/openapi.json`) so FlightSentry can alert on primary-engine drift.
+    2. Render an amber primary-engine degradation notice in `SystemBanners` whenever an engine crosses the consecutive-error threshold, clearing automatically upon the next successful scrape.
+
+### Release v0.7.4: Multi-Arch CI/CD Publishing, Dependency Tracking & Expanded Regression Coverage
+*Automates multi-architecture container validation, Chromium launch smoke checks, dependency update tracking, and Docker Hub publishing while closing remaining unit test gaps ahead of structural refactoring.*
+
+- **Automated Multi-Arch (`linux/amd64` & `linux/arm64`) Smoke-Test, Chromium Launch Check & Publish Pipeline**
+  - *Problem:* There is no automated CI/CD workflow to run the test suite, verify that the production container boots cleanly and launches Playwright Chromium (`channel: 'chromium'`), or publish multi-architecture images (`linux/amd64` and `linux/arm64`) to Docker Hub; existing CI workflows reference older GitHub Actions versions; and Playwright/runtime dependencies lack automated monthly update reminders.
+  - *Proposed Solution:*
+    1. Add a gated multi-stage CI/CD pipeline that runs lockfile-verified tests and production builds, boots the built image for an automated `/api/health`, startup-log, and offline `channel: 'chromium'` launch smoke test (without hitting live Google/KAYAK endpoints from datacenter IPs), and publishes multi-architecture images on version tags and manual dispatch.
+    2. Upgrade existing CI workflow actions to current major versions and add `.github/dependabot.yml` for monthly Playwright, npm, and Docker base-image update tracking.
 
 - **Remaining Auth, Snapshot & UI-State Regression Tests**
   - *Problem:* While core scraper, schema, crypto, SSRF, backup JSON, and OpenAPI parity tests exist, timing-safe API key verification, SQLite-backed login lockout backoff, ref-counted modal scroll locking, and live binary SQLite snapshot creation lack dedicated automated regression tests.
   - *Proposed Solution:*
     1. Expand the Vitest suite to cover API key authentication edge cases, exponential login lockout behavior, modal scroll-lock reference counting, and live binary SQLite snapshot generation.
 
-### Release v0.7.4: Shared Setup Wizard URL State, Centralized Server Auth & Encryption Mismatch Banner
+### Release v0.7.5: Shared Setup Wizard URL State, Centralized Server Auth & Encryption Mismatch Banner
 *Eliminates duplicated server-auth and URL-validation logic, standardizes onboarding navigation onto `?wizard=<step>`, and surfaces encryption key mismatches to administrators.*
 
 - **Shared `?wizard=<step>` Setup Wizard URL State**
@@ -113,7 +128,7 @@ Tracks planned features, improvements, and technical debt for OpenFareScraper.
   - *Proposed Solution:*
     1. Expose encryption key mismatch status in the admin banner telemetry payload and render an amber recovery warning banner in the Admin Console whenever a decryption mismatch is detected.
 
-### Release v0.7.5: Spec-Driven `/api-docs` & Consolidated Domain Data-Access Layer
+### Release v0.7.6: Spec-Driven `/api-docs` & Consolidated Domain Data-Access Layer
 *Removes the hardcoded API documentation duplication and aligns database access modules with FlightSentry's standardized domain-object pattern.*
 
 - **Spec-Driven `/api-docs` Reference**
@@ -125,6 +140,8 @@ Tracks planned features, improvements, and technical debt for OpenFareScraper.
   - *Problem:* OpenFareScraper exports loose database query functions across 10 separate files (splitting auth config, sessions, passkeys, and login attempts), whereas FlightSentry encapsulates related table queries into cohesive domain data-access objects.
   - *Proposed Solution:*
     1. Consolidate database access behind standardized domain data-access objects (settings, unified auth/sessions/passkeys/lockouts, API keys, scrape logs, and release sync) and update all API routes, services, and tests to consume them consistently.
+
+### Release v0.7.7: Maintenance File?
 
 ### Release v0.8.X: Monolithic Breakups & Canonical Folder Reorganization
 *Decomposes oversized scraper, component, type, and validation monoliths into `DESIGN_GUIDE.md` v1.9 domain folders, guarded by the Vitest suite.*

@@ -3,9 +3,22 @@ import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright';
 
-const CHROME_MAJOR = '130';
-const CHROME_FULL_VERSION = '130.0.6723.31';
-const CHROME_USER_AGENT = `Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${CHROME_MAJOR}.0.0.0 Safari/537.36`;
+const DEFAULT_CHROMIUM_FULL_VERSION = '156.0.8078.4';
+
+function resolveProbeChromiumIdentity(rawBrowserVersion) {
+  const cleaned = String(rawBrowserVersion || '').trim();
+  const match = cleaned.match(/^(\d+)\.\d+\.\d+\.\d+$/);
+  const fullVersion = match ? cleaned : DEFAULT_CHROMIUM_FULL_VERSION;
+  const majorVersion = match
+    ? match[1]
+    : DEFAULT_CHROMIUM_FULL_VERSION.split('.')[0];
+
+  return {
+    majorVersion,
+    fullVersion,
+    userAgent: `Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${majorVersion}.0.0.0 Safari/537.36`,
+  };
+}
 
 const BLOCKED_THIRD_PARTY_TRACKERS = [
   'doubleclick.net',
@@ -23,23 +36,24 @@ const BLOCKED_THIRD_PARTY_TRACKERS = [
 
 async function applyCleanClientHints(context, page) {
   try {
+    const identity = resolveProbeChromiumIdentity(context.browser()?.version());
     const cdp = await context.newCDPSession(page);
     await cdp.send('Emulation.setUserAgentOverride', {
-      userAgent: CHROME_USER_AGENT,
+      userAgent: identity.userAgent,
       acceptLanguage: 'en-US,en;q=0.9',
       platform: 'Linux x86_64',
       userAgentMetadata: {
         brands: [
-          { brand: 'Chromium', version: CHROME_MAJOR },
-          { brand: 'Google Chrome', version: CHROME_MAJOR },
+          { brand: 'Chromium', version: identity.majorVersion },
+          { brand: 'Google Chrome', version: identity.majorVersion },
           { brand: 'Not?A_Brand', version: '99' },
         ],
         fullVersionList: [
-          { brand: 'Chromium', version: CHROME_FULL_VERSION },
-          { brand: 'Google Chrome', version: CHROME_FULL_VERSION },
+          { brand: 'Chromium', version: identity.fullVersion },
+          { brand: 'Google Chrome', version: identity.fullVersion },
           { brand: 'Not?A_Brand', version: '99.0.0.0' },
         ],
-        fullVersion: CHROME_FULL_VERSION,
+        fullVersion: identity.fullVersion,
         platform: 'Linux',
         platformVersion: '6.1.0',
         architecture: 'x86',
@@ -77,12 +91,14 @@ export async function createResearchBrowserSession(proxyUrl = null) {
   const profileDir = path.join(baseDir, '.research-chrome-profile');
   fs.mkdirSync(profileDir, { recursive: true });
 
+  const fallbackIdentity = resolveProbeChromiumIdentity();
   const context = await chromium.launchPersistentContext(profileDir, {
+    channel: 'chromium',
     headless: true,
     viewport: { width: 1366, height: 768 },
     locale: 'en-US',
     timezoneId: process.env.TZ || 'America/New_York',
-    userAgent: CHROME_USER_AGENT,
+    userAgent: fallbackIdentity.userAgent,
     proxy: proxyUrl ? { server: proxyUrl } : undefined,
     args: [
       '--no-sandbox',

@@ -1,9 +1,14 @@
 # OpenFareScraper Changelog
 
-*Last updated: 2026-12-14*  
-*Current Version: v0.6.8*
+*Last updated: 2026-12-17*  
+*Current Version: v0.6.9*
 
 ## Changelog
+
+### Release v0.6.9
+- Upgraded `playwright` to `1.64.1` and switched persistent Chromium launches in `browserManager.ts` and `scripts/probes/browserHarness.mjs` to New Headless mode (`channel: 'chromium'`, `headless: true`) to prevent Google Flights homepage bounces from `chromium-headless-shell`.
+- Added `src/scraper/browserIdentity.ts` to derive `User-Agent` and CDP `Sec-CH-UA` client hints dynamically from the running Chromium version instead of hardcoded Chrome 130 constants.
+- Added `isGoogleHomepageFallback()` detection and `homepageBounce` diagnostic reporting in `googleNavigationAttempt.ts` and `googleFlightsScraper.ts`, with unit tests in `tests/BrowserIdentityAndGoogleDiagnostics.test.ts`.
 
 ### Release v0.6.8
 - Fixed KAYAK 1-bag and multi-bag scraping by filtering non-flight `/i/api/*` responses (such as `compareToItems`), extracting cached `#jsonData_R9DataStorage` `apiResponse` payloads via `kayakSsrExtractor.ts`, and fixing DOM card parsing (`Compare` prefix stripping, non-layover duration, and `+1d` arrival offsets) in `kayakScraper.ts` and `kayakDomParser.ts`.

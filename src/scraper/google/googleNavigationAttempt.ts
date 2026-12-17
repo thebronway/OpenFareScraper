@@ -8,12 +8,29 @@ import { inspectGoogleShoppingResponse } from './googleShoppingTokenInspector';
 
 export const HARD_GOOGLE_SCRAPE_TIMEOUT_MS = 30_000;
 
+const GOOGLE_HOMEPAGE_TITLE_REGEX = /find\s+cheap\s+flights\s+worldwide/i;
+const GOOGLE_HOMEPAGE_BODY_REGEX =
+  /explore\s+deals\s+with\s+ai|find\s+cheap\s+flights\s+(?:from\s+.+\s+)?to\s+anywhere/i;
+
+export function isGoogleHomepageFallback(
+  title: string,
+  mainText: string,
+  hasResultCards: boolean
+): boolean {
+  if (hasResultCards) return false;
+  return (
+    GOOGLE_HOMEPAGE_TITLE_REGEX.test(title) ||
+    GOOGLE_HOMEPAGE_BODY_REGEX.test(mainText)
+  );
+}
+
 export interface GoogleNavigationAttemptResult {
   httpStatus: number | null;
   itineraries: RouteItinerary[];
   rawPayloads: string[];
   shouldRetry: boolean;
   confirmedEmptyResults: boolean;
+  homepageBounce: boolean;
   sawShoppingError: boolean;
   unfilteredShoppingCount: number;
   domStandard: boolean;
@@ -414,17 +431,36 @@ export async function runGoogleNavigationAttempt(params: {
       }
     }
 
-    const confirmedEmptyResults = await activePage
+    const pageSummary = await activePage
       .evaluate(() => {
         const main = document.querySelector('div[role="main"]');
-        if (!main) return false;
-        if (main.querySelector('ul.Rk10dc > li')) return false;
-        const text = (main as HTMLElement).innerText || '';
-        return /no\s+(?:matching\s+)?(?:flights|results)\s+found|no\s+options\s+match/i.test(
-          text
-        );
+        const hasResultCards = Boolean(main?.querySelector('ul.Rk10dc > li'));
+        const mainText = main ? (main as HTMLElement).innerText || '' : '';
+        return {
+          title: document.title || '',
+          hasResultCards,
+          mainTextHead: mainText.slice(0, 800),
+          confirmedEmptyResults:
+            Boolean(main) &&
+            !hasResultCards &&
+            /no\s+(?:matching\s+)?(?:flights|results)\s+found|no\s+options\s+match/i.test(
+              mainText
+            ),
+        };
       })
-      .catch(() => false);
+      .catch(() => ({
+        title: '',
+        hasResultCards: false,
+        mainTextHead: '',
+        confirmedEmptyResults: false,
+      }));
+
+    const confirmedEmptyResults = pageSummary.confirmedEmptyResults;
+    const homepageBounce = isGoogleHomepageFallback(
+      pageSummary.title,
+      pageSummary.mainTextHead,
+      pageSummary.hasResultCards
+    );
 
     const domStandard = enforceBasicExclusion
       ? await isGoogleStandardEconomyActiveInDom(activePage)
@@ -445,6 +481,7 @@ export async function runGoogleNavigationAttempt(params: {
       rawPayloads: rawDiagnosticPayloads,
       shouldRetry,
       confirmedEmptyResults,
+      homepageBounce,
       sawShoppingError,
       unfilteredShoppingCount: Math.max(
         0,

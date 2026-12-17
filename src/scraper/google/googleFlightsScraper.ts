@@ -169,6 +169,7 @@ export async function runGoogleFlightsScrape(
     const allFailbackReasons = new Set<string>();
     const allDegradedFilters = new Set<ScrapeDegradedFilter>();
     let anyConfirmedEmpty = false;
+    let sawAnyHomepageBounce = false;
     let sawAnyShoppingError = false;
     let totalUnfilteredShoppingCount = 0;
     let domStandardConfirmed = false;
@@ -266,6 +267,7 @@ export async function runGoogleFlightsScrape(
         allDegradedFilters.add(filter);
       }
       if (primaryAttempt.confirmedEmptyResults) anyConfirmedEmpty = true;
+      if (primaryAttempt.homepageBounce) sawAnyHomepageBounce = true;
       if (primaryAttempt.sawShoppingError) sawAnyShoppingError = true;
       totalUnfilteredShoppingCount += primaryAttempt.unfilteredShoppingCount;
       if (primaryAttempt.domStandard) domStandardConfirmed = true;
@@ -328,6 +330,7 @@ export async function runGoogleFlightsScrape(
         dateItineraries = fallbackAttempt.itineraries;
         interceptedPayloads.push(...fallbackAttempt.rawPayloads);
         if (fallbackAttempt.confirmedEmptyResults) anyConfirmedEmpty = true;
+        if (fallbackAttempt.homepageBounce) sawAnyHomepageBounce = true;
         if (fallbackAttempt.sawShoppingError) sawAnyShoppingError = true;
         totalUnfilteredShoppingCount += fallbackAttempt.unfilteredShoppingCount;
         if (fallbackAttempt.domStandard) domStandardConfirmed = true;
@@ -399,7 +402,7 @@ export async function runGoogleFlightsScrape(
 
     if (filtered.length === 0) {
       if (rawItineraryCount === 0 && !anyConfirmedEmpty) {
-        const emptyDiagnostic = `Google Flights returned 0 parseable itineraries across ${attemptsRun} attempt(s) without an empty-results notice (shoppingError=${sawAnyShoppingError}, unfilteredXhrs=${totalUnfilteredShoppingCount}, domStandard=${domStandardConfirmed}).`;
+        const emptyDiagnostic = `Google Flights returned 0 parseable itineraries across ${attemptsRun} attempt(s) without an empty-results notice (shoppingError=${sawAnyShoppingError}, unfilteredXhrs=${totalUnfilteredShoppingCount}, domStandard=${domStandardConfirmed}, homepageBounce=${sawAnyHomepageBounce}).`;
         const response: ScrapeResponse = {
           status: 'Error',
           price: null,

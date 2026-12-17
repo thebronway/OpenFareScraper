@@ -2,12 +2,10 @@ import fs from 'fs';
 import path from 'path';
 import { chromium, type BrowserContext, type Page } from 'playwright';
 import { getSettings } from '@/db/settings';
+import { resolveChromiumIdentity } from './browserIdentity';
 
 const PROFILE_DIR = process.env.CHROME_PROFILE_PATH || '/app/data/chrome-profile';
 const MAX_CACHE_BYTES = 250 * 1024 * 1024; // 250 MB HTTP disk cache ceiling
-const CHROME_MAJOR = '130';
-const CHROME_FULL_VERSION = '130.0.6723.31';
-const CHROME_USER_AGENT = `Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${CHROME_MAJOR}.0.0.0 Safari/537.36`;
 
 const BLOCKED_KAYAK_TRACKER_DOMAINS = [
   'doubleclick.net',
@@ -120,31 +118,13 @@ async function applyCleanClientHints(
   page: Page
 ): Promise<void> {
   try {
+    const identity = resolveChromiumIdentity(context.browser()?.version());
     const cdp = await context.newCDPSession(page);
     await cdp.send('Emulation.setUserAgentOverride', {
-      userAgent: CHROME_USER_AGENT,
-      acceptLanguage: 'en-US,en;q=0.9',
-      platform: 'Linux x86_64',
-      userAgentMetadata: {
-        brands: [
-          { brand: 'Chromium', version: CHROME_MAJOR },
-          { brand: 'Google Chrome', version: CHROME_MAJOR },
-          { brand: 'Not?A_Brand', version: '99' },
-        ],
-        fullVersionList: [
-          { brand: 'Chromium', version: CHROME_FULL_VERSION },
-          { brand: 'Google Chrome', version: CHROME_FULL_VERSION },
-          { brand: 'Not?A_Brand', version: '99.0.0.0' },
-        ],
-        fullVersion: CHROME_FULL_VERSION,
-        platform: 'Linux',
-        platformVersion: '6.1.0',
-        architecture: 'x86',
-        model: '',
-        mobile: false,
-        bitness: '64',
-        wow64: false,
-      },
+      userAgent: identity.userAgent,
+      acceptLanguage: identity.acceptLanguage,
+      platform: identity.platform,
+      userAgentMetadata: identity.userAgentMetadata,
     });
     await cdp.detach().catch(() => null);
   } catch {
@@ -161,12 +141,14 @@ async function launchPersistentBrowser(
 
   pruneChromeDiskCache();
 
+  const fallbackIdentity = resolveChromiumIdentity();
   const context = await chromium.launchPersistentContext(PROFILE_DIR, {
+    channel: 'chromium',
     headless: true,
     viewport: { width: 1366, height: 768 },
     locale: 'en-US',
     timezoneId: process.env.TZ || 'America/New_York',
-    userAgent: CHROME_USER_AGENT,
+    userAgent: fallbackIdentity.userAgent,
     proxy: proxyUrl ? { server: proxyUrl } : undefined,
     args: [
       '--no-sandbox',
