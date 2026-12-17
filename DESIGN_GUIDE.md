@@ -1,7 +1,7 @@
 # FlightSentry Design System & Brand Guide
 
-*Last updated: 2026-12-12*  
-*Version: 1.9*
+*Last updated: 2026-12-16*  
+*Version: 1.11*
 
 ## 1. Purpose & Brand Philosophy
 
@@ -105,7 +105,7 @@ Do **not** mix `green-*` with `emerald-*`, `red-*` with `rose-*`, `yellow-*` wit
 | **Warning / Pause / Points** | `amber` | Text: `text-amber-400` / `text-amber-300`<br>Badge: `bg-amber-950/60 text-amber-300 border-amber-800/60`<br>Banner: `bg-amber-950/30 border-amber-800/60 text-amber-200` | Paused state, cooldown/rate-limit warnings, points/miles currencies, unconfigured notices. |
 | **Destructive / Surge / Error** | `rose` | Text: `text-rose-400` / `text-rose-300`<br>Badge: `bg-rose-950/60 text-rose-300 border-rose-800/60`<br>Alert: `bg-rose-950/45 border-rose-700/70 text-rose-200` | Price surges, validation errors, failed tests, delete/revoke actions. |
 | **Auxiliary Category Accent** | `purple` | Text: `text-purple-400` | Secondary icon accents (e.g., GitHub links, timing badges) where four states need distinction. |
-| **External Brand Links** | Third-party brand hex | Google Flights: `hover:text-[#4285F4] hover:bg-[#4285F4]/15` | External third-party action links (e.g., Google Flights) retain their brand hover accent instead of `blue-*` utilities. |
+| **External Brand Links** | Third-party brand hex | Google Flights: `hover:text-[#4285F4] hover:bg-[#4285F4]/15`<br>KAYAK: `hover:text-[#FF690F] hover:bg-[#FF690F]/15` | External third-party verification links (Google Flights, KAYAK) retain their brand hover accents instead of `blue-*` or `orange-*` utilities. |
 
 ---
 
@@ -208,7 +208,7 @@ Every button across the application must use one of **five standardized variants
 
 ### 5.2 Modal System (3 Desktop Width Tiers + Mobile Standard)
 
-All modals render via the shared `ModalShell` (`src/components/common/ModalShell.tsx`) with `document.body` portaling, `role="dialog"`, `aria-modal="true"`, `Escape` key dismissal, a GPU-isolated detached sibling backdrop scrim (`fixed inset-0 bg-black/75 backdrop-blur-sm pointer-events-none transform-gpu`), and `isolate` on the modal panel to prevent Chromium scroll-flashing. Apply `backdrop-blur-sm` strictly on the primary (`z-50`) modal scrim—nested (`z-[60]`) sub-modals use a solid translucent scrim (`bg-black/70` without a second blur layer) to prevent double-composited backdrop flicker.
+All modals render via the shared `ModalShell` (`src/components/common/ModalShell.tsx`) with `document.body` portaling, `role="dialog"`, `aria-modal="true"`, `Escape` key dismissal, a detached solid sibling backdrop scrim (`fixed inset-0 bg-black/80 pointer-events-none [contain:strict]` on primary `z-50` modals; `bg-black/70` on nested `z-[60]` sub-modals, with no `backdrop-blur-*` layers to prevent Chromium compositor flashes), and `isolate [contain:paint]` on the modal panel.
 
 #### Desktop Width Tiers (Content-Driven)
 
@@ -252,7 +252,7 @@ All modals render via the shared `ModalShell` (`src/components/common/ModalShell
   - Card surface: `bg-gunmetal-card/95 backdrop-blur-md border rounded-xl shadow-2xl shadow-black/80 px-4 py-3 text-sm font-semibold text-slate-100` with `w-5 h-5` semantic status icons (`emerald-400`, `amber-400`, `rose-400`, `sky-400`) and a manual `X` dismiss button.
   - Timing: Auto-dismiss after `5,000ms` for success confirmations and `8,000ms` for error alerts, pausing the timer on pointer hover or focus.
 - **Tooltips & Quota Progress Bars:**
-  - Tooltips (`Tooltip.tsx`): `bg-gunmetal-card/95 text-slate-100 text-[11px] font-sans font-semibold px-2.5 py-1 rounded shadow-2xl border border-slate-600 backdrop-blur-sm z-50`. Clamp horizontal position against the enclosing card/table/form and viewport, but evaluate vertical auto-flipping strictly against actual vertical scroll/clip ancestors (`overflow-y: auto | scroll | hidden | clip`) and the browser viewport—never against non-clipping table rows (`<tr>`) or cards.
+  - Tooltips (`Tooltip.tsx`): Portaled to `document.body` at `z-[80]` with `position: fixed` viewport clamping (`bg-gunmetal-card text-slate-100 text-[11px] font-sans font-semibold px-2.5 py-1 rounded shadow-2xl border border-slate-600`, no `backdrop-blur-*`) so tooltips never clip inside scrolling modal containers or tables.
   - Quota bars: `w-full bg-gunmetal-card border border-gunmetal-border rounded-full h-1.5` (or `h-2`) with `bg-sky-500` (normal), `bg-amber-400` (warning), `bg-amber-600` (paused), and `bg-rose-500` (critical).
 - **Empty States:**
   - `py-12 px-4 text-center border-2 border-dashed border-gunmetal-border rounded-xl bg-gunmetal-canvas/30 space-y-2` with a centered muted icon (`w-7 h-7 text-gunmetal-muted mx-auto`), `text-sm font-semibold text-slate-300` title, and `text-xs text-gunmetal-muted` guidance.
@@ -265,9 +265,11 @@ All modals render via the shared `ModalShell` (`src/components/common/ModalShell
 | **Sticky Modal Footer / Chart Tooltip** | `z-20` | Modal action footers and interactive SVG chart scrubbers. |
 | **Sticky App Chrome** | `z-30` | Persistent navigation or page headers. |
 | **Dropdown Menus** | `z-40` | Custom select menus and popovers. |
-| **Primary Modals & Tooltips** | `z-50` | Primary dialog backdrops and hover tooltips. |
-| **Nested Sub-Modals** | `z-[60]` | Secondary modals opened on top of an active `z-50` modal (e.g., `EmailQueueEditModal`). |
+| **Primary Modals** | `z-50` | Primary dialog backdrops and modal shells. |
+| **Nested Sub-Modals & Primary Prompts** | `z-[60]` | Secondary modals opened over `z-50` modals (e.g., `EmailQueueEditModal`, history-originated `FlightModal`) and `UnsavedChangesPrompt` over `z-50` modals. |
+| **Nested Confirmation Prompts** | `z-[65]` | `UnsavedChangesPrompt` opened over `z-[60]` sub-modals. |
 | **Universal Floating Toasts & Search Progress** | `z-[70]` | Portaled `FloatingToast` and `SearchProgressPopup` overlays above all modals. |
+| **Portaled Tooltips** | `z-[80]` | `document.body`-portaled `Tooltip` overlays above all modals and toasts. |
 
 ---
 
@@ -336,7 +338,7 @@ Both **FlightSentry** and **OpenFareScraper** share identical folder organizatio
 
 - **Single-Line Imports:** Keep all named `import` statements on a single line per module (`import { Foo, Bar, Baz } from '@/types';`) rather than vertically stacked multi-line blocks.
 - **Alias Usage:** Use `@/*` for cross-directory imports inside `src/` and relative `./` paths only for sibling files within the same folder.
-- **Theme Token Discipline:** Reference `bg-gunmetal-*`, `border-gunmetal-border`, `text-gunmetal-muted`, `slate-*`, and the four semantic palettes (`sky`, `emerald`, `amber`, `rose`)—do not use raw hex codes (except third-party brand accents like Google Flights `#4285F4`) or `gray-*` / `indigo-*` / `blue-*` classes.
+- **Theme Token Discipline:** Reference `bg-gunmetal-*`, `border-gunmetal-border`, `text-gunmetal-muted`, `slate-*`, and the four semantic palettes (`sky`, `emerald`, `amber`, `rose`)—do not use raw hex codes (except third-party brand accents like Google Flights `#4285F4` and KAYAK `#FF690F`) or `gray-*` / `indigo-*` / `blue-*` classes.
 
 ---
 
