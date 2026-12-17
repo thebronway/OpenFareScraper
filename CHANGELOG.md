@@ -9,7 +9,8 @@
 - Added an automated SQLite shadow-database migration engine under `src/db/migration/` (`driftDetector.ts`, `lock.ts`, `snapshots.ts`, `rowNormalizers.ts`, `shadowMigrator.ts`, `state.ts`, `index.ts`) wired into `src/db/index.ts` and `src/instrumentation.ts`.
 - Added automatic pre-migration `VACUUM INTO` binary snapshots (`0600` permissions, 5-snapshot retention) under `/app/data/backups/`, authenticated admin endpoints (`GET /api/admin/backup/snapshots`, `GET`/`DELETE /api/admin/backup/snapshots/[filename]`), and the **Automatic Pre-Migration Snapshots** card in `Settings → Backup & Data` (`PreMigrationSnapshotsCard.tsx`, `DataTab.tsx`).
 - Added fail-safe migration rollback that leaves the live database untouched on error, pauses scrape execution (`HTTP 503` / `paused` on `GET /api/v1/health`) without writing to a drifted schema, and displays an authenticated recovery banner in `SystemBanners.tsx`.
-- Added Vitest regression suites in `tests/DatabaseMigration.test.ts` and `tests/PreMigrationSnapshotsApi.test.ts`.
+- Added unauthenticated SQLite liveness endpoint `GET /api/health` and wired post-build health polling into `scripts/build.sh`.
+- Added Vitest regression suites in `tests/DatabaseMigration.test.ts`, `tests/PreMigrationSnapshotsApi.test.ts`, and `tests/ApiV1AndHealth.test.ts`.
 
 ### Release v0.6.9
 - Upgraded `playwright` to `1.64.1` and switched persistent Chromium launches in `browserManager.ts` and `scripts/probes/browserHarness.mjs` to New Headless mode (`channel: 'chromium'`, `headless: true`) to prevent Google Flights homepage bounces from `chromium-headless-shell`.
