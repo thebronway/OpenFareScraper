@@ -1,6 +1,7 @@
 import Database from 'better-sqlite3';
 import { ensureParentDir, resolveDatabasePath } from '@/utils/dataDir';
 import { initializeDatabase } from './init';
+import { ensureDatabaseMigrated, isMigrationFailed } from './migration';
 
 let instance: Database.Database | null = null;
 let initialized = false;
@@ -10,6 +11,8 @@ function getConnection(): Database.Database {
     const dbPath = resolveDatabasePath();
     ensureParentDir(dbPath);
 
+    ensureDatabaseMigrated(dbPath);
+
     const connection = new Database(dbPath);
     connection.pragma('journal_mode = WAL');
     connection.pragma('busy_timeout = 10000');
@@ -18,11 +21,17 @@ function getConnection(): Database.Database {
   }
 
   if (!initialized) {
-    initializeDatabase(instance);
+    if (!isMigrationFailed()) {
+      initializeDatabase(instance);
+    }
     initialized = true;
   }
 
   return instance;
+}
+
+export function ensureDbReady(): void {
+  getConnection();
 }
 
 export function closeDb(): void {

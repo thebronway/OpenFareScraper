@@ -10,6 +10,12 @@ export interface AnnouncementItem {
   expiresAt?: string | null;
 }
 
+export interface MigrationFailureBanner {
+  failedAt: string;
+  reason: string;
+  snapshotFilename: string | null;
+}
+
 export interface UpdateBannerStatus {
   currentVersion: string;
   latestVersion: string | null;
@@ -18,4 +24,5 @@ export interface UpdateBannerStatus {
   updateCheckEnabled: boolean;
   lastCheckedAt: string | null;
   announcements: AnnouncementItem[];
+  migrationFailure?: MigrationFailureBanner | null;
 }

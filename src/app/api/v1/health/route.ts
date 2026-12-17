@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { getMigrationFailure } from '@/db/migration/state';
 import { getPublicSettings } from '@/db/settings';
 import { getQueueDepth } from '@/scraper/queueManager';
 import { checkPreScrapeAllowance, type RateCheckResult } from '@/scraper/rateLimiter';
@@ -49,6 +50,56 @@ export async function GET(req: NextRequest) {
   const auth = authenticateApiKey(req);
   if (!auth.authenticated) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+
+  const migrationFailure = getMigrationFailure();
+  if (migrationFailure) {
+    const reason =
+      'Scrape execution is paused because an automatic database schema migration failed. Review Settings → Backup & Data to recover.';
+    const emptyUsage = {
+      hourlyUsed: 0,
+      hourlyLimit: 1,
+      dailyUsed: 0,
+      dailyLimit: 1,
+    };
+    const pausedEngine: EngineHealthTelemetry = {
+      state: 'paused',
+      circuitBreakerActive: false,
+      rateLimited: false,
+      statusReason: reason,
+      retryAfter: null,
+      usage: emptyUsage,
+    };
+    const pausedPayload: HealthResponse = {
+      status: 'paused',
+      state: 'paused',
+      version: packageInfo.version,
+      apiVersion: 'v1',
+      latestVersion: null,
+      updateAvailable: false,
+      announcements: [],
+      paused: true,
+      circuitBreakerActive: false,
+      rateLimited: false,
+      statusReason: reason,
+      retryAfter: null,
+      queueDepth: getQueueDepth(),
+      usage: emptyUsage,
+      routingMode: 'us_ca_google_else_kayak',
+      googleFailbackToKayak: true,
+      pacing: {
+        google: { minJitterMs: 4000, maxJitterMs: 9000, settleDelayMs: 2500 },
+        kayak: { minJitterMs: 5000, maxJitterMs: 12000, settleDelayMs: 3500 },
+      },
+      engines: {
+        google: pausedEngine,
+        kayak: pausedEngine,
+      },
+    };
+    return NextResponse.json(pausedPayload, {
+      status: 200,
+      headers: { 'Cache-Control': 'no-store' },
+    });
   }
 
   // Trigger non-blocking 24-hour GitHub sync if stale

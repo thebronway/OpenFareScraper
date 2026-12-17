@@ -1,8 +1,9 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { AlertTriangle, ArrowUpCircle, BookOpen, Clock, Container, ExternalLink, Info, X } from 'lucide-react';
+import { AlertTriangle, ArrowUpCircle, BookOpen, Clock, Container, Database, ExternalLink, Info, X } from 'lucide-react';
 import { isAnyModalOpen } from '@/components/common/modalState';
 import type { UpdateBannerStatus } from '@/types';
 import { getVersionUpdateSeverity } from '@/utils/semver';
@@ -36,7 +37,11 @@ function areUpdateStatusesEqual(
     a.showUpdateBanner !== b.showUpdateBanner ||
     a.updateCheckEnabled !== b.updateCheckEnabled ||
     a.lastCheckedAt !== b.lastCheckedAt ||
-    a.announcements.length !== b.announcements.length
+    a.announcements.length !== b.announcements.length ||
+    (a.migrationFailure?.failedAt ?? null) !== (b.migrationFailure?.failedAt ?? null) ||
+    (a.migrationFailure?.reason ?? null) !== (b.migrationFailure?.reason ?? null) ||
+    (a.migrationFailure?.snapshotFilename ?? null) !==
+      (b.migrationFailure?.snapshotFilename ?? null)
   ) {
     return false;
   }
@@ -176,11 +181,49 @@ export default function SystemBanners({ initialStatus = null }: SystemBannersPro
 
   const hasUpdateBanner = Boolean(status.showUpdateBanner && status.latestVersion);
   const hasAnnouncements = status.announcements.length > 0;
+  const migrationFailure = status.migrationFailure ?? null;
 
-  if (!hasUpdateBanner && !hasAnnouncements) return null;
+  if (!hasUpdateBanner && !hasAnnouncements && !migrationFailure) return null;
 
   return (
     <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 space-y-3">
+      {/* Database Migration Recovery Banner */}
+      {migrationFailure && (
+        <div
+          role="alert"
+          aria-label="Database migration failure recovery notice"
+          className="rounded-lg bg-rose-950/45 border border-rose-700/70 px-4 py-3 text-rose-100 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-3"
+        >
+          <div className="flex items-start gap-3 min-w-0">
+            <AlertTriangle className="w-5 h-5 text-rose-400 flex-shrink-0 mt-0.5" />
+            <div className="text-xs sm:text-sm min-w-0 space-y-1">
+              <div className="font-bold text-rose-50">
+                Database Migration Failed — Scraping Paused
+              </div>
+              <p className="text-xs text-rose-200/95 leading-relaxed break-words">
+                Automatic schema migration aborted safely without modifying your live database. Scrape execution is paused (HTTP 503) to prevent writes against a drifted schema.
+              </p>
+              <p className="text-[11px] font-mono text-rose-200/90 break-words">
+                Reason: {migrationFailure.reason}
+                {migrationFailure.snapshotFilename
+                  ? ` · Pre-migration snapshot: ${migrationFailure.snapshotFilename}`
+                  : ''}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 self-end lg:self-center flex-shrink-0">
+            <Link
+              href="/settings/data"
+              className="min-h-[44px] sm:min-h-[36px] px-3.5 py-1.5 rounded-md bg-rose-950/60 hover:bg-rose-900/80 border border-rose-700/80 text-rose-100 hover:text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+            >
+              <Database className="w-3.5 h-3.5 text-rose-300" />
+              <span>Open Backup &amp; Data</span>
+            </Link>
+          </div>
+        </div>
+      )}
+
       {/* Update Available Banner */}
       {hasUpdateBanner && status.latestVersion && (
         <div

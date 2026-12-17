@@ -1,4 +1,5 @@
 import { insertScrapeLog } from '@/db/logs';
+import { isMigrationFailed } from '@/db/migration/state';
 import { getSettings } from '@/db/settings';
 import type { ScrapeDegradedFilter, ScrapeExecutionResult, ScrapeRequest, ScrapeResponse, ScraperProvider, ScraperSettings } from '@/types';
 import { formatLocationDisplay } from '@/utils/coLocations';
@@ -129,27 +130,29 @@ function buildBlockedResult(
     },
   };
 
-  insertScrapeLog({
-    apiKeyId,
-    provider,
-    route: routeLabel,
-    flightNumber: flightLabel,
-    departureDate: requestedDates.join(','),
-    returnDate,
-    cabinClass: req.cabinClass,
-    fareTier: req.fareTier,
-    passengers,
-    carryOnBags,
-    checkedBags,
-    status,
-    statusCode: httpStatus,
-    itineraryCount: 0,
-    lowestPrice: null,
-    currency: req.currency,
-    errorMessage: check.reason,
-    durationMs: 0,
-    queriedAt: new Date().toISOString(),
-  });
+  if (!isMigrationFailed()) {
+    insertScrapeLog({
+      apiKeyId,
+      provider,
+      route: routeLabel,
+      flightNumber: flightLabel,
+      departureDate: requestedDates.join(','),
+      returnDate,
+      cabinClass: req.cabinClass,
+      fareTier: req.fareTier,
+      passengers,
+      carryOnBags,
+      checkedBags,
+      status,
+      statusCode: httpStatus,
+      itineraryCount: 0,
+      lowestPrice: null,
+      currency: req.currency,
+      errorMessage: check.reason,
+      durationMs: 0,
+      queriedAt: new Date().toISOString(),
+    });
+  }
 
   return { httpStatus, response };
 }
@@ -185,14 +188,15 @@ export async function executeOrchestratedScrape(
   overrides?: Partial<OrchestratorDeps>
 ): Promise<ScrapeExecutionResult> {
   const deps: OrchestratorDeps = { ...defaultDeps, ...overrides };
-  const settings = deps.getSettings();
-  const decision = resolveRoutingDecision(req, settings);
 
-  // Fast-fail before queueing if globally paused or all eligible engines are blocked
+  // Fast-fail before reading settings or queueing if globally paused or migration-paused
   const googleImmediate = deps.checkAllowance('google');
   if (googleImmediate.paused) {
-    return buildBlockedResult(req, apiKeyId, decision.primary, googleImmediate);
+    return buildBlockedResult(req, apiKeyId, req.provider ?? 'google', googleImmediate);
   }
+
+  const settings = deps.getSettings();
+  const decision = resolveRoutingDecision(req, settings);
 
   const kayakImmediate = deps.checkAllowance('kayak');
   if (decision.runBoth) {

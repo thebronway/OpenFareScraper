@@ -1,5 +1,6 @@
 import type { Page, Response } from 'playwright';
 import { insertScrapeLog } from '@/db/logs';
+import { isMigrationFailed } from '@/db/migration/state';
 import { getSettings } from '@/db/settings';
 import type { RouteItinerary, ScrapeDegradedFilter, ScrapeExecutionResult, ScrapeRequest, ScrapeResponse } from '@/types';
 import { formatLocationDisplay } from '@/utils/coLocations';
@@ -289,27 +290,29 @@ export async function runKayakScrape(
       },
     };
 
-    insertScrapeLog({
-      apiKeyId,
-      provider: 'kayak',
-      route: routeLabel,
-      flightNumber: flightLabel,
-      departureDate: dateLogLabel,
-      returnDate,
-      cabinClass: req.cabinClass,
-      fareTier: req.fareTier,
-      passengers,
-      carryOnBags,
-      checkedBags,
-      status,
-      statusCode: httpStatus,
-      itineraryCount: 0,
-      lowestPrice: null,
-      currency: req.currency,
-      errorMessage: preCheck.reason,
-      durationMs,
-      queriedAt: new Date().toISOString(),
-    });
+    if (!isMigrationFailed()) {
+      insertScrapeLog({
+        apiKeyId,
+        provider: 'kayak',
+        route: routeLabel,
+        flightNumber: flightLabel,
+        departureDate: dateLogLabel,
+        returnDate,
+        cabinClass: req.cabinClass,
+        fareTier: req.fareTier,
+        passengers,
+        carryOnBags,
+        checkedBags,
+        status,
+        statusCode: httpStatus,
+        itineraryCount: 0,
+        lowestPrice: null,
+        currency: req.currency,
+        errorMessage: preCheck.reason,
+        durationMs,
+        queriedAt: new Date().toISOString(),
+      });
+    }
 
     return { httpStatus, response };
   }

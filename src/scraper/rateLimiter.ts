@@ -1,5 +1,6 @@
 import type { Page } from 'playwright';
 import { getRollingUsageCounts } from '@/db/logs';
+import { getMigrationFailure } from '@/db/migration/state';
 import { getSettings, tripGoogleCircuitBreaker, tripKayakCircuitBreaker } from '@/db/settings';
 import type { ScraperProvider, UsageQuotaStats } from '@/types';
 
@@ -30,6 +31,23 @@ export function getUsageStats(provider: ScraperProvider): UsageQuotaStats {
 export function checkPreScrapeAllowance(
   provider: ScraperProvider
 ): RateCheckResult {
+  const migrationFailure = getMigrationFailure();
+  if (migrationFailure) {
+    return {
+      allowed: false,
+      paused: true,
+      reason:
+        'Scrape execution is paused because an automatic database schema migration failed. Review Settings → Backup & Data to recover.',
+      retryAfter: null,
+      usage: {
+        hourlyUsed: 0,
+        hourlyLimit: 1,
+        dailyUsed: 0,
+        dailyLimit: 1,
+      },
+    };
+  }
+
   const settings = getSettings();
   const usage = getUsageStats(provider);
   const isKayak = provider === 'kayak';

@@ -1,38 +1,10 @@
 # OpenFareScraper Roadmap
 
 *Last updated: 2026-12-17*  
-*Current Version: v0.6.9*
+*Current Version: v0.7.0*
 
 ## Overview
 Tracks planned features, improvements, and technical debt for OpenFareScraper.
-
-### Release v0.7.0: Automated Zero-Downtime SQLite Shadow-Database Migration Engine & Pre-Migration Snapshots
-*Eliminates manual JSON export/re-import cutovers on schema upgrades by introducing an atomic, self-verifying shadow-database migration engine with automatic pre-migration snapshots and fail-safe rollback.*
-
-- **Automated SQLite Drift Detection & Shadow-Database Migration Engine**
-  - *Problem:* OpenFareScraper relies on a greenfield schema initializer that only creates missing tables, requiring manual Portable JSON Backup export, database reset, and re-import whenever columns, `CHECK` constraints, or tables change across releases—creating upgrade friction and risking partial or broken schemas if a user upgrades the container directly.
-  - *Proposed Solution:*
-    1. Compare the target schema against the live SQLite database on startup using an ephemeral in-memory reference database to detect structural drift (missing or altered tables, columns, indexes, or constraints).
-    2. Coordinate startup access with an exclusive migration lock guard so rapid container restarts or overlapping invocations cannot run concurrent migrations.
-    3. Rebuild a shadow database against the target schema using column-intersection copying and row normalizers, preserving AES-256-GCM encrypted secrets verbatim without requiring decryption.
-
-- **Automatic Pre-Migration Binary Snapshots & Admin Management UI**
-  - *Problem:* Operators upgrading container images do not have an automatic point-in-time binary fallback captured immediately before a schema transition, nor a way to inspect, download, or prune pre-migration snapshots from the Admin Console.
-  - *Proposed Solution:*
-    1. Automatically capture a consistent binary snapshot (`VACUUM INTO`) with restricted permissions prior to every migration, pruning older snapshots to retain only the most recent 5.
-    2. Expose authenticated admin endpoints to list, download, and delete retained pre-migration snapshots with strict filename and path-traversal validation.
-    3. Add an **Automatic Pre-Migration Snapshots** management card under **Settings → Backup & Data**.
-
-- **Atomic Verification, Fail-Safe Rollback & Recovery Banner**
-  - *Problem:* A failed or partially written schema migration could corrupt the live database or allow incoming API scrapes to write against an inconsistent database state.
-  - *Proposed Solution:*
-    1. Run SQLite foreign-key and integrity checks against the rebuilt shadow database before atomically swapping it into place.
-    2. On any validation or copy failure, abort without modifying the live database, pause scrape execution to prevent writes against a drifted schema, and display an authenticated recovery notice in the global system banners.
-
-- **Migration & Snapshot Regression Test Suite**
-  - *Problem:* Automated schema rebuilds, lock contention, snapshot retention, and rollback paths are high-risk infrastructure that must be verified before release.
-  - *Proposed Solution:*
-    1. Add automated unit and API regression tests covering drift detection, lock contention, snapshot pruning, shadow migration, rollback safety, and admin snapshot management endpoints.
 
 ### Release v0.7.1: Breaking Legacy Compatibility Removal & Codebase Cleanup
 *Removes pre-v0.6.3 backward-compatibility shims across public API contracts, backup importers, and internal helpers once FlightSentry enforces `v0.7.1` as its minimum required OpenFareScraper version.*

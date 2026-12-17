@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { getMigrationFailure } from '@/db/migration/state';
 import { getReleaseSyncState, saveReleaseSyncResult, type ReleaseSyncStatus } from '@/db/releaseSync';
 import { getSettings } from '@/db/settings';
 import type { AnnouncementItem, UpdateBannerStatus } from '@/types';
@@ -148,9 +149,23 @@ export async function syncUpdatesFromGitHub(force = false): Promise<void> {
 }
 
 export function buildUpdateBannerStatus(): UpdateBannerStatus {
+  const migrationFailure = getMigrationFailure();
+  const currentVersion = packageInfo.version;
+  if (migrationFailure) {
+    return {
+      currentVersion,
+      latestVersion: null,
+      updateAvailable: false,
+      showUpdateBanner: false,
+      updateCheckEnabled: false,
+      lastCheckedAt: null,
+      announcements: [],
+      migrationFailure,
+    };
+  }
+
   const settings = getSettings();
   const syncState = getReleaseSyncState();
-  const currentVersion = packageInfo.version;
   const latestVersion = syncState.latestVersion ?? null;
   const updateAvailable = Boolean(
     latestVersion && isNewerVersion(latestVersion, currentVersion)
@@ -193,6 +208,7 @@ export function buildUpdateBannerStatus(): UpdateBannerStatus {
     updateCheckEnabled: Boolean(settings.githubSyncEnabled),
     lastCheckedAt: syncState.lastCheckedAt ?? null,
     announcements,
+    migrationFailure: null,
   };
 }
 
