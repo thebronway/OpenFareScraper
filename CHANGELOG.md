@@ -1,9 +1,17 @@
 # OpenFareScraper Changelog
 
 *Last updated: 2026-12-17*  
-*Current Version: v0.7.1*
+*Current Version: v0.7.2*
 
 ## Changelog
+
+### Release v0.7.2
+- Upgraded `next` (`^14.2.25`), `@simplewebauthn/browser` & `@simplewebauthn/server` (`^13.1.0`), `playwright` (`^1.65.0`), and `@types/node` (`^22.10.0`), and upgraded container scripts (`scripts/test.sh`, `scripts/sync-lockfile.sh`) and `.github/workflows/export-openapi.yml` to Node.js 22 LTS (`node:22-bookworm-slim`).
+- Aligned WebAuthn passkey registration and login option endpoints to request `userVerification: 'required'` to match verification enforcement, with regression tests in `tests/PasskeyOptions.test.ts`.
+- Refactored `Dockerfile` into a 3-stage build (`deps` → `builder` → `runner`) on `node:22-bookworm-slim` with `playwright install --with-deps --no-shell chromium`, replaced `entrypoint.sh` with `docker-entrypoint.sh`, and added a native `HEALTHCHECK` polling `GET /api/health`.
+- Added `images: { unoptimized: true }` in `next.config.js` so standalone mode runs without `sharp`, and added stale Chromium `SingletonLock`/`SingletonCookie`/`SingletonSocket` cleanup in `docker-entrypoint.sh` and `src/scraper/browserManager.ts` (with tests in `tests/BrowserIdentityAndGoogleDiagnostics.test.ts`).
+- Added `shouldRetryGoogleNavigationAttempt()` in `src/scraper/google/googleNavigationAttempt.ts` to retry general route scrapes when `"View more flights"` expansion fails (`moreXhrFailed`), with tests in `tests/BrowserIdentityAndGoogleDiagnostics.test.ts`.
+- Populated `.env.example`, updated `docker-compose.yml` to load `.env`, and added `MAINTENANCE.md`.
 
 ### Release v0.7.1
 - **Breaking:** Removed legacy single-engine top-level fields (`usage`, `circuitBreakerActive`, `rateLimited`) from `GET /api/v1/health`, `HealthResponse`, `docs/openapi.json`, and `/api-docs` in favor of `engines.{google,kayak}`.

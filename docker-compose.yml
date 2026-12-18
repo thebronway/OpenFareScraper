@@ -11,10 +11,7 @@ services:
       - ./data:/app/data
     shm_size: "1gb"
     restart: unless-stopped
+    env_file:
+      - .env
     environment:
       - NODE_ENV=production
-      - TZ=America/New_York
-      - PORT=4001
-      # Optional: pre-seed or reset admin credentials on startup (invalidates active sessions)
-      # - ADMIN_USERNAME=admin
-      # - ADMIN_PASSWORD=change-me-strong-password

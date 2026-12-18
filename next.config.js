@@ -2,6 +2,9 @@
 const nextConfig = {
   reactStrictMode: true,
   output: 'standalone',
+  images: {
+    unoptimized: true,
+  },
   experimental: {
     instrumentationHook: true,
     serverComponentsExternalPackages: ['better-sqlite3', 'playwright'],

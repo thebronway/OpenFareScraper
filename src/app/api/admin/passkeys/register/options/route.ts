@@ -60,7 +60,7 @@ export async function POST(req: NextRequest) {
     }),
     authenticatorSelection: {
       residentKey: 'preferred',
-      userVerification: 'preferred',
+      userVerification: 'required',
     },
   });
 

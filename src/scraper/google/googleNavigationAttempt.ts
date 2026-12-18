@@ -24,6 +24,26 @@ export function isGoogleHomepageFallback(
   );
 }
 
+export function shouldRetryGoogleNavigationAttempt(params: {
+  extractedCount: number;
+  confirmedEmptyResults: boolean;
+  moreXhrFailed: boolean;
+  sawShoppingError: boolean;
+  needsSpecificFlightMatch: boolean;
+  filteredCount: number;
+}): boolean {
+  const missingSpecificTarget =
+    params.needsSpecificFlightMatch &&
+    params.filteredCount === 0 &&
+    (params.moreXhrFailed || params.sawShoppingError);
+
+  return (
+    (params.extractedCount === 0 && !params.confirmedEmptyResults) ||
+    params.moreXhrFailed ||
+    missingSpecificTarget
+  );
+}
+
 export interface GoogleNavigationAttemptResult {
   httpStatus: number | null;
   itineraries: RouteItinerary[];
@@ -466,14 +486,18 @@ export async function runGoogleNavigationAttempt(params: {
       ? await isGoogleStandardEconomyActiveInDom(activePage)
       : false;
 
-    const missingSpecificTarget =
-      needsSpecificFlightMatch &&
-      applyScrapeFilters(extracted, dateReq).length === 0 &&
-      (moreXhrFailed || sawShoppingError);
+    const filteredCount = needsSpecificFlightMatch
+      ? applyScrapeFilters(extracted, dateReq).length
+      : extracted.length;
 
-    const shouldRetry =
-      (extracted.length === 0 && !confirmedEmptyResults) ||
-      missingSpecificTarget;
+    const shouldRetry = shouldRetryGoogleNavigationAttempt({
+      extractedCount: extracted.length,
+      confirmedEmptyResults,
+      moreXhrFailed,
+      sawShoppingError,
+      needsSpecificFlightMatch,
+      filteredCount,
+    });
 
     return {
       httpStatus,

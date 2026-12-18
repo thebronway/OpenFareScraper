@@ -1,6 +1,10 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { resolveChromiumIdentity } from '@/scraper/browserIdentity';
-import { isGoogleHomepageFallback } from '@/scraper/google/googleNavigationAttempt';
+import { clearStaleChromiumProfileLocks } from '@/scraper/browserManager';
+import { isGoogleHomepageFallback, shouldRetryGoogleNavigationAttempt } from '@/scraper/google/googleNavigationAttempt';
 
 describe('Chromium Identity & Client Hints Resolution', () => {
   it('derives matching UA, brands, and fullVersionList from a live Chromium version string', () => {
@@ -69,5 +73,81 @@ describe('Google Flights Homepage Fallback Detection', () => {
         false
       )
     ).toBe(false);
+  });
+});
+
+describe('Google Flights Navigation Retry Policy', () => {
+  it('retries general route scrapes when View more flights expansion XHR fails', () => {
+    expect(
+      shouldRetryGoogleNavigationAttempt({
+        extractedCount: 10,
+        confirmedEmptyResults: false,
+        moreXhrFailed: true,
+        sawShoppingError: true,
+        needsSpecificFlightMatch: false,
+        filteredCount: 10,
+      })
+    ).toBe(true);
+  });
+
+  it('does not retry when itineraries loaded cleanly or empty results are confirmed', () => {
+    expect(
+      shouldRetryGoogleNavigationAttempt({
+        extractedCount: 10,
+        confirmedEmptyResults: false,
+        moreXhrFailed: false,
+        sawShoppingError: false,
+        needsSpecificFlightMatch: false,
+        filteredCount: 10,
+      })
+    ).toBe(false);
+
+    expect(
+      shouldRetryGoogleNavigationAttempt({
+        extractedCount: 0,
+        confirmedEmptyResults: true,
+        moreXhrFailed: false,
+        sawShoppingError: false,
+        needsSpecificFlightMatch: false,
+        filteredCount: 0,
+      })
+    ).toBe(false);
+  });
+
+  it('retries when a specific flight filter misses after a shopping error', () => {
+    expect(
+      shouldRetryGoogleNavigationAttempt({
+        extractedCount: 10,
+        confirmedEmptyResults: false,
+        moreXhrFailed: false,
+        sawShoppingError: true,
+        needsSpecificFlightMatch: true,
+        filteredCount: 0,
+      })
+    ).toBe(true);
+  });
+});
+
+describe('Chromium Persistent Profile Stale Lock Cleanup', () => {
+  it('removes dangling SingletonLock/Cookie/Socket symlinks while preserving profile data', () => {
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ofs-chrome-lock-'));
+    try {
+      fs.symlinkSync('old-container-20', path.join(tempDir, 'SingletonLock'));
+      fs.symlinkSync('1234567890', path.join(tempDir, 'SingletonCookie'));
+      fs.symlinkSync(
+        '/tmp/.org.chromium.Chromium.dead/SingletonSocket',
+        path.join(tempDir, 'SingletonSocket')
+      );
+      fs.writeFileSync(path.join(tempDir, 'Local State'), '{}', 'utf8');
+
+      clearStaleChromiumProfileLocks(tempDir);
+
+      for (const lockName of ['SingletonLock', 'SingletonCookie', 'SingletonSocket']) {
+        expect(() => fs.lstatSync(path.join(tempDir, lockName))).toThrow();
+      }
+      expect(fs.existsSync(path.join(tempDir, 'Local State'))).toBe(true);
+    } finally {
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    }
   });
 });

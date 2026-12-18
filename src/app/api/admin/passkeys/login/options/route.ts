@@ -64,7 +64,7 @@ export async function POST(req: NextRequest) {
 
   const options = await generateAuthenticationOptions({
     rpID: ctx.rpID,
-    userVerification: 'preferred',
+    userVerification: 'required',
     allowCredentials: stored.map((pk) => {
       let transports: WebAuthnTransport[] | undefined;
       if (pk.transports) {

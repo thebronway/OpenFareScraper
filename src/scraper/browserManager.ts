@@ -132,6 +132,24 @@ async function applyCleanClientHints(
   }
 }
 
+const CHROMIUM_SINGLETON_LOCK_FILES = [
+  'SingletonLock',
+  'SingletonCookie',
+  'SingletonSocket',
+] as const;
+
+export function clearStaleChromiumProfileLocks(
+  profileDir: string = PROFILE_DIR
+): void {
+  for (const filename of CHROMIUM_SINGLETON_LOCK_FILES) {
+    try {
+      fs.rmSync(path.join(profileDir, filename), { force: true });
+    } catch {
+      // Best-effort cleanup of stale Chromium singleton lock files/symlinks
+    }
+  }
+}
+
 async function launchPersistentBrowser(
   proxyUrl: string | null
 ): Promise<BrowserContext> {
@@ -139,6 +157,7 @@ async function launchPersistentBrowser(
     fs.mkdirSync(PROFILE_DIR, { recursive: true });
   }
 
+  clearStaleChromiumProfileLocks(PROFILE_DIR);
   pruneChromeDiskCache();
 
   const fallbackIdentity = resolveChromiumIdentity();

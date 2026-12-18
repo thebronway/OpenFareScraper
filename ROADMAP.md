@@ -1,35 +1,10 @@
 # OpenFareScraper Roadmap
 
 *Last updated: 2026-12-17*  
-*Current Version: v0.7.1*
+*Current Version: v0.7.2*
 
 ## Overview
 Tracks planned features, improvements, and technical debt for OpenFareScraper.
-
-### Release v0.7.2: Dependency Security Upgrades, Node.js 22 LTS, Multi-Stage Container Hardening & Liveness Probe
-*Patches upstream framework and WebAuthn advisories, upgrades the container runtime to Node.js 22 LTS with `--no-shell` Chromium, shrinks and hardens the production container image, adds an unauthenticated liveness probe, and completes operational documentation.*
-
-- **Framework, WebAuthn & Playwright/Node.js 22 LTS Upgrades**
-  - *Problem:* The project pins Next.js 14 and `@simplewebauthn` to older versions, leaving resolved Next.js 14 security advisories unpatched and diverging from FlightSentry's tested dependency baselines. Additionally, passkey registration and login option endpoints request `userVerification: 'preferred'` while verification enforces `requireUserVerification: true`, which can cause authenticators that skip user verification to fail login or enrollment. Finally, the container and Docker helper scripts pin `node:20-bookworm-slim`, capping Playwright at `1.64.1` because Playwright `1.65+` dropped Node.js 20 support, risking future Chromium version drift against upstream flight providers.
-  - *Proposed Solution:*
-    1. Upgrade Next.js and `@simplewebauthn` browser/server packages to current patched baselines and align passkey option generation to request `userVerification: 'required'` so option generation and verification match.
-    2. Upgrade the container base image and Docker helper scripts (`scripts/test.sh`, `scripts/sync-lockfile.sh`) to `node:22-bookworm-slim`, bump Playwright to current stable, and resynchronize `package-lock.json` inside Docker.
-
-- **Multi-Stage Production Container Build, `--no-shell` Chromium & Standardized Entrypoint**
-  - *Problem:* The current single-stage container build ships native build compilers and development headers inside the final runtime image, retains the full source tree alongside the standalone output, installs the unused `chromium-headless-shell` binary alongside full Chromium, and uses a non-standard entrypoint naming convention compared to FlightSentry.
-  - *Proposed Solution:*
-    1. Refactor the container build into a 3-stage pipeline (dependency compilation → application build → minimal non-root runtime image with standalone artifacts only) and install Chromium with `npx playwright install --with-deps --no-shell chromium` so `chromium-headless-shell` is never bundled or accidentally invoked.
-    2. Standardize the container entrypoint to prepare persistent data and browser profile ownership before dropping privileges to the non-root runtime user.
-
-- **Native Container Healthcheck**
-  - *Problem:* The `Dockerfile` does not yet declare a native `HEALTHCHECK` instruction for Docker, Compose, and orchestrators.
-  - *Proposed Solution:*
-    1. Wire a native `Dockerfile` `HEALTHCHECK` to poll the unauthenticated `GET /api/health` SQLite liveness endpoint, while keeping full dual-engine quota, cooldown, and announcement telemetry authenticated on `GET /api/v1/health`.
-
-- **Environment Variable Reference & Maintenance Runbook**
-  - *Problem:* The environment configuration template is empty, leaving supported runtime variables (`TZ`, `PORT`, `DATABASE_PATH`, `CHROME_PROFILE_PATH`, `TRUST_PROXY`, `COOKIE_SECURE`, `ENCRYPTION_SECRET`, `ADMIN_USERNAME`, `ADMIN_PASSWORD`) undocumented, and the repository lacks a standardized developer maintenance runbook.
-  - *Proposed Solution:*
-    1. Populate the environment variable template with all supported options and defaults, and add a concise Docker-only maintenance runbook covering lockfile sync, testing, and builds.
 
 ### Release v0.7.3: Scraper Resilience, Fast-Failover & Engine Degradation Visibility
 *Reduces failover latency during upstream homepage bounces and surfaces silent primary-engine degradation to both the Admin Console and companion API consumers.*
