@@ -1,8 +1,11 @@
 import type { Page } from 'playwright';
-import { getRollingUsageCounts } from '@/db/logs';
+import { getConsecutiveErrorCount, getRollingUsageCounts } from '@/db/logs';
 import { getMigrationFailure } from '@/db/migration/state';
 import { getSettings, tripGoogleCircuitBreaker, tripKayakCircuitBreaker } from '@/db/settings';
 import type { ScraperProvider, UsageQuotaStats } from '@/types';
+
+export const ENGINE_DEGRADATION_ERROR_THRESHOLD = 3;
+export const ENGINE_SOFT_COOLDOWN_MINUTES = 15;
 
 export interface RateCheckResult {
   allowed: boolean;
@@ -214,4 +217,37 @@ export async function inspectForKayakUpstreamBlock(
   }
 
   return { blocked: false, reason: null, retryAfter: null };
+}
+
+export function evaluateEngineSoftCooldown(
+  provider: ScraperProvider,
+  lastErrorReason?: string | null,
+  options?: { threshold?: number; cooldownMinutes?: number }
+): { tripped: boolean; consecutiveErrors: number; retryAfter: string | null } {
+  const threshold = Math.max(
+    1,
+    Math.round(options?.threshold ?? ENGINE_DEGRADATION_ERROR_THRESHOLD)
+  );
+  const cooldownMinutes = Math.max(
+    1,
+    Math.round(options?.cooldownMinutes ?? ENGINE_SOFT_COOLDOWN_MINUTES)
+  );
+  const consecutiveErrors = getConsecutiveErrorCount(provider, threshold + 5);
+
+  if (consecutiveErrors < threshold) {
+    return { tripped: false, consecutiveErrors, retryAfter: null };
+  }
+
+  const engineLabel = provider === 'kayak' ? 'KAYAK' : 'Google Flights';
+  const detail = lastErrorReason?.trim()
+    ? ` Last error: ${lastErrorReason.trim().slice(0, 180)}`
+    : '';
+  const reason = `${engineLabel} entered a ${cooldownMinutes}m soft cooldown after ${consecutiveErrors} consecutive errors.${detail}`;
+
+  const retryAfter =
+    provider === 'kayak'
+      ? tripKayakCircuitBreaker(reason, cooldownMinutes)
+      : tripGoogleCircuitBreaker(reason, cooldownMinutes);
+
+  return { tripped: true, consecutiveErrors, retryAfter };
 }

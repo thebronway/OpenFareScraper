@@ -10,6 +10,7 @@ import { LiveTestScrapeCard } from '@/components/LiveTestScrapeCard';
 import { parseScrapeLogToFormPreset, type LiveTestScrapePreset } from '@/components/dashboard/useLiveTestScrape';
 import { SETTINGS_UPDATED_EVENT } from '@/components/Navbar';
 import OnboardingModal from '@/components/onboarding/OnboardingModal';
+import { UPDATES_CHANGED_EVENT } from '@/components/SystemBanners';
 import { normalizeOnboardingStep, type OnboardingStepId } from '@/components/onboarding/types';
 import { ScrapeLogsCard } from '@/components/ScrapeLogsCard';
 import type { AdminPasskeyRecord, ApiKeyRecord, DualEngineUsageStats, OverallApiKeyUsage, PublicScraperSettings, ScrapeLogEntry } from '@/types';
@@ -48,6 +49,8 @@ export default function DashboardClient({
   const [browserStats, setBrowserStats] = useState(initialBrowserStats);
   const [overallUsage, setOverallUsage] = useState<OverallApiKeyUsage>(initialOverallUsage);
   const [logs, setLogs] = useState<ScrapeLogEntry[]>(initialLogs);
+  const settingsRef = useRef<PublicScraperSettings>(initialSettings);
+  const logsRef = useRef<ScrapeLogEntry[]>(initialLogs);
   const [engineUsage, setEngineUsage] = useState<DualEngineUsageStats>(
     initialEngineUsage
   );
@@ -104,6 +107,7 @@ export default function DashboardClient({
     if (!silent) {
       setRefreshing(true);
     }
+    let telemetryChanged = false;
     try {
       const [settingsRes, keysRes, logsRes] = await Promise.all([
         fetch('/api/admin/settings', { cache: 'no-store' }),
@@ -123,11 +127,11 @@ export default function DashboardClient({
       if (settingsRes.ok) {
         const settingsData = await settingsRes.json();
         if (settingsData.settings) {
-          setSettings((prev) =>
-            arePublicSettingsEqual(prev, settingsData.settings)
-              ? prev
-              : settingsData.settings
-          );
+          if (!arePublicSettingsEqual(settingsRef.current, settingsData.settings)) {
+            settingsRef.current = settingsData.settings;
+            telemetryChanged = true;
+            setSettings(settingsData.settings);
+          }
         }
         if (settingsData.browserStats) {
           setBrowserStats((prev) =>
@@ -155,9 +159,11 @@ export default function DashboardClient({
       if (logsRes.ok) {
         const logsData = await logsRes.json();
         if (Array.isArray(logsData.logs)) {
-          setLogs((prev) =>
-            areScrapeLogsEqual(prev, logsData.logs) ? prev : logsData.logs
-          );
+          if (!areScrapeLogsEqual(logsRef.current, logsData.logs)) {
+            logsRef.current = logsData.logs;
+            telemetryChanged = true;
+            setLogs(logsData.logs);
+          }
         }
         if (logsData.engineUsage) {
           setEngineUsage((prev) =>
@@ -166,6 +172,10 @@ export default function DashboardClient({
               : logsData.engineUsage
           );
         }
+      }
+
+      if (!silent || telemetryChanged) {
+        window.dispatchEvent(new Event(UPDATES_CHANGED_EVENT));
       }
     } catch {
       // Ignore transient background poll errors
@@ -199,8 +209,10 @@ export default function DashboardClient({
   }, [refreshDashboardData]);
 
   const handleSettingsUpdated = useCallback((nextSettings: PublicScraperSettings) => {
+    settingsRef.current = nextSettings;
     setSettings(nextSettings);
     window.dispatchEvent(new Event(SETTINGS_UPDATED_EVENT));
+    window.dispatchEvent(new Event(UPDATES_CHANGED_EVENT));
   }, []);
 
   const refreshKeys = useCallback(async () => {

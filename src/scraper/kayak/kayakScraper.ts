@@ -7,7 +7,7 @@ import { formatLocationDisplay } from '@/utils/coLocations';
 import { openIsolatedKayakPage, recordBrowserScrape } from '../browserManager';
 import { applyScrapeFilters } from '../itineraryFilter';
 import { markProviderCompleted } from '../queueManager';
-import { checkPreScrapeAllowance, inspectForKayakUpstreamBlock } from '../rateLimiter';
+import { checkPreScrapeAllowance, evaluateEngineSoftCooldown, inspectForKayakUpstreamBlock } from '../rateLimiter';
 import { formatFlightLogLabel, randomBetween, resolveRequestedDates, truncateRawPayload } from '../scrapeHelpers';
 import { inspectKayakDomBagStatus, parseKayakItinerariesFromDom, type KayakDomBagStatus } from './kayakDomParser';
 import { parseKayakPollPayloads } from './kayakPollParser';
@@ -605,6 +605,11 @@ export async function runKayakScrape(
       durationMs,
       queriedAt: new Date().toISOString(),
     });
+
+    const softCooldown = evaluateEngineSoftCooldown('kayak', message);
+    if (softCooldown.tripped) {
+      response.meta.retryAfter = softCooldown.retryAfter;
+    }
 
     return { httpStatus, response };
   }

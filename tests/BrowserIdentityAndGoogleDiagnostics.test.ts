@@ -1,10 +1,14 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import { db } from '@/db';
+import { getConsecutiveErrorCount, insertScrapeLog } from '@/db/logs';
+import { resetGoogleCircuitBreaker, resetKayakCircuitBreaker } from '@/db/settings';
 import { resolveChromiumIdentity } from '@/scraper/browserIdentity';
 import { clearStaleChromiumProfileLocks } from '@/scraper/browserManager';
-import { isGoogleHomepageFallback, shouldRetryGoogleNavigationAttempt } from '@/scraper/google/googleNavigationAttempt';
+import { getMaxGoogleNavigationAttempts, isGoogleHomepageFallback, shouldRetryGoogleNavigationAttempt, shouldShortCircuitRemainingGoogleDates } from '@/scraper/google/googleNavigationAttempt';
+import { checkPreScrapeAllowance, ENGINE_DEGRADATION_ERROR_THRESHOLD, ENGINE_SOFT_COOLDOWN_MINUTES, evaluateEngineSoftCooldown } from '@/scraper/rateLimiter';
 
 describe('Chromium Identity & Client Hints Resolution', () => {
   it('derives matching UA, brands, and fullVersionList from a live Chromium version string', () => {
@@ -149,5 +153,103 @@ describe('Chromium Persistent Profile Stale Lock Cleanup', () => {
     } finally {
       fs.rmSync(tempDir, { recursive: true, force: true });
     }
+  });
+});
+
+describe('v0.7.3 Fast-Failover & Consecutive-Error Soft Cooldown', () => {
+  afterEach(() => {
+    db.prepare('DELETE FROM scrape_logs').run();
+    resetGoogleCircuitBreaker();
+    resetKayakCircuitBreaker();
+  });
+
+  function logEngineOutcome(
+    provider: 'google' | 'kayak',
+    status: 'Success' | 'SoldOut' | 'RateLimited' | 'Paused' | 'Error',
+    offsetMs: number
+  ) {
+    insertScrapeLog({
+      apiKeyId: null,
+      provider,
+      route: 'DCA -> LAX',
+      flightNumber: null,
+      departureDate: '2027-06-10',
+      returnDate: null,
+      cabinClass: 'economy',
+      fareTier: 'Standard',
+      passengers: 1,
+      carryOnBags: 0,
+      checkedBags: 0,
+      status,
+      statusCode: status === 'Error' ? 502 : status === 'RateLimited' ? 429 : 200,
+      itineraryCount: status === 'Success' ? 5 : 0,
+      lowestPrice: status === 'Success' ? 220 : null,
+      currency: 'USD',
+      errorMessage: status === 'Error' ? 'homepageBounce=true' : null,
+      durationMs: 4200,
+      queriedAt: new Date(Date.now() + offsetMs).toISOString(),
+    });
+  }
+
+  it('caps Google navigation retries at 2 attempts and short-circuits remaining dates on confirmed homepageBounce', () => {
+    expect(getMaxGoogleNavigationAttempts(true)).toBe(2);
+    expect(getMaxGoogleNavigationAttempts(false)).toBe(3);
+
+    expect(
+      shouldShortCircuitRemainingGoogleDates({
+        dateItineraryCount: 0,
+        homepageBounce: true,
+      })
+    ).toBe(true);
+    expect(
+      shouldShortCircuitRemainingGoogleDates({
+        dateItineraryCount: 4,
+        homepageBounce: true,
+      })
+    ).toBe(false);
+    expect(
+      shouldShortCircuitRemainingGoogleDates({
+        dateItineraryCount: 0,
+        homepageBounce: false,
+      })
+    ).toBe(false);
+  });
+
+  it('tracks consecutive Error streaks per engine (ignoring RateLimited/Paused) and trips a brief soft cooldown at threshold', () => {
+    logEngineOutcome('google', 'Success', -5000);
+    logEngineOutcome('google', 'Error', -4000);
+    logEngineOutcome('google', 'RateLimited', -3000);
+    logEngineOutcome('google', 'Error', -2000);
+    logEngineOutcome('kayak', 'Success', -1500);
+
+    expect(getConsecutiveErrorCount('google')).toBe(2);
+    expect(getConsecutiveErrorCount('kayak')).toBe(0);
+
+    const belowThreshold = evaluateEngineSoftCooldown('google', 'homepageBounce=true');
+    expect(belowThreshold.tripped).toBe(false);
+    expect(belowThreshold.consecutiveErrors).toBe(2);
+    expect(checkPreScrapeAllowance('google').allowed).toBe(true);
+
+    logEngineOutcome('google', 'Error', -1000);
+    expect(getConsecutiveErrorCount('google')).toBe(ENGINE_DEGRADATION_ERROR_THRESHOLD);
+
+    const tripped = evaluateEngineSoftCooldown('google', 'homepageBounce=true');
+    expect(tripped.tripped).toBe(true);
+    expect(tripped.consecutiveErrors).toBe(ENGINE_DEGRADATION_ERROR_THRESHOLD);
+    expect(tripped.retryAfter).not.toBeNull();
+
+    const remainingMinutes =
+      (Date.parse(tripped.retryAfter!) - Date.now()) / 60_000;
+    expect(remainingMinutes).toBeGreaterThan(ENGINE_SOFT_COOLDOWN_MINUTES - 1);
+    expect(remainingMinutes).toBeLessThanOrEqual(ENGINE_SOFT_COOLDOWN_MINUTES + 0.5);
+
+    const googleAllowance = checkPreScrapeAllowance('google');
+    expect(googleAllowance.allowed).toBe(false);
+    expect(googleAllowance.reason).toContain('soft cooldown');
+    expect(checkPreScrapeAllowance('kayak').allowed).toBe(true);
+
+    // Next successful scrape clears the consecutive error streak
+    logEngineOutcome('google', 'Success', 0);
+    expect(getConsecutiveErrorCount('google')).toBe(0);
   });
 });

@@ -7,14 +7,17 @@ import { GET as getAdminLogs } from '@/app/api/admin/logs/route';
 import { GET as getLivenessHealth } from '@/app/api/health/route';
 import { GET as getV1Health } from '@/app/api/v1/health/route';
 import packageInfo from '../package.json';
+import { db } from '@/db';
 import { createApiKey } from '@/db/apiKeys';
 import { setInitialAdminCredentials } from '@/db/authConfig';
+import { insertScrapeLog } from '@/db/logs';
 import { createAdminSession } from '@/db/sessions';
 import { getPublicSettings, resetGoogleCircuitBreaker, resetKayakCircuitBreaker, tripGoogleCircuitBreaker, tripKayakCircuitBreaker } from '@/db/settings';
 import { generateApiKey } from '@/utils/apiKeyAuth';
 import { ADMIN_COOKIE_NAME, hashPassword, hashSessionToken } from '@/utils/auth';
 import { buildOpenApiSpec } from '@/utils/openapi';
 import { areDualEngineUsageEqual } from '@/utils/telemetryDiff';
+import { buildUpdateBannerStatus } from '@/utils/updateChecker';
 
 function mintTestApiKey(): string {
   const { rawKey, keyPrefix, keyHash } = generateApiKey();
@@ -39,6 +42,7 @@ function mintAdminSessionToken(): string {
 
 describe('v0.6.4 GET /api/v1/health Pacing & Dual-Engine Telemetry', () => {
   afterEach(() => {
+    db.prepare('DELETE FROM scrape_logs').run();
     resetGoogleCircuitBreaker();
     resetKayakCircuitBreaker();
   });
@@ -97,6 +101,78 @@ describe('v0.6.4 GET /api/v1/health Pacing & Dual-Engine Telemetry', () => {
     expect(body.engines.google.state).toBe('cooldown');
     expect(body.engines.kayak.state).toBe('cooldown');
   });
+
+  it('exposes consecutiveErrors and degraded per engine and clears automatically after a successful scrape', async () => {
+    const rawKey = mintTestApiKey();
+    const baseMs = Date.now() - 10_000;
+
+    for (let i = 0; i < 3; i++) {
+      insertScrapeLog({
+        apiKeyId: null,
+        provider: 'google',
+        route: 'DCA -> LAX',
+        flightNumber: null,
+        departureDate: '2027-06-10',
+        returnDate: null,
+        cabinClass: 'economy',
+        fareTier: 'Standard',
+        passengers: 1,
+        carryOnBags: 0,
+        checkedBags: 0,
+        status: 'Error',
+        statusCode: 502,
+        itineraryCount: 0,
+        lowestPrice: null,
+        currency: 'USD',
+        errorMessage: 'homepageBounce=true',
+        durationMs: 3500,
+        queriedAt: new Date(baseMs + i * 1000).toISOString(),
+      });
+    }
+
+    const res1 = await getV1Health(
+      new NextRequest('http://localhost:4001/api/v1/health', {
+        headers: { Authorization: `Bearer ${rawKey}` },
+      })
+    );
+    expect(res1.status).toBe(200);
+    const body1 = await res1.json();
+    expect(body1.engines.google.consecutiveErrors).toBe(3);
+    expect(body1.engines.google.degraded).toBe(true);
+    expect(body1.engines.kayak.consecutiveErrors).toBe(0);
+    expect(body1.engines.kayak.degraded).toBe(false);
+
+    insertScrapeLog({
+      apiKeyId: null,
+      provider: 'google',
+      route: 'DCA -> LAX',
+      flightNumber: null,
+      departureDate: '2027-06-10',
+      returnDate: null,
+      cabinClass: 'economy',
+      fareTier: 'Standard',
+      passengers: 1,
+      carryOnBags: 0,
+      checkedBags: 0,
+      status: 'Success',
+      statusCode: 200,
+      itineraryCount: 8,
+      lowestPrice: 239,
+      currency: 'USD',
+      errorMessage: null,
+      durationMs: 2900,
+      queriedAt: new Date(baseMs + 5000).toISOString(),
+    });
+
+    const res2 = await getV1Health(
+      new NextRequest('http://localhost:4001/api/v1/health', {
+        headers: { Authorization: `Bearer ${rawKey}` },
+      })
+    );
+    const body2 = await res2.json();
+    expect(body2.engines.google.consecutiveErrors).toBe(0);
+    expect(body2.engines.google.degraded).toBe(false);
+  });
 });
 
 describe('v0.6.4 POST /api/admin/circuit-breaker Per-Engine Reset', () => {
@@ -154,6 +230,12 @@ describe('v0.6.4–v0.6.7 OpenAPI 3.1 Spec Coverage', () => {
     expect(healthProps.pacing).toBeDefined();
     expect(healthProps.engines).toBeDefined();
     expect(healthProps.routingMode).toBeDefined();
+    expect(
+      spec.components.schemas.EngineHealthTelemetry.properties.consecutiveErrors
+    ).toBeDefined();
+    expect(
+      spec.components.schemas.EngineHealthTelemetry.properties.degraded
+    ).toBeDefined();
     expect((healthProps as Record<string, unknown>).usage).toBeUndefined();
     expect((healthProps as Record<string, unknown>).circuitBreakerActive).toBeUndefined();
     expect((healthProps as Record<string, unknown>).rateLimited).toBeUndefined();
@@ -236,5 +318,61 @@ describe('v0.7.0 Unauthenticated Liveness Probe (GET /api/health)', () => {
       status: 'ok',
       version: packageInfo.version,
     });
+  });
+});
+
+describe('v0.7.3 Admin Banner Engine Degradation Notice', () => {
+  afterEach(() => {
+    db.prepare('DELETE FROM scrape_logs').run();
+    resetGoogleCircuitBreaker();
+    resetKayakCircuitBreaker();
+  });
+
+  it('surfaces degradedEngines in buildUpdateBannerStatus at threshold and clears on next Success log', () => {
+    const baseMs = Date.now() - 10_000;
+    const writeLog = (status: 'Error' | 'Success', offsetMs: number) => {
+      insertScrapeLog({
+        apiKeyId: null,
+        provider: 'google',
+        route: 'DCA -> LAX',
+        flightNumber: null,
+        departureDate: '2027-06-10',
+        returnDate: null,
+        cabinClass: 'economy',
+        fareTier: 'Standard',
+        passengers: 1,
+        carryOnBags: 0,
+        checkedBags: 0,
+        status,
+        statusCode: status === 'Error' ? 502 : 200,
+        itineraryCount: status === 'Success' ? 5 : 0,
+        lowestPrice: status === 'Success' ? 215 : null,
+        currency: 'USD',
+        errorMessage: status === 'Error' ? 'homepageBounce=true' : null,
+        durationMs: 3200,
+        queriedAt: new Date(baseMs + offsetMs).toISOString(),
+      });
+    };
+
+    writeLog('Error', 0);
+    writeLog('Error', 1000);
+    expect(buildUpdateBannerStatus().degradedEngines).toEqual([]);
+
+    writeLog('Error', 2000);
+    const retryAfter = tripGoogleCircuitBreaker(
+      'Google Flights entered a 15m soft cooldown after 3 consecutive errors.',
+      15
+    );
+    expect(buildUpdateBannerStatus().degradedEngines).toEqual([
+      {
+        provider: 'google',
+        consecutiveErrors: 3,
+        circuitBreakerActive: true,
+        retryAfter,
+      },
+    ]);
+
+    writeLog('Success', 3000);
+    expect(buildUpdateBannerStatus().degradedEngines).toEqual([]);
   });
 });

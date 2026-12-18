@@ -138,3 +138,29 @@ export function getRollingUsageCounts(provider: ScraperProvider): {
     dailyUsed: dailyRow.count,
   };
 }
+
+export function getConsecutiveErrorCount(
+  provider: ScraperProvider,
+  maxInspect = 25
+): number {
+  const safeLimit = Math.min(Math.max(1, Math.floor(maxInspect)), 100);
+  const rows = db
+    .prepare(
+      `SELECT status
+       FROM scrape_logs
+       WHERE provider = ? AND status NOT IN ('RateLimited', 'Paused')
+       ORDER BY queriedAt DESC, id DESC
+       LIMIT ?`
+    )
+    .all(provider, safeLimit) as Array<{ status: string }>;
+
+  let streak = 0;
+  for (const row of rows) {
+    if (row.status === 'Error') {
+      streak += 1;
+    } else {
+      break;
+    }
+  }
+  return streak;
+}

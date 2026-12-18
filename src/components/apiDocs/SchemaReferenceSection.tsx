@@ -15,7 +15,7 @@ const HEALTH_RESPONSE_FIELDS = [
   { field: 'routingMode', type: 'string', nullable: 'No', desc: 'Active dual-engine routing policy: "us_ca_google_else_kayak", "google_only", "kayak_only", or "both".' },
   { field: 'googleFailbackToKayak', type: 'boolean', nullable: 'No', desc: 'true when automatic Google-to-KAYAK capability and cooldown failback is enabled.' },
   { field: 'pacing', type: 'object', nullable: 'No', desc: 'Configured per-engine pacing ({ google, kayak } with minJitterMs, maxJitterMs, settleDelayMs).' },
-  { field: 'engines', type: 'object', nullable: 'No', desc: 'Independent per-engine status, circuit breaker, retryAfter, and rolling usage ({ google, kayak }).' },
+  { field: 'engines', type: 'object', nullable: 'No', desc: 'Independent per-engine status, circuit breaker, consecutiveErrors, degraded flag, retryAfter, and rolling usage ({ google, kayak }).' },
 ];
 
 const SCRAPE_RESPONSE_FIELDS = [

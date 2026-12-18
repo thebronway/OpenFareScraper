@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { getConsecutiveErrorCount } from '@/db/logs';
 import { getMigrationFailure } from '@/db/migration/state';
 import { getPublicSettings } from '@/db/settings';
 import { getQueueDepth } from '@/scraper/queueManager';
-import { checkPreScrapeAllowance, type RateCheckResult } from '@/scraper/rateLimiter';
+import { checkPreScrapeAllowance, ENGINE_DEGRADATION_ERROR_THRESHOLD, type RateCheckResult } from '@/scraper/rateLimiter';
 import type { EngineHealthTelemetry, HealthResponse } from '@/types';
 import { authenticateApiKey } from '@/utils/apiKeyAuth';
 import { getHealthUpdateSummary, syncUpdatesFromGitHub } from '@/utils/updateChecker';
@@ -15,10 +16,12 @@ function buildEngineHealth(
   circuitActive: boolean,
   circuitUntil: string | null,
   circuitReason: string | null,
-  allowance: RateCheckResult
+  allowance: RateCheckResult,
+  consecutiveErrors: number
 ): EngineHealthTelemetry {
   const isCooldown = !isPaused && circuitActive;
   const isRateLimited = !isPaused && !isCooldown && !allowance.allowed;
+  const degraded = consecutiveErrors >= ENGINE_DEGRADATION_ERROR_THRESHOLD;
 
   const state: EngineHealthTelemetry['state'] = isPaused
     ? 'paused'
@@ -40,6 +43,8 @@ function buildEngineHealth(
     state,
     circuitBreakerActive: circuitActive,
     rateLimited: isRateLimited,
+    consecutiveErrors,
+    degraded,
     statusReason,
     retryAfter: isPaused ? null : isCooldown ? circuitUntil : allowance.retryAfter,
     usage: allowance.usage,
@@ -66,6 +71,8 @@ export async function GET(req: NextRequest) {
       state: 'paused',
       circuitBreakerActive: false,
       rateLimited: false,
+      consecutiveErrors: 0,
+      degraded: false,
       statusReason: reason,
       retryAfter: null,
       usage: emptyUsage,
@@ -114,14 +121,16 @@ export async function GET(req: NextRequest) {
     settings.googleCircuitBreakerActive,
     settings.googleCircuitBreakerUntil,
     settings.googleCircuitBreakerReason,
-    googleAllowance
+    googleAllowance,
+    getConsecutiveErrorCount('google')
   );
   const kayakHealth = buildEngineHealth(
     isPaused,
     settings.kayakCircuitBreakerActive,
     settings.kayakCircuitBreakerUntil,
     settings.kayakCircuitBreakerReason,
-    kayakAllowance
+    kayakAllowance,
+    getConsecutiveErrorCount('kayak')
   );
 
   const routingMode = settings.scraperRoutingMode;

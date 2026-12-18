@@ -207,10 +207,22 @@ export function updateGuardrails(input: UpdateGuardrailsInput): ScraperSettings 
   return getSettings();
 }
 
-export function tripGoogleCircuitBreaker(reason: string): string {
+export function tripGoogleCircuitBreaker(
+  reason: string,
+  durationMinutes?: number
+): string {
   const current = getSettings();
+  const effectiveMinutes =
+    typeof durationMinutes === 'number' &&
+    Number.isFinite(durationMinutes) &&
+    durationMinutes > 0
+      ? Math.min(
+          current.googleCooldownMinutes,
+          Math.max(1, Math.round(durationMinutes))
+        )
+      : current.googleCooldownMinutes;
   const until = new Date(
-    Date.now() + current.googleCooldownMinutes * 60 * 1000
+    Date.now() + effectiveMinutes * 60 * 1000
   ).toISOString();
   const now = new Date().toISOString();
 
@@ -232,10 +244,22 @@ export function resetGoogleCircuitBreaker(): void {
   ).run(now);
 }
 
-export function tripKayakCircuitBreaker(reason: string): string {
+export function tripKayakCircuitBreaker(
+  reason: string,
+  durationMinutes?: number
+): string {
   const current = getSettings();
+  const effectiveMinutes =
+    typeof durationMinutes === 'number' &&
+    Number.isFinite(durationMinutes) &&
+    durationMinutes > 0
+      ? Math.min(
+          current.kayakCooldownMinutes,
+          Math.max(1, Math.round(durationMinutes))
+        )
+      : current.kayakCooldownMinutes;
   const until = new Date(
-    Date.now() + current.kayakCooldownMinutes * 60 * 1000
+    Date.now() + effectiveMinutes * 60 * 1000
   ).toISOString();
   const now = new Date().toISOString();
 

@@ -1,9 +1,16 @@
 # OpenFareScraper Changelog
 
-*Last updated: 2026-12-17*  
-*Current Version: v0.7.2*
+*Last updated: 2026-12-18*  
+*Current Version: v0.7.3*
 
 ## Changelog
+
+### Release v0.7.3
+- Added `getMaxGoogleNavigationAttempts()` and `shouldShortCircuitRemainingGoogleDates()` in `src/scraper/google/googleNavigationAttempt.ts` and wired them into `src/scraper/google/googleFlightsScraper.ts` to cap retries at 2 attempts and short-circuit remaining multi-date navigations on confirmed `homepageBounce`.
+- Added `getConsecutiveErrorCount()` (`src/db/logs.ts`), optional duration overrides on `tripGoogleCircuitBreaker()` and `tripKayakCircuitBreaker()` (`src/db/settings.ts`), and `evaluateEngineSoftCooldown()` (`src/scraper/rateLimiter.ts`) to trigger a 15-minute soft cooldown after 3 consecutive `Error` scrapes per engine, wired into `googleFlightsScraper.ts` and `kayakScraper.ts`.
+- Added additive `consecutiveErrors` and `degraded` fields under `engines.{google,kayak}` on `GET /api/v1/health`, `EngineHealthTelemetry`, `src/utils/openapi.ts` (`docs/openapi.json`), and `SchemaReferenceSection.tsx`.
+- Added `degradedEngines` telemetry to `UpdateBannerStatus` (`src/types/updates.ts`, `src/utils/updateChecker.ts`), rendered amber engine degradation banners in `src/components/SystemBanners.tsx` (auto-clearing on the next successful scrape), and synced banner updates from `DashboardClient.tsx`.
+- Added Vitest coverage for fast-failover, soft cooldowns, `/api/v1/health` degradation fields, and admin banner clearing in `tests/BrowserIdentityAndGoogleDiagnostics.test.ts` and `tests/ApiV1AndHealth.test.ts`.
 
 ### Release v0.7.2
 - Upgraded `next` (`^14.2.25`), `@simplewebauthn/browser` & `@simplewebauthn/server` (`^13.1.0`), `playwright` (`^1.65.0`), and `@types/node` (`^22.10.0`), and upgraded container scripts (`scripts/test.sh`, `scripts/sync-lockfile.sh`) and `.github/workflows/export-openapi.yml` to Node.js 22 LTS (`node:22-bookworm-slim`).

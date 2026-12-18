@@ -196,6 +196,8 @@ export interface EngineHealthTelemetry {
   state: 'ready' | 'rate_limited' | 'cooldown' | 'paused';
   circuitBreakerActive: boolean;
   rateLimited: boolean;
+  consecutiveErrors: number;
+  degraded: boolean;
   statusReason: string | null;
   retryAfter: string | null;
   usage: UsageQuotaStats;

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { AlertTriangle, ArrowUpCircle, BookOpen, Clock, Container, Database, ExternalLink, Info, X } from 'lucide-react';
+import { Activity, AlertTriangle, ArrowUpCircle, BookOpen, Clock, Container, Database, ExternalLink, Info, X } from 'lucide-react';
 import { isAnyModalOpen } from '@/components/common/modalState';
 import type { UpdateBannerStatus } from '@/types';
 import { getVersionUpdateSeverity } from '@/utils/semver';
@@ -30,6 +30,8 @@ function areUpdateStatusesEqual(
   b: UpdateBannerStatus
 ): boolean {
   if (!a) return false;
+  const prevDegraded = a.degradedEngines ?? [];
+  const nextDegraded = b.degradedEngines ?? [];
   if (
     a.currentVersion !== b.currentVersion ||
     a.latestVersion !== b.latestVersion ||
@@ -38,12 +40,25 @@ function areUpdateStatusesEqual(
     a.updateCheckEnabled !== b.updateCheckEnabled ||
     a.lastCheckedAt !== b.lastCheckedAt ||
     a.announcements.length !== b.announcements.length ||
+    prevDegraded.length !== nextDegraded.length ||
     (a.migrationFailure?.failedAt ?? null) !== (b.migrationFailure?.failedAt ?? null) ||
     (a.migrationFailure?.reason ?? null) !== (b.migrationFailure?.reason ?? null) ||
     (a.migrationFailure?.snapshotFilename ?? null) !==
       (b.migrationFailure?.snapshotFilename ?? null)
   ) {
     return false;
+  }
+  for (let i = 0; i < prevDegraded.length; i++) {
+    const x = prevDegraded[i];
+    const y = nextDegraded[i];
+    if (
+      x.provider !== y.provider ||
+      x.consecutiveErrors !== y.consecutiveErrors ||
+      x.circuitBreakerActive !== y.circuitBreakerActive ||
+      x.retryAfter !== y.retryAfter
+    ) {
+      return false;
+    }
   }
   for (let i = 0; i < a.announcements.length; i++) {
     const x = a.announcements[i];
@@ -181,9 +196,17 @@ export default function SystemBanners({ initialStatus = null }: SystemBannersPro
 
   const hasUpdateBanner = Boolean(status.showUpdateBanner && status.latestVersion);
   const hasAnnouncements = status.announcements.length > 0;
+  const degradedEngines = status.degradedEngines ?? [];
   const migrationFailure = status.migrationFailure ?? null;
 
-  if (!hasUpdateBanner && !hasAnnouncements && !migrationFailure) return null;
+  if (
+    !hasUpdateBanner &&
+    !hasAnnouncements &&
+    degradedEngines.length === 0 &&
+    !migrationFailure
+  ) {
+    return null;
+  }
 
   return (
     <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 space-y-3">
@@ -223,6 +246,56 @@ export default function SystemBanners({ initialStatus = null }: SystemBannersPro
           </div>
         </div>
       )}
+
+      {/* Engine Degradation Warning Banners */}
+      {degradedEngines.map((item) => {
+        const isKayak = item.provider === 'kayak';
+        const engineLabel = isKayak ? 'KAYAK' : 'Google Flights';
+
+        return (
+          <div
+            key={item.provider}
+            role="alert"
+            aria-label={`${engineLabel} degradation notice`}
+            className="rounded-lg bg-amber-950/45 border border-amber-700/70 px-4 py-3 text-amber-100 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-3"
+          >
+            <div className="flex items-start gap-3 min-w-0">
+              <AlertTriangle className="w-5 h-5 text-amber-400 flex-shrink-0 mt-0.5" />
+              <div className="text-xs sm:text-sm min-w-0 space-y-1">
+                <div className="font-bold text-amber-50">
+                  {engineLabel} Degraded — {item.consecutiveErrors} Consecutive Errors
+                </div>
+                <p className="text-xs text-amber-200/95 leading-relaxed break-words">
+                  {isKayak
+                    ? 'Recent KAYAK scrapes have failed consecutively. Check Recent Scrape Logs for diagnostics. Clears automatically upon the next successful scrape.'
+                    : 'Recent Google Flights scrapes have failed consecutively. Check Recent Scrape Logs for diagnostics; traffic may fail back to KAYAK while failback is enabled. Clears automatically upon the next successful scrape.'}
+                </p>
+                {item.circuitBreakerActive && item.retryAfter && (
+                  <p className="text-[11px] font-mono text-amber-200/90 break-words">
+                    Cooldown active until{' '}
+                    <span suppressHydrationWarning>
+                      {new Date(item.retryAfter).toLocaleString()}
+                    </span>
+                    .
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {pathname !== '/dashboard' && (
+              <div className="flex flex-wrap items-center gap-2 self-end lg:self-center flex-shrink-0">
+                <Link
+                  href="/dashboard"
+                  className="min-h-[44px] sm:min-h-[36px] px-3.5 py-1.5 rounded-md bg-amber-950/60 hover:bg-amber-900/75 border border-amber-700/80 text-amber-100 hover:text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+                >
+                  <Activity className="w-3.5 h-3.5 text-amber-300" />
+                  <span>Inspect Dashboard</span>
+                </Link>
+              </div>
+            )}
+          </div>
+        );
+      })}
 
       {/* Update Available Banner */}
       {hasUpdateBanner && status.latestVersion && (

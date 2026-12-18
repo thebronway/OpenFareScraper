@@ -8,11 +8,11 @@ import { supportsGoogleBasicEconomyExclusion } from '@/utils/northAmericaAirport
 import { forceRecycleBrowserContext, openIsolatedGooglePage, recordBrowserScrape } from '../browserManager';
 import { applyScrapeFilters } from '../itineraryFilter';
 import { markProviderCompleted } from '../queueManager';
-import { checkPreScrapeAllowance, inspectForGoogleUpstreamBlock } from '../rateLimiter';
+import { checkPreScrapeAllowance, evaluateEngineSoftCooldown, inspectForGoogleUpstreamBlock } from '../rateLimiter';
 import { formatFlightLogLabel, randomBetween, resolveRequestedDates, truncateRawPayload } from '../scrapeHelpers';
 import { parseGoogleItinerariesFromDom } from './googleDomParser';
 import { isGoogleStandardEconomyActiveInDom } from './googleFareTierGuard';
-import { HARD_GOOGLE_SCRAPE_TIMEOUT_MS, runGoogleNavigationAttempt } from './googleNavigationAttempt';
+import { getMaxGoogleNavigationAttempts, HARD_GOOGLE_SCRAPE_TIMEOUT_MS, runGoogleNavigationAttempt, shouldShortCircuitRemainingGoogleDates } from './googleNavigationAttempt';
 import { resolveGoogleReturnSlices } from './googleReturnResolver';
 import { buildGoogleFlightsUrl } from './googleUrlBuilder';
 
@@ -203,7 +203,6 @@ export async function runGoogleFlightsScrape(
         departureDateOverride: targetDate,
       });
 
-      const maxNavigationAttempts = 3;
       let dateAttemptsRun = 1;
       navigationsRun += 1;
       let primaryAttempt = await runGoogleNavigationAttempt({
@@ -214,12 +213,13 @@ export async function runGoogleFlightsScrape(
         targetDate,
         googleSettleDelayMs: settings.googleSettleDelayMs,
       });
+      let sawDateHomepageBounce = primaryAttempt.homepageBounce;
       let bestNonEmptyAttempt =
         primaryAttempt.itineraries.length > 0 ? primaryAttempt : null;
 
       for (
         let attempt = 2;
-        attempt <= maxNavigationAttempts &&
+        attempt <= getMaxGoogleNavigationAttempts(sawDateHomepageBounce) &&
         primaryAttempt.shouldRetry &&
         primaryAttempt.httpStatus !== 429 &&
         primaryAttempt.httpStatus !== 403;
@@ -253,6 +253,9 @@ export async function runGoogleFlightsScrape(
           targetDate,
           googleSettleDelayMs: settings.googleSettleDelayMs,
         });
+        if (primaryAttempt.homepageBounce) {
+          sawDateHomepageBounce = true;
+        }
         if (
           primaryAttempt.itineraries.length >
           (bestNonEmptyAttempt?.itineraries.length ?? 0)
@@ -309,6 +312,15 @@ export async function runGoogleFlightsScrape(
           totalJitterMs,
           navigationsRun
         );
+      }
+
+      if (
+        shouldShortCircuitRemainingGoogleDates({
+          dateItineraryCount: dateItineraries.length,
+          homepageBounce: sawDateHomepageBounce,
+        })
+      ) {
+        break;
       }
 
       // Google Flights natively supports "Economy (exclude Basic)" on US, US-territory, and Canadian routes.
@@ -461,6 +473,11 @@ export async function runGoogleFlightsScrape(
           durationMs,
           queriedAt: new Date().toISOString(),
         });
+
+        const softCooldown = evaluateEngineSoftCooldown('google', emptyDiagnostic);
+        if (softCooldown.tripped) {
+          response.meta.retryAfter = softCooldown.retryAfter;
+        }
 
         return { httpStatus: 502, response };
       }
@@ -639,6 +656,11 @@ export async function runGoogleFlightsScrape(
       durationMs,
       queriedAt: new Date().toISOString(),
     });
+
+    const softCooldown = evaluateEngineSoftCooldown('google', message);
+    if (softCooldown.tripped) {
+      response.meta.retryAfter = softCooldown.retryAfter;
+    }
 
     return { httpStatus, response };
   } finally {

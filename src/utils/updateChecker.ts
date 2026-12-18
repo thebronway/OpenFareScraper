@@ -1,8 +1,10 @@
 import { z } from 'zod';
+import { getConsecutiveErrorCount } from '@/db/logs';
 import { getMigrationFailure } from '@/db/migration/state';
 import { getReleaseSyncState, saveReleaseSyncResult, type ReleaseSyncStatus } from '@/db/releaseSync';
 import { getSettings } from '@/db/settings';
-import type { AnnouncementItem, UpdateBannerStatus } from '@/types';
+import { ENGINE_DEGRADATION_ERROR_THRESHOLD } from '@/scraper/rateLimiter';
+import type { AnnouncementItem, DegradedEngineBannerItem, ScraperProvider, UpdateBannerStatus } from '@/types';
 import { isNewerVersion, isVersionAtMost } from '@/utils/semver';
 import packageInfo from '../../package.json';
 
@@ -160,11 +162,33 @@ export function buildUpdateBannerStatus(): UpdateBannerStatus {
       updateCheckEnabled: false,
       lastCheckedAt: null,
       announcements: [],
+      degradedEngines: [],
       migrationFailure,
     };
   }
 
   const settings = getSettings();
+  const degradedEngines: DegradedEngineBannerItem[] = [];
+  const checkEngine = (
+    provider: ScraperProvider,
+    circuitBreakerUntil: string | null
+  ) => {
+    const consecutiveErrors = getConsecutiveErrorCount(provider);
+    if (consecutiveErrors >= ENGINE_DEGRADATION_ERROR_THRESHOLD) {
+      const circuitBreakerActive = Boolean(
+        circuitBreakerUntil && Date.parse(circuitBreakerUntil) > Date.now()
+      );
+      degradedEngines.push({
+        provider,
+        consecutiveErrors,
+        circuitBreakerActive,
+        retryAfter: circuitBreakerActive ? circuitBreakerUntil : null,
+      });
+    }
+  };
+  checkEngine('google', settings.googleCircuitBreakerUntil);
+  checkEngine('kayak', settings.kayakCircuitBreakerUntil);
+
   const syncState = getReleaseSyncState();
   const latestVersion = syncState.latestVersion ?? null;
   const updateAvailable = Boolean(
@@ -208,6 +232,7 @@ export function buildUpdateBannerStatus(): UpdateBannerStatus {
     updateCheckEnabled: Boolean(settings.githubSyncEnabled),
     lastCheckedAt: syncState.lastCheckedAt ?? null,
     announcements,
+    degradedEngines,
     migrationFailure: null,
   };
 }

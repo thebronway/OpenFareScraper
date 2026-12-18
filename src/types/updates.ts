@@ -1,3 +1,5 @@
+import type { ScraperProvider } from './settings';
+
 export interface AnnouncementItem {
   id: string;
   active: boolean;
@@ -16,6 +18,13 @@ export interface MigrationFailureBanner {
   snapshotFilename: string | null;
 }
 
+export interface DegradedEngineBannerItem {
+  provider: ScraperProvider;
+  consecutiveErrors: number;
+  circuitBreakerActive: boolean;
+  retryAfter: string | null;
+}
+
 export interface UpdateBannerStatus {
   currentVersion: string;
   latestVersion: string | null;
@@ -24,5 +33,6 @@ export interface UpdateBannerStatus {
   updateCheckEnabled: boolean;
   lastCheckedAt: string | null;
   announcements: AnnouncementItem[];
+  degradedEngines?: DegradedEngineBannerItem[];
   migrationFailure?: MigrationFailureBanner | null;
 }

@@ -1,25 +1,10 @@
 # OpenFareScraper Roadmap
 
-*Last updated: 2026-12-17*  
-*Current Version: v0.7.2*
+*Last updated: 2026-12-18*  
+*Current Version: v0.7.3*
 
 ## Overview
 Tracks planned features, improvements, and technical debt for OpenFareScraper.
-
-### Release v0.7.3: Scraper Resilience, Fast-Failover & Engine Degradation Visibility
-*Reduces failover latency during upstream homepage bounces and surfaces silent primary-engine degradation to both the Admin Console and companion API consumers.*
-
-- **Fast-Failover & Short Soft-Cooldown on Confirmed `homepageBounce`**
-  - *Problem:* When Google Flights silently bounces navigations to its homepage, `googleFlightsScraper.ts` runs up to 3 retry attempts per requested date (up to 9 attempts / ~60 seconds on a 3-day flexible window) before returning `Error` and failing back to KAYAK, and repeated bounces never trigger a brief cooldown—causing every subsequent request to absorb the same delay.
-  - *Proposed Solution:*
-    1. Short-circuit Google retries after a single recycled-context retry when `homepageBounce=true` so multi-date failback to KAYAK completes in ~10 seconds instead of ~60 seconds.
-    2. Trip a brief automatic soft cooldown (e.g., 10–15 minutes) after consecutive `homepageBounce` or 0-itinerary `Error` responses so failback routes directly to KAYAK until recovery, with unit tests covering fast-failover and cooldown thresholds.
-
-- **Silent Primary-Engine Degradation Telemetry & Admin Warning Banner**
-  - *Problem:* Automatic Google-to-KAYAK failback preserves fare availability during a Google outage, but masks sustained primary-engine failures until an operator manually inspects `Recent Scrape Logs`.
-  - *Proposed Solution:*
-    1. Track consecutive `Error` / `homepageBounce` streaks per engine and expose additive `consecutiveErrors` and `degraded` fields under `engines.{google,kayak}` on `GET /api/v1/health` (and `docs/openapi.json`) so FlightSentry can alert on primary-engine drift.
-    2. Render an amber primary-engine degradation notice in `SystemBanners` whenever an engine crosses the consecutive-error threshold, clearing automatically upon the next successful scrape.
 
 ### Release v0.7.4: Multi-Arch CI/CD Publishing, Dependency Tracking & Expanded Regression Coverage
 *Automates multi-architecture container validation, Chromium launch smoke checks, dependency update tracking, and Docker Hub publishing while closing remaining unit test gaps ahead of structural refactoring.*
@@ -66,8 +51,6 @@ Tracks planned features, improvements, and technical debt for OpenFareScraper.
   - *Problem:* OpenFareScraper exports loose database query functions across 10 separate files (splitting auth config, sessions, passkeys, and login attempts), whereas FlightSentry encapsulates related table queries into cohesive domain data-access objects.
   - *Proposed Solution:*
     1. Consolidate database access behind standardized domain data-access objects (settings, unified auth/sessions/passkeys/lockouts, API keys, scrape logs, and release sync) and update all API routes, services, and tests to consume them consistently.
-
-### Release v0.7.7: Maintenance File?
 
 ### Release v0.8.X: Monolithic Breakups & Canonical Folder Reorganization
 *Decomposes oversized scraper, component, type, and validation monoliths into `DESIGN_GUIDE.md` v1.9 domain folders, guarded by the Vitest suite.*

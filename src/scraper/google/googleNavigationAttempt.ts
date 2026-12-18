@@ -44,6 +44,17 @@ export function shouldRetryGoogleNavigationAttempt(params: {
   );
 }
 
+export function getMaxGoogleNavigationAttempts(homepageBounce: boolean): number {
+  return homepageBounce ? 2 : 3;
+}
+
+export function shouldShortCircuitRemainingGoogleDates(params: {
+  dateItineraryCount: number;
+  homepageBounce: boolean;
+}): boolean {
+  return params.dateItineraryCount === 0 && params.homepageBounce;
+}
+
 export interface GoogleNavigationAttemptResult {
   httpStatus: number | null;
   itineraries: RouteItinerary[];
