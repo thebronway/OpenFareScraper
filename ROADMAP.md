@@ -1,24 +1,10 @@
 # OpenFareScraper Roadmap
 
 *Last updated: 2026-12-18*  
-*Current Version: v0.7.3*
+*Current Version: v0.7.4*
 
 ## Overview
 Tracks planned features, improvements, and technical debt for OpenFareScraper.
-
-### Release v0.7.4: Multi-Arch CI/CD Publishing, Dependency Tracking & Expanded Regression Coverage
-*Automates multi-architecture container validation, Chromium launch smoke checks, dependency update tracking, and Docker Hub publishing while closing remaining unit test gaps ahead of structural refactoring.*
-
-- **Automated Multi-Arch (`linux/amd64` & `linux/arm64`) Smoke-Test, Chromium Launch Check & Publish Pipeline**
-  - *Problem:* There is no automated CI/CD workflow to run the test suite, verify that the production container boots cleanly and launches Playwright Chromium (`channel: 'chromium'`), or publish multi-architecture images (`linux/amd64` and `linux/arm64`) to Docker Hub; existing CI workflows reference older GitHub Actions versions; and Playwright/runtime dependencies lack automated monthly update reminders.
-  - *Proposed Solution:*
-    1. Add a gated multi-stage CI/CD pipeline that runs lockfile-verified tests and production builds, boots the built image for an automated `/api/health`, startup-log, and offline `channel: 'chromium'` launch smoke test (without hitting live Google/KAYAK endpoints from datacenter IPs), and publishes multi-architecture images on version tags and manual dispatch.
-    2. Upgrade existing CI workflow actions to current major versions and add `.github/dependabot.yml` for monthly Playwright, npm, and Docker base-image update tracking.
-
-- **Remaining Auth, Snapshot & UI-State Regression Tests**
-  - *Problem:* While core scraper, schema, crypto, SSRF, backup JSON, and OpenAPI parity tests exist, timing-safe API key verification, SQLite-backed login lockout backoff, ref-counted modal scroll locking, and live binary SQLite snapshot creation lack dedicated automated regression tests.
-  - *Proposed Solution:*
-    1. Expand the Vitest suite to cover API key authentication edge cases, exponential login lockout behavior, modal scroll-lock reference counting, and live binary SQLite snapshot generation.
 
 ### Release v0.7.5: Shared Setup Wizard URL State, Centralized Server Auth & Encryption Mismatch Banner
 *Eliminates duplicated server-auth and URL-validation logic, standardizes onboarding navigation onto `?wizard=<step>`, and surfaces encryption key mismatches to administrators.*

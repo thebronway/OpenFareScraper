@@ -1,9 +1,14 @@
 # OpenFareScraper Changelog
 
 *Last updated: 2026-12-18*  
-*Current Version: v0.7.3*
+*Current Version: v0.7.4*
 
 ## Changelog
+
+### Release v0.7.4
+- Added `.github/workflows/docker-publish.yml` with gated `test` (Node.js 22, `npm ci`, typecheck, Vitest, standalone build), `smoke-test` (`GET /api/health`, startup logs, and offline Playwright `channel: 'chromium'` launch), and `publish` (`linux/amd64` and `linux/arm64` push to `thebronway/openfarescraper` on `v*.*.*` tags and `workflow_dispatch`).
+- Upgraded `.github/workflows/export-openapi.yml` to `actions/checkout@v6` and `actions/setup-node@v6` with `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1`, and added `.github/dependabot.yml` for monthly `npm`, `docker`, and `github-actions` update tracking.
+- Added Vitest regression suites in `tests/AuthAndLockout.test.ts` (timing-safe API key verification and SQLite exponential login lockout backoff) and `tests/ModalStateAndSnapshot.test.ts` (ref-counted modal scroll locking and live binary SQLite snapshot creation/download).
 
 ### Release v0.7.3
 - Added `getMaxGoogleNavigationAttempts()` and `shouldShortCircuitRemainingGoogleDates()` in `src/scraper/google/googleNavigationAttempt.ts` and wired them into `src/scraper/google/googleFlightsScraper.ts` to cap retries at 2 attempts and short-circuit remaining multi-date navigations on confirmed `homepageBounce`.

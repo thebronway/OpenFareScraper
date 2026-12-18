@@ -1,0 +1,188 @@
+name: Build & Publish Multi-Arch Docker Image
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      push:
+        description: 'Push multi-arch image to Docker Hub'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  IMAGE_NAME: thebronway/openfarescraper
+
+jobs:
+  test:
+    name: Unit Tests & Build
+    runs-on: ubuntu-latest
+    env:
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck TypeScript
+        run: npm run typecheck
+
+      - name: Run unit & regression test suite
+        run: npm test
+
+      - name: Build Next.js standalone bundle
+        run: npm run build
+
+  smoke-test:
+    name: Docker Container Health & Chromium Smoke Test
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build local linux/amd64 image for smoke test
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          tags: openfarescraper:smoke
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Boot container, verify GET /api/health, logs, and offline Chromium launch
+        run: |
+          mkdir -p /tmp/openfarescraper-smoke-data
+          docker run -d \
+            --name openfarescraper-smoke \
+            --shm-size=1gb \
+            -p 4001:4001 \
+            -v /tmp/openfarescraper-smoke-data:/app/data \
+            -e TZ=UTC \
+            openfarescraper:smoke
+
+          HEALTH_OK=0
+          for i in $(seq 1 30); do
+            STATUS=$(curl -s -o /tmp/health.json -w "%{http_code}" http://127.0.0.1:4001/api/health || true)
+            if [ "$STATUS" = "200" ]; then
+              echo "Health check passed (HTTP 200): $(cat /tmp/health.json)"
+              grep -q '"status":"ok"' /tmp/health.json
+              HEALTH_OK=1
+              break
+            fi
+            sleep 1
+          done
+
+          if [ "$HEALTH_OK" -ne 1 ]; then
+            echo "Health check failed after 30s (last HTTP status: ${STATUS:-none})"
+            docker logs openfarescraper-smoke
+            exit 1
+          fi
+
+          sleep 3
+          RUNNING=$(docker inspect -f '{{.State.Running}}' openfarescraper-smoke 2>/dev/null || echo false)
+          if [ "$RUNNING" != "true" ]; then
+            echo "Container exited unexpectedly during startup stability check."
+            docker logs openfarescraper-smoke
+            exit 1
+          fi
+
+          LOGS=$(docker logs openfarescraper-smoke 2>&1 || true)
+          if echo "$LOGS" | grep -qE "MODULE_NOT_FOUND|Cannot find module|Database migration failed"; then
+            echo "Startup error detected in container logs:"
+            echo "$LOGS"
+            exit 1
+          fi
+
+          echo "Verifying offline Playwright Chromium launch (channel: 'chromium')..."
+          docker exec -u node openfarescraper-smoke node -e "
+            const { chromium } = require('playwright');
+            (async () => {
+              const browser = await chromium.launch({
+                channel: 'chromium',
+                headless: true,
+                args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage'],
+              });
+              console.log('Chromium launched offline:', browser.version());
+              const page = await browser.newPage();
+              await page.setContent('<html><body><h1 id=\"ok\">ready</h1></body></html>');
+              const text = await page.textContent('#ok');
+              if (text !== 'ready') {
+                throw new Error('Unexpected offline page content: ' + text);
+              }
+              await browser.close();
+            })().catch((err) => {
+              console.error('Chromium smoke launch failed:', err);
+              process.exit(1);
+            });
+          "
+
+          echo "Container health, startup logs, and offline Chromium launch verified."
+
+      - name: Tear down smoke-test container
+        if: always()
+        run: |
+          docker rm -f openfarescraper-smoke || true
+          sudo rm -rf /tmp/openfarescraper-smoke-data /tmp/health.json
+
+  publish:
+    name: Multi-Arch Build & Push (amd64 & arm64)
+    needs: smoke-test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Log in to Docker Hub
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.push == true
+        uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Extract Docker metadata (tags & labels)
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ env.IMAGE_NAME }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') || inputs.push == true }}
+
+      - name: Build and push multi-architecture Docker image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: ${{ startsWith(github.ref, 'refs/tags/v') || inputs.push == true }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
