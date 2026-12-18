@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { GlobeLock, Info } from 'lucide-react';
 import Tooltip from '@/components/common/Tooltip';
+import { UPDATES_CHANGED_EVENT } from '@/components/SystemBanners';
 import type { PublicScraperSettings } from '@/types';
 import MaskedSecretInput from '../shared/MaskedSecretInput';
 import SettingsCard from '../shared/SettingsCard';
@@ -44,6 +45,7 @@ export default function OutboundProxyCard({
 
       setProxyInput('');
       onSettingsUpdated(data.settings);
+      window.dispatchEvent(new Event(UPDATES_CHANGED_EVENT));
       onNotify(
         nextProxyUrl === ''
           ? 'Outbound proxy removed — Chromium will connect directly'

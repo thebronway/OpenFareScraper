@@ -1,12 +1,10 @@
 import type { ReactNode } from 'react';
-import { cookies } from 'next/headers';
-import { redirect } from 'next/navigation';
 import SettingsForm from '@/components/settings/SettingsForm';
 import { listApiKeys } from '@/db/apiKeys';
 import { listPasskeys } from '@/db/passkeys';
 import { listAdminSessions } from '@/db/sessions';
 import { getPublicSettings } from '@/db/settings';
-import { ADMIN_COOKIE_NAME, getAdminSessionFromToken } from '@/utils/auth';
+import { requireServerAuth } from '@/services/auth/serverSession';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,11 +20,7 @@ function preloadSettingsData(sessionId: number) {
 }
 
 export default function SettingsLayout({ children }: { children: ReactNode }) {
-  const token = cookies().get(ADMIN_COOKIE_NAME)?.value;
-  const session = getAdminSessionFromToken(token);
-  if (!session) {
-    redirect('/login?next=/settings/general');
-  }
+  const session = requireServerAuth('/settings/general');
 
   const { settings, keys, sessions, passkeys, timezone } = preloadSettingsData(
     session.id

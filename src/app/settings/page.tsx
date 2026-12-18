@@ -1,13 +1,9 @@
-import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { ADMIN_COOKIE_NAME, isAdminSessionValid } from '@/utils/auth';
+import { requireServerAuth } from '@/services/auth/serverSession';
 
 export const dynamic = 'force-dynamic';
 
 export default function SettingsIndexPage() {
-  const token = cookies().get(ADMIN_COOKIE_NAME)?.value;
-  if (!isAdminSessionValid(token)) {
-    redirect('/login?next=/settings/general');
-  }
+  requireServerAuth('/settings/general');
   redirect('/settings/general');
 }

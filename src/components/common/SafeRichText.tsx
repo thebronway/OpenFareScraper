@@ -1,6 +1,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
+import { isSafeHttpUrl } from '@/utils/url';
 
 interface Props {
   text: string;
@@ -8,15 +9,6 @@ interface Props {
 
 const TOKEN_REGEX =
   /(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`|\[[^\]]+\]\(([^)]+)\))/g;
-
-function isSafeHttpUrl(rawUrl: string): boolean {
-  try {
-    const parsed = new URL(rawUrl.trim());
-    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
-  } catch {
-    return false;
-  }
-}
 
 export default function SafeRichText({ text }: Props) {
   const nodes: ReactNode[] = [];

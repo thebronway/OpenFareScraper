@@ -1,6 +1,4 @@
 import type { ReactNode } from 'react';
-import { cookies } from 'next/headers';
-import { redirect } from 'next/navigation';
 import DashboardClient from '@/components/dashboard/DashboardClient';
 import { getOverallApiKeyUsage, listApiKeys } from '@/db/apiKeys';
 import { getRecentScrapeLogs } from '@/db/logs';
@@ -8,15 +6,12 @@ import { listPasskeys } from '@/db/passkeys';
 import { getPublicSettings } from '@/db/settings';
 import { getBrowserSessionStats } from '@/scraper/browserManager';
 import { getUsageStats } from '@/scraper/rateLimiter';
-import { ADMIN_COOKIE_NAME, isAdminSessionValid } from '@/utils/auth';
+import { requireServerAuth } from '@/services/auth/serverSession';
 
 export const dynamic = 'force-dynamic';
 
 export default function DashboardLayout({ children }: { children: ReactNode }) {
-  const token = cookies().get(ADMIN_COOKIE_NAME)?.value;
-  if (!isAdminSessionValid(token)) {
-    redirect('/login?next=/dashboard');
-  }
+  requireServerAuth('/dashboard');
 
   const settings = getPublicSettings();
   const browserStats = getBrowserSessionStats();

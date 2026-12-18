@@ -4,6 +4,7 @@ import { getMigrationFailure } from '@/db/migration/state';
 import { getReleaseSyncState, saveReleaseSyncResult, type ReleaseSyncStatus } from '@/db/releaseSync';
 import { getSettings } from '@/db/settings';
 import { ENGINE_DEGRADATION_ERROR_THRESHOLD } from '@/scraper/rateLimiter';
+import { hasEncryptionKeyMismatch } from '@/services/crypto';
 import type { AnnouncementItem, DegradedEngineBannerItem, ScraperProvider, UpdateBannerStatus } from '@/types';
 import { isNewerVersion, isVersionAtMost } from '@/utils/semver';
 import packageInfo from '../../package.json';
@@ -163,6 +164,7 @@ export function buildUpdateBannerStatus(): UpdateBannerStatus {
       lastCheckedAt: null,
       announcements: [],
       degradedEngines: [],
+      encryptionKeyMismatch: hasEncryptionKeyMismatch(),
       migrationFailure,
     };
   }
@@ -233,6 +235,7 @@ export function buildUpdateBannerStatus(): UpdateBannerStatus {
     lastCheckedAt: syncState.lastCheckedAt ?? null,
     announcements,
     degradedEngines,
+    encryptionKeyMismatch: hasEncryptionKeyMismatch(),
     migrationFailure: null,
   };
 }

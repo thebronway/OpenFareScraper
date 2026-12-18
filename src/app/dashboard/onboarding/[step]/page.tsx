@@ -8,10 +8,6 @@ export default function DashboardOnboardingStepPage({
 }: {
   params: { step: string };
 }) {
-  const normalized = normalizeOnboardingStep(params.step);
-  if (!normalized) {
-    redirect('/dashboard/onboarding/welcome');
-  }
-
-  return null;
+  const normalized = normalizeOnboardingStep(params.step) ?? 'welcome';
+  redirect(`/dashboard?wizard=${normalized}`);
 }

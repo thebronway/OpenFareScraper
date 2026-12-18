@@ -3,10 +3,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Activity, AlertTriangle, ArrowUpCircle, BookOpen, Clock, Container, Database, ExternalLink, Info, X } from 'lucide-react';
+import { Activity, AlertTriangle, ArrowUpCircle, BookOpen, Clock, Container, Database, ExternalLink, Info, KeyRound, X } from 'lucide-react';
 import { isAnyModalOpen } from '@/components/common/modalState';
 import type { UpdateBannerStatus } from '@/types';
 import { getVersionUpdateSeverity } from '@/utils/semver';
+import { isSafeHttpUrl } from '@/utils/url';
 import SafeRichText from './common/SafeRichText';
 
 export const UPDATES_CHANGED_EVENT = 'openfarescraper:updates-changed';
@@ -14,16 +15,6 @@ export const UPDATES_CHANGED_EVENT = 'openfarescraper:updates-changed';
 const CHANGELOG_URL =
   'https://github.com/thebronway/OpenFareScraper/blob/main/CHANGELOG.md';
 const DOCKER_HUB_URL = 'https://hub.docker.com/r/thebronway/openfarescraper';
-
-function isSafeHttpUrl(rawUrl?: string | null): rawUrl is string {
-  if (!rawUrl) return false;
-  try {
-    const parsed = new URL(rawUrl);
-    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
-  } catch {
-    return false;
-  }
-}
 
 function areUpdateStatusesEqual(
   a: UpdateBannerStatus | null,
@@ -41,6 +32,7 @@ function areUpdateStatusesEqual(
     a.lastCheckedAt !== b.lastCheckedAt ||
     a.announcements.length !== b.announcements.length ||
     prevDegraded.length !== nextDegraded.length ||
+    Boolean(a.encryptionKeyMismatch) !== Boolean(b.encryptionKeyMismatch) ||
     (a.migrationFailure?.failedAt ?? null) !== (b.migrationFailure?.failedAt ?? null) ||
     (a.migrationFailure?.reason ?? null) !== (b.migrationFailure?.reason ?? null) ||
     (a.migrationFailure?.snapshotFilename ?? null) !==
@@ -197,12 +189,14 @@ export default function SystemBanners({ initialStatus = null }: SystemBannersPro
   const hasUpdateBanner = Boolean(status.showUpdateBanner && status.latestVersion);
   const hasAnnouncements = status.announcements.length > 0;
   const degradedEngines = status.degradedEngines ?? [];
+  const encryptionKeyMismatch = Boolean(status.encryptionKeyMismatch);
   const migrationFailure = status.migrationFailure ?? null;
 
   if (
     !hasUpdateBanner &&
     !hasAnnouncements &&
     degradedEngines.length === 0 &&
+    !encryptionKeyMismatch &&
     !migrationFailure
   ) {
     return null;
@@ -244,6 +238,39 @@ export default function SystemBanners({ initialStatus = null }: SystemBannersPro
               <span>Open Backup &amp; Data</span>
             </Link>
           </div>
+        </div>
+      )}
+
+      {/* Encryption Key Mismatch Warning Banner */}
+      {encryptionKeyMismatch && (
+        <div
+          role="alert"
+          aria-label="Encryption key mismatch warning"
+          className="rounded-lg bg-amber-950/45 border border-amber-700/70 px-4 py-3 text-amber-100 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-3"
+        >
+          <div className="flex items-start gap-3 min-w-0">
+            <KeyRound className="w-5 h-5 text-amber-400 flex-shrink-0 mt-0.5" />
+            <div className="text-xs sm:text-sm min-w-0 space-y-1">
+              <div className="font-bold text-amber-50">
+                Encryption Key Mismatch — Saved Outbound Proxy Unreadable
+              </div>
+              <p className="text-xs text-amber-200/95 leading-relaxed break-words">
+                Stored outbound proxy credentials could not be decrypted with the current <code className="px-1 py-0.5 rounded bg-black/30 border border-white/10 font-mono text-[11px]">ENCRYPTION_SECRET</code> or <code className="px-1 py-0.5 rounded bg-black/30 border border-white/10 font-mono text-[11px]">.encryption_key</code>. Restore the original encryption key or re-enter (or clear) your outbound proxy in General Settings to recover.
+              </p>
+            </div>
+          </div>
+
+          {pathname !== '/settings/general' && (
+            <div className="flex flex-wrap items-center gap-2 self-end lg:self-center flex-shrink-0">
+              <Link
+                href="/settings/general"
+                className="min-h-[44px] sm:min-h-[36px] px-3.5 py-1.5 rounded-md bg-amber-950/60 hover:bg-amber-900/75 border border-amber-700/80 text-amber-100 hover:text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+              >
+                <KeyRound className="w-3.5 h-3.5 text-amber-300" />
+                <span>Open General Settings</span>
+              </Link>
+            </div>
+          )}
         </div>
       )}
 

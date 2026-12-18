@@ -1,7 +1,7 @@
 import { db } from './index';
 import { getAuthConfig } from './authConfig';
 import { getReleaseSyncState } from './releaseSync';
-import { decryptIfEncrypted, encryptIfPlaintext } from '@/services/crypto';
+import { decryptIfEncrypted, encryptIfPlaintext, resetEncryptionKeyMismatchFlag } from '@/services/crypto';
 import type { PublicScraperSettings, ScraperRoutingMode, ScraperSettings, TimeFormat } from '@/types';
 
 export interface UpdateGuardrailsInput {
@@ -203,6 +203,10 @@ export function updateGuardrails(input: UpdateGuardrailsInput): ScraperSettings 
     encryptedProxy,
     now
   );
+
+  if (input.proxyUrl !== undefined) {
+    resetEncryptionKeyMismatchFlag();
+  }
 
   return getSettings();
 }

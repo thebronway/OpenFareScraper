@@ -1,11 +1,10 @@
 import type { Metadata } from 'next';
-import { cookies } from 'next/headers';
 import { Footer } from '@/components/Footer';
 import { Navbar } from '@/components/Navbar';
 import SystemBanners from '@/components/SystemBanners';
 import { getPublicSettings } from '@/db/settings';
 import { getUsageStats } from '@/scraper/rateLimiter';
-import { ADMIN_COOKIE_NAME, isAdminSessionValid } from '@/utils/auth';
+import { getServerAdminSession } from '@/services/auth/serverSession';
 import { buildUpdateBannerStatus } from '@/utils/updateChecker';
 import './globals.css';
 
@@ -31,8 +30,7 @@ export default function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const token = cookies().get(ADMIN_COOKIE_NAME)?.value;
-  const initialAuthenticated = isAdminSessionValid(token);
+  const initialAuthenticated = getServerAdminSession() !== null;
   const initialSettings = initialAuthenticated ? getPublicSettings() : null;
   const initialEngineUsage = initialAuthenticated
     ? {

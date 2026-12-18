@@ -34,5 +34,6 @@ export interface UpdateBannerStatus {
   lastCheckedAt: string | null;
   announcements: AnnouncementItem[];
   degradedEngines?: DegradedEngineBannerItem[];
+  encryptionKeyMismatch?: boolean;
   migrationFailure?: MigrationFailureBanner | null;
 }

@@ -12,7 +12,8 @@ import { createApiKey } from '@/db/apiKeys';
 import { setInitialAdminCredentials } from '@/db/authConfig';
 import { insertScrapeLog } from '@/db/logs';
 import { createAdminSession } from '@/db/sessions';
-import { getPublicSettings, resetGoogleCircuitBreaker, resetKayakCircuitBreaker, tripGoogleCircuitBreaker, tripKayakCircuitBreaker } from '@/db/settings';
+import { getPublicSettings, getSettings, resetGoogleCircuitBreaker, resetKayakCircuitBreaker, tripGoogleCircuitBreaker, tripKayakCircuitBreaker, updateGuardrails } from '@/db/settings';
+import { resetEncryptionKeyMismatchFlag } from '@/services/crypto';
 import { generateApiKey } from '@/utils/apiKeyAuth';
 import { ADMIN_COOKIE_NAME, hashPassword, hashSessionToken } from '@/utils/auth';
 import { buildOpenApiSpec } from '@/utils/openapi';
@@ -374,5 +375,41 @@ describe('v0.7.3 Admin Banner Engine Degradation Notice', () => {
 
     writeLog('Success', 3000);
     expect(buildUpdateBannerStatus().degradedEngines).toEqual([]);
+  });
+});
+
+describe('v0.7.5 Admin Banner Encryption Key Mismatch Notice', () => {
+  afterEach(() => {
+    db.prepare('UPDATE settings SET proxyUrl = NULL WHERE id = 1').run();
+    resetEncryptionKeyMismatchFlag();
+  });
+
+  it('surfaces encryptionKeyMismatch when stored proxyUrl fails decryption and clears after proxy recovery', () => {
+    resetEncryptionKeyMismatchFlag();
+    expect(buildUpdateBannerStatus().encryptionKeyMismatch).toBe(false);
+
+    // Store a valid-format AES-256-GCM ciphertext encrypted with a different key
+    const mismatchedCiphertext =
+      'v1:0123456789abcdef01234567:0123456789abcdef0123456789abcdef:deadbeefcafebabe';
+    db.prepare('UPDATE settings SET proxyUrl = ? WHERE id = 1').run(
+      mismatchedCiphertext
+    );
+
+    expect(buildUpdateBannerStatus().encryptionKeyMismatch).toBe(true);
+
+    // Clearing or replacing proxyUrl via updateGuardrails resets the mismatch flag
+    const current = getSettings();
+    updateGuardrails({
+      googleMinJitterMs: current.googleMinJitterMs,
+      googleMaxJitterMs: current.googleMaxJitterMs,
+      googleSettleDelayMs: current.googleSettleDelayMs,
+      googleMaxRequestsPerHour: current.googleMaxRequestsPerHour,
+      googleMaxRequestsPerDay: current.googleMaxRequestsPerDay,
+      googleCooldownMinutes: current.googleCooldownMinutes,
+      browserRecycleScrapes: current.browserRecycleScrapes,
+      proxyUrl: '',
+    });
+
+    expect(buildUpdateBannerStatus().encryptionKeyMismatch).toBe(false);
   });
 });

@@ -120,7 +120,7 @@ export function useOnboardingAutoSave({
         });
 
         if (res.status === 401) {
-          window.location.assign('/login?next=/dashboard/onboarding');
+          window.location.assign('/login?next=%2Fdashboard%3Fwizard%3Dwelcome');
           return false;
         }
 

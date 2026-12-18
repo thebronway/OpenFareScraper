@@ -1,9 +1,14 @@
 # OpenFareScraper Changelog
 
 *Last updated: 2026-12-18*  
-*Current Version: v0.7.4*
+*Current Version: v0.7.5*
 
 ## Changelog
+
+### Release v0.7.5
+- Added `src/hooks/useWizardUrlState.ts` (`parseWizardStepFromSearch`, `buildWizardUrl`, `useWizardUrlState`) and wired `?wizard=<step>` client-side URL state across `DashboardClient.tsx` and `SettingsForm.tsx`, redirecting first-run `/dashboard` visits and legacy `/dashboard/onboarding` routes to `/dashboard?wizard=<step>` (with unit tests in `tests/WizardUrlState.test.ts`).
+- Added `src/services/auth/serverSession.ts` (`getServerAdminSession`, `requireServerAuth`) across all protected server pages and layouts, consolidated `isSafeHttpUrl()` into `src/utils/url.ts`, removed the duplicate `sanitizeRedirectPath()` from `src/utils/auth.ts`, expanded `tailwind.config.js` content scanning to `./src/**/*.{js,ts,jsx,tsx,mdx}`, and added `tests/UrlAndRedirectHelpers.test.ts`.
+- Exposed `encryptionKeyMismatch` in `UpdateBannerStatus` (`src/types/updates.ts`, `src/utils/updateChecker.ts`), cleared the mismatch flag on proxy recovery in `src/db/settings.ts` and `OutboundProxyCard.tsx`, and rendered an amber recovery warning banner in `src/components/SystemBanners.tsx` (with regression tests in `tests/ApiV1AndHealth.test.ts`).
 
 ### Release v0.7.4
 - Added `.github/workflows/docker-publish.yml` with gated `test` (Node.js 22, `npm ci`, typecheck, Vitest, standalone build), `smoke-test` (`GET /api/health`, startup logs, and offline Playwright `channel: 'chromium'` launch), and `publish` (`linux/amd64` and `linux/arm64` push to `thebronway/openfarescraper` on `v*.*.*` tags and `workflow_dispatch`).

@@ -6,6 +6,7 @@ import FloatingToast from '@/components/common/FloatingToast';
 import { SETTINGS_UPDATED_EVENT } from '@/components/Navbar';
 import OnboardingModal from '@/components/onboarding/OnboardingModal';
 import { useToast } from '@/hooks/useToast';
+import { useWizardUrlState } from '@/hooks/useWizardUrlState';
 import type { AdminPasskeyRecord, AdminSessionRecord, ApiKeyRecord, PublicScraperSettings } from '@/types';
 import DataTab from './DataTab';
 import GeneralTab from './GeneralTab';
@@ -39,7 +40,13 @@ export default function SettingsForm({
   const [sessions, setSessions] = useState<AdminSessionRecord[]>(initialSessions);
   const [passkeys, setPasskeys] = useState<AdminPasskeyRecord[]>(initialPasskeys);
   const [activeTab, setActiveTab] = useState<SettingsTabId>(resolvedTab);
-  const [showSetupWizard, setShowSetupWizard] = useState(false);
+  const {
+    isOpen: showSetupWizard,
+    activeStepId: wizardStepId,
+    openWizard,
+    setWizardStep,
+    closeWizard,
+  } = useWizardUrlState();
   const {
     toast,
     showToast,
@@ -154,7 +161,7 @@ export default function SettingsForm({
             settings={settings}
             timezone={timezone}
             onSettingsUpdated={handleSettingsUpdated}
-            onLaunchSetupWizard={() => setShowSetupWizard(true)}
+            onLaunchSetupWizard={() => openWizard('welcome')}
             onNotify={showToast}
           />
         )}
@@ -205,6 +212,7 @@ export default function SettingsForm({
       <OnboardingModal
         isOpen={showSetupWizard}
         launchContext="settings"
+        activeStepId={wizardStepId}
         settings={settings}
         timezone={timezone}
         keys={keys}
@@ -212,17 +220,18 @@ export default function SettingsForm({
         onRefreshKeys={refreshKeys}
         onPasskeysUpdated={setPasskeys}
         onSettingsUpdated={handleSettingsUpdated}
+        onStepChange={setWizardStep}
         onNavigateToSettingsTab={(tab) => {
-          setShowSetupWizard(false);
+          closeWizard();
           handleTabChange(tab);
         }}
         onDismiss={(updated) => {
           if (updated) handleSettingsUpdated(updated);
-          setShowSetupWizard(false);
+          closeWizard();
         }}
         onComplete={(updated) => {
           if (updated) handleSettingsUpdated(updated);
-          setShowSetupWizard(false);
+          closeWizard();
         }}
       />
 

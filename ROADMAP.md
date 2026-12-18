@@ -1,29 +1,10 @@
 # OpenFareScraper Roadmap
 
 *Last updated: 2026-12-18*  
-*Current Version: v0.7.4*
+*Current Version: v0.7.5*
 
 ## Overview
 Tracks planned features, improvements, and technical debt for OpenFareScraper.
-
-### Release v0.7.5: Shared Setup Wizard URL State, Centralized Server Auth & Encryption Mismatch Banner
-*Eliminates duplicated server-auth and URL-validation logic, standardizes onboarding navigation onto `?wizard=<step>`, and surfaces encryption key mismatches to administrators.*
-
-- **Shared `?wizard=<step>` Setup Wizard URL State**
-  - *Problem:* OpenFareScraper drives onboarding through nested dashboard routes on the Dashboard and a local React boolean in Settings, causing inconsistent URL behavior and divergence from FlightSentry's `?wizard=<step>` pattern.
-  - *Proposed Solution:*
-    1. Adopt a shared client-side `?wizard=<step>` URL-state hook across both `/dashboard` and `/settings/[tab]` so the setup wizard persists across refreshes and supports browser Back/Forward without triggering server layout re-fetches.
-    2. Redirect first-run dashboard visits and legacy onboarding paths to `/dashboard?wizard=<step>`, backed by unit tests for the URL-state helper.
-
-- **Centralized Server Auth Guard, Deduplicated Helpers & Tailwind Scan Alignment**
-  - *Problem:* Protected server pages duplicate raw session-cookie reads and login redirects; redirect-path sanitization and safe HTTP URL checks are duplicated across multiple modules; and Tailwind content globs scan a narrower subset of the source tree than FlightSentry.
-  - *Proposed Solution:*
-    1. Introduce a shared server-side session guard for all protected pages, consolidate redirect and HTTP URL validation into single-source utilities, and expand Tailwind scanning to cover the full source tree.
-
-- **Encryption Key Mismatch Recovery Banner**
-  - *Problem:* When stored outbound proxy credentials fail to decrypt (for example after a container migration with a different encryption key), the backend detects the mismatch, but the Admin Console does not surface a visible warning banner to operators.
-  - *Proposed Solution:*
-    1. Expose encryption key mismatch status in the admin banner telemetry payload and render an amber recovery warning banner in the Admin Console whenever a decryption mismatch is detected.
 
 ### Release v0.7.6: Spec-Driven `/api-docs` & Consolidated Domain Data-Access Layer
 *Removes the hardcoded API documentation duplication and aligns database access modules with FlightSentry's standardized domain-object pattern.*

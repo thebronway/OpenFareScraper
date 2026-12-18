@@ -1,7 +1,6 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useParams, usePathname } from 'next/navigation';
 import { RefreshCw } from 'lucide-react';
 import { ApiUsageCard } from '@/components/ApiUsageCard';
 import { isAnyModalOpen } from '@/components/common/modalState';
@@ -11,8 +10,8 @@ import { parseScrapeLogToFormPreset, type LiveTestScrapePreset } from '@/compone
 import { SETTINGS_UPDATED_EVENT } from '@/components/Navbar';
 import OnboardingModal from '@/components/onboarding/OnboardingModal';
 import { UPDATES_CHANGED_EVENT } from '@/components/SystemBanners';
-import { normalizeOnboardingStep, type OnboardingStepId } from '@/components/onboarding/types';
 import { ScrapeLogsCard } from '@/components/ScrapeLogsCard';
+import { useWizardUrlState } from '@/hooks/useWizardUrlState';
 import type { AdminPasskeyRecord, ApiKeyRecord, DualEngineUsageStats, OverallApiKeyUsage, PublicScraperSettings, ScrapeLogEntry } from '@/types';
 import { areApiKeyListsEqual, areBrowserStatsEqual, areDualEngineUsageEqual, areOverallUsageEqual, arePublicSettingsEqual, areScrapeLogsEqual } from '@/utils/telemetryDiff';
 
@@ -40,10 +39,12 @@ export default function DashboardClient({
   initialPasskeys,
   timezone,
 }: DashboardClientProps) {
-  const pathname = usePathname();
-  const params = useParams<{ step?: string }>();
-  const isOnboardingRoute = pathname.startsWith('/dashboard/onboarding');
-  const routeStep = normalizeOnboardingStep(params?.step) ?? 'welcome';
+  const {
+    isOpen: onboardingOpen,
+    activeStepId: activeOnboardingStep,
+    setWizardStep: handleOnboardingStepChange,
+    closeWizard,
+  } = useWizardUrlState();
 
   const [settings, setSettings] = useState<PublicScraperSettings>(initialSettings);
   const [browserStats, setBrowserStats] = useState(initialBrowserStats);
@@ -56,9 +57,6 @@ export default function DashboardClient({
   );
   const [keys, setKeys] = useState<ApiKeyRecord[]>(initialKeys);
   const [passkeys, setPasskeys] = useState<AdminPasskeyRecord[]>(initialPasskeys);
-  const [onboardingOpen, setOnboardingOpen] = useState(isOnboardingRoute);
-  const [activeOnboardingStep, setActiveOnboardingStep] =
-    useState<OnboardingStepId>(routeStep);
   const [refreshing, setRefreshing] = useState(false);
   const testScrapeRef = useRef<HTMLElement>(null);
   const [testScrapePreset, setTestScrapePreset] = useState<{
@@ -77,30 +75,6 @@ export default function DashboardClient({
         block: 'start',
       });
     });
-  }, []);
-
-  useEffect(() => {
-    setOnboardingOpen(isOnboardingRoute);
-    if (isOnboardingRoute) {
-      setActiveOnboardingStep(routeStep);
-    }
-  }, [isOnboardingRoute, routeStep]);
-
-  useEffect(() => {
-    const handlePopState = () => {
-      const path = window.location.pathname;
-      if (path.startsWith('/dashboard/onboarding')) {
-        const segments = path.split('/').filter(Boolean);
-        const stepSegment = segments[2] ?? null;
-        setActiveOnboardingStep(normalizeOnboardingStep(stepSegment) ?? 'welcome');
-        setOnboardingOpen(true);
-      } else {
-        setOnboardingOpen(false);
-      }
-    };
-
-    window.addEventListener('popstate', handlePopState);
-    return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
   const refreshDashboardData = useCallback(async (silent = false) => {
@@ -236,28 +210,15 @@ export default function DashboardClient({
     }
   }, []);
 
-  const handleOnboardingStepChange = useCallback((stepId: OnboardingStepId) => {
-    setActiveOnboardingStep(stepId);
-    if (typeof window !== 'undefined') {
-      window.history.pushState(null, '', `/dashboard/onboarding/${stepId}`);
-    }
-  }, []);
-
   const handleOnboardingFinish = useCallback(
     async (updatedSettings?: PublicScraperSettings) => {
       if (updatedSettings) {
         handleSettingsUpdated(updatedSettings);
       }
-      setOnboardingOpen(false);
-      if (
-        typeof window !== 'undefined' &&
-        window.location.pathname.startsWith('/dashboard/onboarding')
-      ) {
-        window.history.pushState(null, '', '/dashboard');
-      }
+      closeWizard();
       await refreshDashboardData();
     },
-    [handleSettingsUpdated, refreshDashboardData]
+    [closeWizard, handleSettingsUpdated, refreshDashboardData]
   );
 
   return (
