@@ -7,17 +7,16 @@ import { NextRequest } from 'next/server';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DELETE as deleteSnapshotRoute, GET as downloadSnapshotRoute } from '@/app/api/admin/backup/snapshots/[filename]/route';
 import { GET as listSnapshotsRoute } from '@/app/api/admin/backup/snapshots/route';
-import { setInitialAdminCredentials } from '@/db/authConfig';
+import { authDb } from '@/db/auth';
 import { initializeDatabase } from '@/db/init';
 import { capturePreMigrationSnapshot } from '@/db/migration';
-import { createAdminSession } from '@/db/sessions';
 import { ADMIN_COOKIE_NAME, hashPassword, hashSessionToken } from '@/utils/auth';
 
 function mintAdminSessionToken(): string {
   const { passwordHash, passwordSalt } = hashPassword('VitestStrongPass123!');
-  setInitialAdminCredentials('admin', passwordHash, passwordSalt);
+  authDb.setInitialCredentials('admin', passwordHash, passwordSalt);
   const rawToken = crypto.randomBytes(32).toString('hex');
-  createAdminSession({
+  authDb.createSession({
     tokenHash: hashSessionToken(rawToken),
     username: 'admin',
     deviceLabel: 'Vitest',

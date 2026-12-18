@@ -1,9 +1,13 @@
 # OpenFareScraper Changelog
 
 *Last updated: 2026-12-18*  
-*Current Version: v0.7.5*
+*Current Version: v0.7.6*
 
 ## Changelog
+
+### Release v0.7.6
+- Added `src/components/apiDocs/specToEndpoints.ts` and updated `src/app/api-docs/page.tsx`, `ApiReferenceViewer.tsx`, `EndpointTryConsole.tsx`, and `src/utils/openapi.ts` to derive `/api-docs` endpoints, fields, and dynamic example payloads directly from `buildOpenApiSpec()` on the server, removing the hardcoded duplicate catalog and `__FUTURE_DATE__` hack (with unit tests in `tests/ApiDocsSpec.test.ts`).
+- Consolidated database access into standardized domain data-access objects (`authDb` in `src/db/auth.ts`, `settingsDb`, `apiKeysDb`, `logsDb`, `releaseSyncDb`), updated all API routes, pages, scrapers, services, utilities, and tests to consume them, and removed the split `authConfig.ts`, `sessions.ts`, `passkeys.ts`, and `loginAttempts.ts` files.
 
 ### Release v0.7.5
 - Added `src/hooks/useWizardUrlState.ts` (`parseWizardStepFromSearch`, `buildWizardUrl`, `useWizardUrlState`) and wired `?wizard=<step>` client-side URL state across `DashboardClient.tsx` and `SettingsForm.tsx`, redirecting first-run `/dashboard` visits and legacy `/dashboard/onboarding` routes to `/dashboard?wizard=<step>` (with unit tests in `tests/WizardUrlState.test.ts`).

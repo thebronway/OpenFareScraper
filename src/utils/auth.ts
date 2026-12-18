@@ -1,8 +1,6 @@
 import crypto from 'crypto';
 import type { NextRequest, NextResponse } from 'next/server';
-import { getAuthConfig } from '@/db/authConfig';
-import { checkLoginLockout, clearLoginFailures as clearDbLoginFailures, recordLoginFailure } from '@/db/loginAttempts';
-import { createAdminSession, findActiveSessionByHash, revokeAdminSessionByHash, touchAdminSession } from '@/db/sessions';
+import { authDb } from '@/db/auth';
 import { resolveClientIp, resolveRequestOrigin } from '@/services/auth/proxyHeaders';
 
 export const ADMIN_COOKIE_NAME = 'ofs_admin_session';
@@ -63,11 +61,11 @@ export function getAdminSessionFromToken(token: string | undefined): {
   username: string;
 } | null {
   if (!token || token.length < 32) return null;
-  const auth = getAuthConfig();
+  const auth = authDb.getConfig();
   if (!auth.passwordHash) return null;
 
   const tokenHash = hashSessionToken(token);
-  const session = findActiveSessionByHash(tokenHash);
+  const session = authDb.findActiveSessionByHash(tokenHash);
   if (!session) return null;
 
   const lastActiveMs = Date.parse(session.lastActiveAt);
@@ -75,7 +73,7 @@ export function getAdminSessionFromToken(token: string | undefined): {
     Number.isNaN(lastActiveMs) ||
     Date.now() - lastActiveMs >= SESSION_TOUCH_INTERVAL_MS
   ) {
-    touchAdminSession(session.id);
+    authDb.touchSession(session.id);
   }
 
   return { id: session.id, username: session.username };
@@ -101,7 +99,7 @@ export function createAndAttachAdminSession(
   req: NextRequest,
   username: string
 ): number {
-  const auth = getAuthConfig();
+  const auth = authDb.getConfig();
   const ttlDays = Math.max(1, auth.sessionDurationDays || 30);
   const rawToken = crypto.randomBytes(32).toString('hex');
   const tokenHash = hashSessionToken(rawToken);
@@ -109,7 +107,7 @@ export function createAndAttachAdminSession(
   const deviceLabel = parseDeviceLabel(userAgent);
   const ipAddress = getClientIp(req);
 
-  const { id } = createAdminSession({
+  const { id } = authDb.createSession({
     tokenHash,
     username,
     deviceLabel,
@@ -138,7 +136,7 @@ export function createAndAttachAdminSession(
 export function revokeAdminSessionFromRequest(req: NextRequest): void {
   const token = req.cookies.get(ADMIN_COOKIE_NAME)?.value;
   if (!token) return;
-  revokeAdminSessionByHash(hashSessionToken(token));
+  authDb.revokeSessionByHash(hashSessionToken(token));
 }
 
 export function clearSessionCookie(res: NextResponse): void {
@@ -160,13 +158,13 @@ export function checkLoginRateLimit(ip: string): {
   allowed: boolean;
   retryAfterSeconds: number;
 } {
-  return checkLoginLockout(ip);
+  return authDb.checkLoginLockout(ip);
 }
 
 export function recordFailedLogin(ip: string): void {
-  recordLoginFailure(ip);
+  authDb.recordLoginFailure(ip);
 }
 
 export function clearLoginFailures(ip: string): void {
-  clearDbLoginFailures(ip);
+  authDb.clearLoginFailures(ip);
 }

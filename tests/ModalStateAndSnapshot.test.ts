@@ -5,17 +5,16 @@ import { NextRequest } from 'next/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GET as downloadLiveSqliteSnapshotRoute } from '@/app/api/admin/backup/sqlite/route';
 import { acquireModalLock, getOpenModalCount, isAnyModalOpen, releaseModalLock, resetModalLockState, subscribeModalState } from '@/components/common/modalState';
-import { setInitialAdminCredentials } from '@/db/authConfig';
-import { createAdminSession } from '@/db/sessions';
+import { authDb } from '@/db/auth';
 import { createSqliteSnapshotFile } from '@/services/backup/exportBackup';
 import { ADMIN_COOKIE_NAME, hashPassword, hashSessionToken } from '@/utils/auth';
 import packageInfo from '../package.json';
 
 function mintAdminSessionToken(): string {
   const { passwordHash, passwordSalt } = hashPassword('VitestStrongPass123!');
-  setInitialAdminCredentials('admin', passwordHash, passwordSalt);
+  authDb.setInitialCredentials('admin', passwordHash, passwordSalt);
   const rawToken = crypto.randomBytes(32).toString('hex');
-  createAdminSession({
+  authDb.createSession({
     tokenHash: hashSessionToken(rawToken),
     username: 'admin',
     deviceLabel: 'Vitest',

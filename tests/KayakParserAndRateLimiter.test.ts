@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { resetGoogleCircuitBreaker, resetKayakCircuitBreaker, tripGoogleCircuitBreaker, tripKayakCircuitBreaker } from '@/db/settings';
+import { settingsDb } from '@/db/settings';
 import { applyScrapeFilters } from '@/scraper/itineraryFilter';
 import { formatKayakDuration, normalizeKayakTimestamp } from '@/scraper/kayak/kayakLegResolver';
 import { parseKayakPollPayloads } from '@/scraper/kayak/kayakPollParser';
@@ -348,12 +348,12 @@ describe('v0.6.4 KAYAK Poll Parser & 2-Layer Deduplication', () => {
 
 describe('v0.6.4 Independent Google vs. KAYAK Rate Limiter & Circuit Breakers', () => {
   afterEach(() => {
-    resetGoogleCircuitBreaker();
-    resetKayakCircuitBreaker();
+    settingsDb.resetGoogleCircuitBreaker();
+    settingsDb.resetKayakCircuitBreaker();
   });
 
   it('isolates Google circuit breaker cooldown from KAYAK allowance and vice versa', () => {
-    tripGoogleCircuitBreaker('Google 429 test');
+    settingsDb.tripGoogleCircuitBreaker('Google 429 test');
 
     const googleCheck = checkPreScrapeAllowance('google');
     const kayakCheck = checkPreScrapeAllowance('kayak');
@@ -363,8 +363,8 @@ describe('v0.6.4 Independent Google vs. KAYAK Rate Limiter & Circuit Breakers', 
     expect(googleCheck.retryAfter).not.toBeNull();
     expect(kayakCheck.allowed).toBe(true);
 
-    resetGoogleCircuitBreaker();
-    tripKayakCircuitBreaker('KAYAK sitecaptcha test');
+    settingsDb.resetGoogleCircuitBreaker();
+    settingsDb.tripKayakCircuitBreaker('KAYAK sitecaptcha test');
 
     expect(checkPreScrapeAllowance('google').allowed).toBe(true);
     const kayakBlocked = checkPreScrapeAllowance('kayak');

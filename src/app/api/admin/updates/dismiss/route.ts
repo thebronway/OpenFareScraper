@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { dismissAnnouncementBanner, dismissUpdateBanner } from '@/db/releaseSync';
+import { releaseSyncDb } from '@/db/releaseSync';
 import { noStoreJson, requireAdminAuth } from '@/services/auth/apiGuard';
 import { buildUpdateBannerStatus } from '@/utils/updateChecker';
 import { dismissUpdateSchema } from '@/utils/validation';
@@ -29,9 +29,9 @@ export async function POST(req: NextRequest) {
   }
 
   if (parsed.data.type === 'update') {
-    dismissUpdateBanner(parsed.data.version, parsed.data.mode);
+    releaseSyncDb.dismissUpdate(parsed.data.version, parsed.data.mode);
   } else {
-    dismissAnnouncementBanner(parsed.data.id);
+    releaseSyncDb.dismissAnnouncement(parsed.data.id);
   }
 
   return noStoreJson(buildUpdateBannerStatus());

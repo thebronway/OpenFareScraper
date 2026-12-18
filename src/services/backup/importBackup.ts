@@ -1,5 +1,5 @@
 import { db } from '@/db';
-import { pruneScrapeLogs } from '@/db/logs';
+import { logsDb } from '@/db/logs';
 import { encryptIfPlaintext } from '@/services/crypto';
 import { isValidSafeProxyUrl } from '@/utils/ssrfValidation';
 import type { BackupImportSummary } from './types';
@@ -455,7 +455,7 @@ export function importBackupJson(rawPayload: unknown): BackupImportSummary {
       }
 
       if (summary.scrapeLogsImported > 0) {
-        pruneScrapeLogs();
+        logsDb.prune();
       }
     }
   });

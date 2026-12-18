@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getConsecutiveErrorCount } from '@/db/logs';
+import { logsDb } from '@/db/logs';
 import { getMigrationFailure } from '@/db/migration/state';
-import { getPublicSettings } from '@/db/settings';
+import { settingsDb } from '@/db/settings';
 import { getQueueDepth } from '@/scraper/queueManager';
 import { checkPreScrapeAllowance, ENGINE_DEGRADATION_ERROR_THRESHOLD, type RateCheckResult } from '@/scraper/rateLimiter';
 import type { EngineHealthTelemetry, HealthResponse } from '@/types';
@@ -109,7 +109,7 @@ export async function GET(req: NextRequest) {
   // Trigger non-blocking 24-hour GitHub sync if stale
   void syncUpdatesFromGitHub(false).catch(() => null);
 
-  const settings = getPublicSettings();
+  const settings = settingsDb.getPublic();
   const googleAllowance = checkPreScrapeAllowance('google');
   const kayakAllowance = checkPreScrapeAllowance('kayak');
   const queueDepth = getQueueDepth();
@@ -122,7 +122,7 @@ export async function GET(req: NextRequest) {
     settings.googleCircuitBreakerUntil,
     settings.googleCircuitBreakerReason,
     googleAllowance,
-    getConsecutiveErrorCount('google')
+    logsDb.getConsecutiveErrorCount('google')
   );
   const kayakHealth = buildEngineHealth(
     isPaused,
@@ -130,7 +130,7 @@ export async function GET(req: NextRequest) {
     settings.kayakCircuitBreakerUntil,
     settings.kayakCircuitBreakerReason,
     kayakAllowance,
-    getConsecutiveErrorCount('kayak')
+    logsDb.getConsecutiveErrorCount('kayak')
   );
 
   const routingMode = settings.scraperRoutingMode;

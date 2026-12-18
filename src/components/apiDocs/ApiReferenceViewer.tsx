@@ -10,247 +10,15 @@ import type { ApiEndpointDoc } from './types';
 
 interface Props {
   specVersion: string;
+  endpoints: ApiEndpointDoc[];
 }
 
-const ENDPOINTS: ApiEndpointDoc[] = [
-  {
-    id: 'health',
-    tag: 'System',
-    method: 'GET',
-    path: '/api/v1/health',
-    summary:
-      'Get dual-engine liveness, pacing, update/announcement notices & per-engine quota telemetry',
-    description:
-      'Returns service liveness, version metadata, active routingMode and googleFailbackToKayak policy, configured per-engine pacing (pacing.google / pacing.kayak), independent engine states and quotas (engines.google / engines.kayak), GitHub update availability, active announcements, and FIFO queue depth. Poll this endpoint before dispatching scrapes so companion apps know engine health and expected jitter.',
-    parameters: [],
-    responseCodes: [
-      { status: 200, description: 'Telemetry returned' },
-      { status: 401, description: 'Unauthorized' },
-      { status: 500, description: 'Runtime error' },
-    ],
-  },
-  {
-    id: 'scrape',
-    tag: 'Scraper',
-    method: 'POST',
-    path: '/api/v1/scrape',
-    summary: 'Execute a one-way or round-trip dual-engine flight scrape query (Google Flights & KAYAK)',
-    description:
-      'Routes one-way and round-trip requests across Google Flights and KAYAK using the configured routing mode (or explicit provider override) inside the serial FIFO Chromium queue. Supports 1–8 origin/destination airports, one-way flexible date windows up to ±3 days (7-calendar-day span) or exact round-trip departureDate + returnDate pairs, 1–9 passengers, carry-on/checked bag filters, automatic Google-to-KAYAK capability/cooldown failback, machine-readable meta.degradedFilters reporting, per-engine pacing (0ms cross-engine wait), 2-layer deduplication preserving codeshares[], and per-person price normalization.',
-    parameters: [],
-    bodyFields: [
-      {
-        name: 'origin',
-        type: 'string | string[]',
-        required: true,
-        description:
-          'Single 3-letter IATA airport code (e.g. "DCA") or array of 1–8 unique IATA codes (e.g. ["DCA", "IAD", "BWI"]).',
-      },
-      {
-        name: 'destination',
-        type: 'string | string[]',
-        required: true,
-        description:
-          'Single 3-letter IATA airport code (e.g. "LAX") or array of 1–8 unique IATA codes.',
-      },
-      {
-        name: 'departureDate',
-        type: 'YYYY-MM-DD',
-        required: false,
-        description:
-          'Single departure date in ISO 8601 format (required for round-trip queries and for one-way queries unless departureDates[] is supplied).',
-      },
-      {
-        name: 'departureDates',
-        type: 'YYYY-MM-DD[]',
-        required: false,
-        description:
-          'One-way flexible date set: 1–7 dates within a maximum 7-calendar-day (±3 day) span (1 single KAYAK navigation). Round-trip queries require a single exact departureDate.',
-      },
-      {
-        name: 'departureFlexDays',
-        type: '0 | 1 | 2 | 3',
-        required: false,
-        description:
-          'Optional one-way shorthand that expands a single anchor departureDate by ±1, ±2, or ±3 days (3, 5, or 7 dates).',
-      },
-      {
-        name: 'returnDate',
-        type: 'YYYY-MM-DD',
-        required: false,
-        description:
-          'Optional exact return date (on or after exact departureDate) to execute a round-trip query and populate returnSlice on paired itineraries.',
-      },
-      {
-        name: 'cabinClass',
-        type: 'string',
-        required: false,
-        defaultLabel: '"economy"',
-        description: '"economy" | "premium_economy" | "business" | "first"',
-      },
-      {
-        name: 'fareTier',
-        type: 'string',
-        required: false,
-        defaultLabel: '"Standard"',
-        description:
-          '"Standard" (Economy exclude Basic with automatic KAYAK failback when unsupported) or "Basic".',
-      },
-      {
-        name: 'currency',
-        type: 'string',
-        required: false,
-        defaultLabel: '"USD"',
-        description: '3-letter ISO 4217 currency code passed to the active engine(s).',
-      },
-      {
-        name: 'passengers',
-        type: 'integer',
-        required: false,
-        defaultLabel: '1',
-        description:
-          'Adult passenger count (1–9). Returned price is always normalized per person; totalPrice exposes perPerson × passengers.',
-      },
-      {
-        name: 'carryOnBags',
-        type: 'integer',
-        required: false,
-        defaultLabel: '0',
-        description:
-          'Carry-on bags per passenger (0–1). Automatically fails back to KAYAK if unavailable on Google Flights.',
-      },
-      {
-        name: 'checkedBags',
-        type: 'integer',
-        required: false,
-        defaultLabel: '0',
-        description:
-          'Checked bags per passenger (0–2). Automatically fails back to KAYAK if unavailable on Google Flights.',
-      },
-      {
-        name: 'provider',
-        type: 'string',
-        required: false,
-        description:
-          'Optional per-request engine override: "google" or "kayak" (bypasses default routingMode).',
-      },
-      {
-        name: 'maxStops',
-        type: 'integer',
-        required: false,
-        description: 'Maximum allowed connection stops (0 = nonstop only, up to 3).',
-      },
-      {
-        name: 'airline',
-        type: 'string',
-        required: false,
-        description: '2-character IATA carrier code filter (e.g. "UA", "DL").',
-      },
-      {
-        name: 'flightNumber',
-        type: 'string',
-        required: false,
-        description:
-          'Single flight number ("687" or "UA687") or comma-separated multi-leg list ("UA219,UA1283").',
-      },
-      {
-        name: 'legs',
-        type: 'ScrapeLegInput[]',
-        required: false,
-        description:
-          'Array of 2–4 contiguous connecting outbound segments (takes precedence over airline and flightNumber).',
-      },
-      {
-        name: 'returnAirline',
-        type: 'string',
-        required: false,
-        description:
-          'Optional 2-character IATA carrier code filter for the return slice (requires returnDate).',
-      },
-      {
-        name: 'returnFlightNumber',
-        type: 'string',
-        required: false,
-        description:
-          'Optional single or comma-separated flight number filter for the return slice (requires returnDate).',
-      },
-      {
-        name: 'returnLegs',
-        type: 'ScrapeLegInput[]',
-        required: false,
-        description:
-          'Optional array of 2–4 contiguous connecting return segments from destination -> origin (requires returnDate).',
-      },
-      {
-        name: 'includedAirlines',
-        type: 'string[]',
-        required: false,
-        description: 'Allowlist of up to 20 2-character IATA carrier codes.',
-      },
-      {
-        name: 'excludedAirlines',
-        type: 'string[]',
-        required: false,
-        description: 'Denylist of up to 20 2-character IATA carrier codes.',
-      },
-      {
-        name: 'includeRaw',
-        type: 'boolean',
-        required: false,
-        defaultLabel: 'false',
-        description:
-          'Include up to 51,200 bytes of raw upstream payload (Google GetShoppingResults / ds:1 or KAYAK /flights/poll) in meta.rawPayload.',
-      },
-    ],
-    exampleBody: JSON.stringify(
-      {
-        origin: 'DCA',
-        destination: 'LAX',
-        departureDate: '__FUTURE_DATE__',
-        cabinClass: 'economy',
-        fareTier: 'Standard',
-        currency: 'USD',
-        passengers: 1,
-        carryOnBags: 0,
-        checkedBags: 0,
-      },
-      null,
-      2
-    ),
-    responseCodes: [
-      { status: 200, description: 'Success or SoldOut' },
-      { status: 400, description: 'Zod validation error' },
-      { status: 401, description: 'Unauthorized' },
-      { status: 429, description: 'RateLimited (Quota or Cooldown)' },
-      { status: 502, description: 'Upstream provider block or navigation error' },
-      { status: 503, description: 'Global Pause active' },
-    ],
-  },
-  {
-    id: 'openapi-spec',
-    tag: 'System',
-    method: 'GET',
-    path: '/api/v1/openapi.json',
-    summary: 'Get machine-readable OpenAPI 3.1 specification',
-    description:
-      'Returns the OpenAPI 3.1.0 JSON document describing all authenticated /api/v1/* endpoints and request schemas.',
-    parameters: [],
-    responseCodes: [
-      { status: 200, description: 'OpenAPI 3.1 JSON document' },
-      { status: 401, description: 'Unauthorized' },
-    ],
-  },
-];
-
-const TAG_FILTERS = ['All', 'Scraper', 'System'] as const;
-
-export default function ApiReferenceViewer({ specVersion }: Props) {
+export default function ApiReferenceViewer({ specVersion, endpoints }: Props) {
   const [apiKey, setApiKey] = useState('');
   const [authHeaderMode, setAuthHeaderMode] = useState<'bearer' | 'x-api-key'>(
     'bearer'
   );
-  const [selectedTag, setSelectedTag] =
-    useState<(typeof TAG_FILTERS)[number]>('All');
+  const [selectedTag, setSelectedTag] = useState<string>('All');
   const [searchQuery, setSearchQuery] = useState('');
   const [baseUrl, setBaseUrl] = useState('http://localhost:4001');
 
@@ -260,9 +28,14 @@ export default function ApiReferenceViewer({ specVersion }: Props) {
     }
   }, []);
 
+  const tagFilters = useMemo(() => {
+    const uniqueTags = Array.from(new Set(endpoints.map((ep) => ep.tag)));
+    return ['All', ...uniqueTags];
+  }, [endpoints]);
+
   const filteredEndpoints = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return ENDPOINTS.filter((ep) => {
+    return endpoints.filter((ep) => {
       if (selectedTag !== 'All' && ep.tag !== selectedTag) {
         return false;
       }
@@ -274,7 +47,7 @@ export default function ApiReferenceViewer({ specVersion }: Props) {
         ep.method.toLowerCase().includes(q)
       );
     });
-  }, [searchQuery, selectedTag]);
+  }, [endpoints, searchQuery, selectedTag]);
 
   return (
     <div className="space-y-6">
@@ -342,7 +115,7 @@ export default function ApiReferenceViewer({ specVersion }: Props) {
 
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-1.5">
-          {TAG_FILTERS.map((tag) => {
+          {tagFilters.map((tag) => {
             const active = selectedTag === tag;
             return (
               <button

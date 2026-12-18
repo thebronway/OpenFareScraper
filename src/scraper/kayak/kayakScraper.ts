@@ -1,7 +1,7 @@
 import type { Page, Response } from 'playwright';
-import { insertScrapeLog } from '@/db/logs';
+import { logsDb } from '@/db/logs';
 import { isMigrationFailed } from '@/db/migration/state';
-import { getSettings } from '@/db/settings';
+import { settingsDb } from '@/db/settings';
 import type { RouteItinerary, ScrapeDegradedFilter, ScrapeExecutionResult, ScrapeRequest, ScrapeResponse } from '@/types';
 import { formatLocationDisplay } from '@/utils/coLocations';
 import { openIsolatedKayakPage, recordBrowserScrape } from '../browserManager';
@@ -294,7 +294,7 @@ export async function runKayakScrape(
     };
 
     if (!isMigrationFailed()) {
-      insertScrapeLog({
+      logsDb.insert({
         apiKeyId,
         provider: 'kayak',
         route: routeLabel,
@@ -320,7 +320,7 @@ export async function runKayakScrape(
     return { httpStatus, response };
   }
 
-  const settings = getSettings();
+  const settings = settingsDb.get();
   const enabledTiers = getEnabledKayakTiers({
     allowMajorOtas: Boolean(settings.kayakAllowMajorOtas),
     allowOtherOtas: Boolean(settings.kayakAllowOtherOtas),
@@ -401,7 +401,7 @@ export async function runKayakScrape(
           },
         };
 
-        insertScrapeLog({
+        logsDb.insert({
           apiKeyId,
           provider: 'kayak',
           route: routeLabel,
@@ -469,7 +469,7 @@ export async function runKayakScrape(
         },
       };
 
-      insertScrapeLog({
+      logsDb.insert({
         apiKeyId,
         provider: 'kayak',
         route: routeLabel,
@@ -526,7 +526,7 @@ export async function runKayakScrape(
       },
     };
 
-    insertScrapeLog({
+    logsDb.insert({
       apiKeyId,
       provider: 'kayak',
       route: routeLabel,
@@ -584,7 +584,7 @@ export async function runKayakScrape(
       },
     };
 
-    insertScrapeLog({
+    logsDb.insert({
       apiKeyId,
       provider: 'kayak',
       route: routeLabel,

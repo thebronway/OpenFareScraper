@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Check, Copy, Loader2, Play, Terminal } from 'lucide-react';
 import type { ApiEndpointDoc } from './types';
 
@@ -34,15 +34,6 @@ export default function EndpointTryConsole({
     retryAfter: string | null;
     body: string;
   } | null>(null);
-
-  useEffect(() => {
-    if (endpoint.exampleBody && endpoint.exampleBody.includes('__FUTURE_DATE__')) {
-      const futureDate = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)
-        .toISOString()
-        .slice(0, 10);
-      setBodyText(endpoint.exampleBody.replace('__FUTURE_DATE__', futureDate));
-    }
-  }, [endpoint.exampleBody]);
 
   const resolvedUrl = useMemo(() => {
     let resolvedPath = endpoint.path;

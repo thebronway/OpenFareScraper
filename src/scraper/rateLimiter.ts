@@ -1,7 +1,7 @@
 import type { Page } from 'playwright';
-import { getConsecutiveErrorCount, getRollingUsageCounts } from '@/db/logs';
+import { logsDb } from '@/db/logs';
 import { getMigrationFailure } from '@/db/migration/state';
-import { getSettings, tripGoogleCircuitBreaker, tripKayakCircuitBreaker } from '@/db/settings';
+import { settingsDb } from '@/db/settings';
 import type { ScraperProvider, UsageQuotaStats } from '@/types';
 
 export const ENGINE_DEGRADATION_ERROR_THRESHOLD = 3;
@@ -16,8 +16,8 @@ export interface RateCheckResult {
 }
 
 export function getUsageStats(provider: ScraperProvider): UsageQuotaStats {
-  const settings = getSettings();
-  const counts = getRollingUsageCounts(provider);
+  const settings = settingsDb.get();
+  const counts = logsDb.getRollingUsageCounts(provider);
   const isKayak = provider === 'kayak';
   return {
     hourlyUsed: counts.hourlyUsed,
@@ -51,7 +51,7 @@ export function checkPreScrapeAllowance(
     };
   }
 
-  const settings = getSettings();
+  const settings = settingsDb.get();
   const usage = getUsageStats(provider);
   const isKayak = provider === 'kayak';
   const engineLabel = isKayak ? 'KAYAK' : 'Google Flights';
@@ -126,20 +126,20 @@ export async function inspectForGoogleUpstreamBlock(
 ): Promise<{ blocked: boolean; reason: string | null; retryAfter: string | null }> {
   if (httpStatus === 429 || httpStatus === 403) {
     const reason = `Google Flights returned HTTP ${httpStatus}.`;
-    const retryAfter = tripGoogleCircuitBreaker(reason);
+    const retryAfter = settingsDb.tripGoogleCircuitBreaker(reason);
     return { blocked: true, reason, retryAfter };
   }
 
   const currentUrl = page.url().toLowerCase();
   if (currentUrl.includes('/sorry/index')) {
     const reason = 'Google automated traffic sorry page (/sorry/index) triggered.';
-    const retryAfter = tripGoogleCircuitBreaker(reason);
+    const retryAfter = settingsDb.tripGoogleCircuitBreaker(reason);
     return { blocked: true, reason, retryAfter };
   }
 
   if (currentUrl.includes('consent.google.com')) {
     const reason = 'Navigation remained blocked on consent.google.com interstitial.';
-    const retryAfter = tripGoogleCircuitBreaker(reason);
+    const retryAfter = settingsDb.tripGoogleCircuitBreaker(reason);
     return { blocked: true, reason, retryAfter };
   }
 
@@ -152,7 +152,7 @@ export async function inspectForGoogleUpstreamBlock(
       lowerHtml.includes('systems have detected unusual traffic')
     ) {
       const reason = 'Google detected unusual traffic from this egress IP.';
-      const retryAfter = tripGoogleCircuitBreaker(reason);
+      const retryAfter = settingsDb.tripGoogleCircuitBreaker(reason);
       return { blocked: true, reason, retryAfter };
     }
 
@@ -163,7 +163,7 @@ export async function inspectForGoogleUpstreamBlock(
 
     if (hasRecaptcha > 0) {
       const reason = 'Google served a reCAPTCHA challenge with no flight payload.';
-      const retryAfter = tripGoogleCircuitBreaker(reason);
+      const retryAfter = settingsDb.tripGoogleCircuitBreaker(reason);
       return { blocked: true, reason, retryAfter };
     }
   }
@@ -178,7 +178,7 @@ export async function inspectForKayakUpstreamBlock(
 ): Promise<{ blocked: boolean; reason: string | null; retryAfter: string | null }> {
   if (httpStatus === 429 || httpStatus === 403) {
     const reason = `KAYAK returned HTTP ${httpStatus}.`;
-    const retryAfter = tripKayakCircuitBreaker(reason);
+    const retryAfter = settingsDb.tripKayakCircuitBreaker(reason);
     return { blocked: true, reason, retryAfter };
   }
 
@@ -193,7 +193,7 @@ export async function inspectForKayakUpstreamBlock(
     title.includes('security check')
   ) {
     const reason = `KAYAK anti-bot challenge triggered (${currentUrl || title}).`;
-    const retryAfter = tripKayakCircuitBreaker(reason);
+    const retryAfter = settingsDb.tripKayakCircuitBreaker(reason);
     return { blocked: true, reason, retryAfter };
   }
 
@@ -211,7 +211,7 @@ export async function inspectForKayakUpstreamBlock(
       bodySnippet.includes('px-captcha')
     ) {
       const reason = 'KAYAK Akamai/PerimeterX human verification challenge triggered.';
-      const retryAfter = tripKayakCircuitBreaker(reason);
+      const retryAfter = settingsDb.tripKayakCircuitBreaker(reason);
       return { blocked: true, reason, retryAfter };
     }
   }
@@ -232,7 +232,7 @@ export function evaluateEngineSoftCooldown(
     1,
     Math.round(options?.cooldownMinutes ?? ENGINE_SOFT_COOLDOWN_MINUTES)
   );
-  const consecutiveErrors = getConsecutiveErrorCount(provider, threshold + 5);
+  const consecutiveErrors = logsDb.getConsecutiveErrorCount(provider, threshold + 5);
 
   if (consecutiveErrors < threshold) {
     return { tripped: false, consecutiveErrors, retryAfter: null };
@@ -246,8 +246,8 @@ export function evaluateEngineSoftCooldown(
 
   const retryAfter =
     provider === 'kayak'
-      ? tripKayakCircuitBreaker(reason, cooldownMinutes)
-      : tripGoogleCircuitBreaker(reason, cooldownMinutes);
+      ? settingsDb.tripKayakCircuitBreaker(reason, cooldownMinutes)
+      : settingsDb.tripGoogleCircuitBreaker(reason, cooldownMinutes);
 
   return { tripped: true, consecutiveErrors, retryAfter };
 }

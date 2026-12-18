@@ -3,8 +3,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { db } from '@/db';
-import { getConsecutiveErrorCount, insertScrapeLog } from '@/db/logs';
-import { resetGoogleCircuitBreaker, resetKayakCircuitBreaker } from '@/db/settings';
+import { logsDb } from '@/db/logs';
+import { settingsDb } from '@/db/settings';
 import { resolveChromiumIdentity } from '@/scraper/browserIdentity';
 import { clearStaleChromiumProfileLocks } from '@/scraper/browserManager';
 import { getMaxGoogleNavigationAttempts, isGoogleHomepageFallback, shouldRetryGoogleNavigationAttempt, shouldShortCircuitRemainingGoogleDates } from '@/scraper/google/googleNavigationAttempt';
@@ -159,8 +159,8 @@ describe('Chromium Persistent Profile Stale Lock Cleanup', () => {
 describe('v0.7.3 Fast-Failover & Consecutive-Error Soft Cooldown', () => {
   afterEach(() => {
     db.prepare('DELETE FROM scrape_logs').run();
-    resetGoogleCircuitBreaker();
-    resetKayakCircuitBreaker();
+    settingsDb.resetGoogleCircuitBreaker();
+    settingsDb.resetKayakCircuitBreaker();
   });
 
   function logEngineOutcome(
@@ -168,7 +168,7 @@ describe('v0.7.3 Fast-Failover & Consecutive-Error Soft Cooldown', () => {
     status: 'Success' | 'SoldOut' | 'RateLimited' | 'Paused' | 'Error',
     offsetMs: number
   ) {
-    insertScrapeLog({
+    logsDb.insert({
       apiKeyId: null,
       provider,
       route: 'DCA -> LAX',
@@ -222,8 +222,8 @@ describe('v0.7.3 Fast-Failover & Consecutive-Error Soft Cooldown', () => {
     logEngineOutcome('google', 'Error', -2000);
     logEngineOutcome('kayak', 'Success', -1500);
 
-    expect(getConsecutiveErrorCount('google')).toBe(2);
-    expect(getConsecutiveErrorCount('kayak')).toBe(0);
+    expect(logsDb.getConsecutiveErrorCount('google')).toBe(2);
+    expect(logsDb.getConsecutiveErrorCount('kayak')).toBe(0);
 
     const belowThreshold = evaluateEngineSoftCooldown('google', 'homepageBounce=true');
     expect(belowThreshold.tripped).toBe(false);
@@ -231,7 +231,7 @@ describe('v0.7.3 Fast-Failover & Consecutive-Error Soft Cooldown', () => {
     expect(checkPreScrapeAllowance('google').allowed).toBe(true);
 
     logEngineOutcome('google', 'Error', -1000);
-    expect(getConsecutiveErrorCount('google')).toBe(ENGINE_DEGRADATION_ERROR_THRESHOLD);
+    expect(logsDb.getConsecutiveErrorCount('google')).toBe(ENGINE_DEGRADATION_ERROR_THRESHOLD);
 
     const tripped = evaluateEngineSoftCooldown('google', 'homepageBounce=true');
     expect(tripped.tripped).toBe(true);
@@ -250,6 +250,6 @@ describe('v0.7.3 Fast-Failover & Consecutive-Error Soft Cooldown', () => {
 
     // Next successful scrape clears the consecutive error streak
     logEngineOutcome('google', 'Success', 0);
-    expect(getConsecutiveErrorCount('google')).toBe(0);
+    expect(logsDb.getConsecutiveErrorCount('google')).toBe(0);
   });
 });

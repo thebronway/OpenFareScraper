@@ -9,8 +9,7 @@ type WebAuthnTransport =
   | 'nfc'
   | 'smart-card'
   | 'usb';
-import { getAuthConfig } from '@/db/authConfig';
-import { listStoredPasskeys, saveWebAuthnChallenge } from '@/db/passkeys';
+import { authDb } from '@/db/auth';
 import { noStoreJson, requireAdminAuth } from '@/services/auth/apiGuard';
 import { resolveWebAuthnContext } from '@/utils/webauthn';
 
@@ -31,9 +30,9 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const auth = getAuthConfig();
+  const auth = authDb.getConfig();
   const username = auth.username || 'admin';
-  const existing = listStoredPasskeys();
+  const existing = authDb.listStoredPasskeys();
 
   const options = await generateRegistrationOptions({
     rpName: ctx.rpName,
@@ -64,7 +63,7 @@ export async function POST(req: NextRequest) {
     },
   });
 
-  saveWebAuthnChallenge(options.challenge, 'registration');
+  authDb.saveWebAuthnChallenge(options.challenge, 'registration');
 
   return noStoreJson(options);
 }

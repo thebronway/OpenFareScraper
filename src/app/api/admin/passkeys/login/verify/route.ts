@@ -12,9 +12,8 @@ type WebAuthnTransport =
   | 'nfc'
   | 'smart-card'
   | 'usb';
-import { consumeWebAuthnChallenge, findPasskeyByCredentialId, updatePasskeyUsage } from '@/db/passkeys';
-import { getAuthConfig } from '@/db/authConfig';
-import { getPublicSettings } from '@/db/settings';
+import { authDb } from '@/db/auth';
+import { settingsDb } from '@/db/settings';
 import { noStoreJson, validateInternalMutationRequest } from '@/services/auth/apiGuard';
 import { checkLoginRateLimit, clearLoginFailures, createAndAttachAdminSession, getClientIp, recordFailedLogin } from '@/utils/auth';
 import { extractChallengeFromClientData, resolveWebAuthnContext } from '@/utils/webauthn';
@@ -66,7 +65,7 @@ export async function POST(req: NextRequest) {
   const expectedChallenge = extractChallengeFromClientData(clientDataJSON);
   if (
     !expectedChallenge ||
-    !consumeWebAuthnChallenge(expectedChallenge, 'authentication')
+    !authDb.consumeWebAuthnChallenge(expectedChallenge, 'authentication')
   ) {
     recordFailedLogin(clientIp);
     return NextResponse.json(
@@ -75,7 +74,7 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const passkey = findPasskeyByCredentialId(credentialId);
+  const passkey = authDb.findPasskeyByCredentialId(credentialId);
   if (!passkey) {
     recordFailedLogin(clientIp);
     return NextResponse.json(
@@ -121,19 +120,19 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    updatePasskeyUsage(
+    authDb.updatePasskeyUsage(
       passkey.id,
       verification.authenticationInfo.newCounter,
       verification.authenticationInfo.credentialBackedUp
     );
     clearLoginFailures(clientIp);
 
-    const auth = getAuthConfig();
+    const auth = authDb.getConfig();
     const res = noStoreJson({
       ok: true,
       hasAdminPassword: true,
       authenticated: true,
-      settings: getPublicSettings(),
+      settings: settingsDb.getPublic(),
     });
     createAndAttachAdminSession(res, req, auth.username || 'admin');
     return res;

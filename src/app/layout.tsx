@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { Footer } from '@/components/Footer';
 import { Navbar } from '@/components/Navbar';
 import SystemBanners from '@/components/SystemBanners';
-import { getPublicSettings } from '@/db/settings';
+import { settingsDb } from '@/db/settings';
 import { getUsageStats } from '@/scraper/rateLimiter';
 import { getServerAdminSession } from '@/services/auth/serverSession';
 import { buildUpdateBannerStatus } from '@/utils/updateChecker';
@@ -31,7 +31,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   const initialAuthenticated = getServerAdminSession() !== null;
-  const initialSettings = initialAuthenticated ? getPublicSettings() : null;
+  const initialSettings = initialAuthenticated ? settingsDb.getPublic() : null;
   const initialEngineUsage = initialAuthenticated
     ? {
         google: getUsageStats('google'),

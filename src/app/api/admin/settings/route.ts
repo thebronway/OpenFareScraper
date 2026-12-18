@@ -1,7 +1,6 @@
 import { NextRequest } from 'next/server';
-import { getAuthConfig, updateAdminCredentials, updateAdminUsername, updateSessionDurationDays } from '@/db/authConfig';
-import { revokeOtherAdminSessions } from '@/db/sessions';
-import { getPublicSettings, getSettings, setGithubSyncEnabled, setOnboardingCompleted, setTimeFormat, updateGuardrails } from '@/db/settings';
+import { authDb } from '@/db/auth';
+import { settingsDb } from '@/db/settings';
 import { getBrowserSessionStats } from '@/scraper/browserManager';
 import { noStoreJson, requireAdminAuth } from '@/services/auth/apiGuard';
 import { checkLoginRateLimit, clearLoginFailures, getClientIp, hashPassword, recordFailedLogin, verifyPassword } from '@/utils/auth';
@@ -13,8 +12,8 @@ export async function GET(req: NextRequest) {
   const guard = requireAdminAuth(req);
   if (guard.error) return guard.error;
 
-  return noStoreJson({
-    settings: getPublicSettings(),
+ return noStoreJson({
+    settings: settingsDb.getPublic(),
     browserStats: getBrowserSessionStats(),
   });
 }
@@ -43,8 +42,8 @@ export async function PUT(req: NextRequest) {
   }
 
   const data = parsed.data;
-  const current = getSettings();
-  const auth = getAuthConfig();
+  const current = settingsDb.get();
+  const auth = authDb.getConfig();
 
   if (data.newPassword || data.adminUsername) {
     const clientIp = getClientIp(req);
@@ -78,27 +77,27 @@ export async function PUT(req: NextRequest) {
 
     if (data.newPassword) {
       const { passwordHash, passwordSalt } = hashPassword(data.newPassword);
-      updateAdminCredentials(passwordHash, passwordSalt, data.adminUsername);
-      revokeOtherAdminSessions(currentSession.id);
+      authDb.updateCredentials(passwordHash, passwordSalt, data.adminUsername);
+      authDb.revokeOtherSessions(currentSession.id);
     } else if (data.adminUsername) {
-      updateAdminUsername(data.adminUsername);
+      authDb.updateUsername(data.adminUsername);
     }
   }
 
   if (data.sessionTtlDays !== undefined) {
-    updateSessionDurationDays(data.sessionTtlDays);
+    authDb.updateSessionDurationDays(data.sessionTtlDays);
   }
 
   if (data.updateCheckEnabled !== undefined) {
-    setGithubSyncEnabled(data.updateCheckEnabled);
+    settingsDb.setGithubSyncEnabled(data.updateCheckEnabled);
   }
 
   if (data.onboardingCompleted !== undefined) {
-    setOnboardingCompleted(data.onboardingCompleted);
+    settingsDb.setOnboardingCompleted(data.onboardingCompleted);
   }
 
   if (data.timeFormat !== undefined) {
-    setTimeFormat(data.timeFormat);
+    settingsDb.setTimeFormat(data.timeFormat);
   }
 
   const resolvedGoogleMinJitter =
@@ -154,7 +153,7 @@ export async function PUT(req: NextRequest) {
     );
   }
 
-  updateGuardrails({
+  settingsDb.updateGuardrails({
     googleMinJitterMs: resolvedGoogleMinJitter,
     googleMaxJitterMs: resolvedGoogleMaxJitter,
     googleSettleDelayMs:
@@ -181,7 +180,7 @@ export async function PUT(req: NextRequest) {
 
   return noStoreJson({
     ok: true,
-    settings: getPublicSettings(),
+    settings: settingsDb.getPublic(),
     browserStats: getBrowserSessionStats(),
   });
 }

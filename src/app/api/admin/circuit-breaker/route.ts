@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import { z } from 'zod';
-import { getPublicSettings, resetGoogleCircuitBreaker, resetKayakCircuitBreaker } from '@/db/settings';
+import { settingsDb } from '@/db/settings';
 import { noStoreJson, requireAdminAuth } from '@/services/auth/apiGuard';
 
 export const dynamic = 'force-dynamic';
@@ -38,15 +38,15 @@ export async function POST(req: NextRequest) {
   }
 
   if (target === 'google' || target === 'all') {
-    resetGoogleCircuitBreaker();
+    settingsDb.resetGoogleCircuitBreaker();
   }
   if (target === 'kayak' || target === 'all') {
-    resetKayakCircuitBreaker();
+    settingsDb.resetKayakCircuitBreaker();
   }
 
   return noStoreJson({
     ok: true,
     reset: target,
-    settings: getPublicSettings(),
+    settings: settingsDb.getPublic(),
   });
 }

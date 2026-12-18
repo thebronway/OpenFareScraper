@@ -9,8 +9,7 @@ type WebAuthnTransport =
   | 'nfc'
   | 'smart-card'
   | 'usb';
-import { getAuthConfig } from '@/db/authConfig';
-import { listStoredPasskeys, saveWebAuthnChallenge } from '@/db/passkeys';
+import { authDb } from '@/db/auth';
 import { noStoreJson, validateInternalMutationRequest } from '@/services/auth/apiGuard';
 import { checkLoginRateLimit, getClientIp } from '@/utils/auth';
 import { resolveWebAuthnContext } from '@/utils/webauthn';
@@ -35,7 +34,7 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const auth = getAuthConfig();
+  const auth = authDb.getConfig();
   if (!auth.passwordHash) {
     return NextResponse.json(
       { error: 'Initial admin setup is required first.' },
@@ -43,7 +42,7 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const stored = listStoredPasskeys();
+  const stored = authDb.listStoredPasskeys();
   if (stored.length === 0) {
     return NextResponse.json(
       { error: 'No passkeys are enrolled on this instance.' },
@@ -84,7 +83,7 @@ export async function POST(req: NextRequest) {
     }),
   });
 
-  saveWebAuthnChallenge(options.challenge, 'authentication');
+  authDb.saveWebAuthnChallenge(options.challenge, 'authentication');
 
   return noStoreJson(options);
 }

@@ -8,11 +8,10 @@ import { GET as getLivenessHealth } from '@/app/api/health/route';
 import { GET as getV1Health } from '@/app/api/v1/health/route';
 import packageInfo from '../package.json';
 import { db } from '@/db';
-import { createApiKey } from '@/db/apiKeys';
-import { setInitialAdminCredentials } from '@/db/authConfig';
-import { insertScrapeLog } from '@/db/logs';
-import { createAdminSession } from '@/db/sessions';
-import { getPublicSettings, getSettings, resetGoogleCircuitBreaker, resetKayakCircuitBreaker, tripGoogleCircuitBreaker, tripKayakCircuitBreaker, updateGuardrails } from '@/db/settings';
+import { apiKeysDb } from '@/db/apiKeys';
+import { authDb } from '@/db/auth';
+import { logsDb } from '@/db/logs';
+import { settingsDb } from '@/db/settings';
 import { resetEncryptionKeyMismatchFlag } from '@/services/crypto';
 import { generateApiKey } from '@/utils/apiKeyAuth';
 import { ADMIN_COOKIE_NAME, hashPassword, hashSessionToken } from '@/utils/auth';
@@ -22,15 +21,15 @@ import { buildUpdateBannerStatus } from '@/utils/updateChecker';
 
 function mintTestApiKey(): string {
   const { rawKey, keyPrefix, keyHash } = generateApiKey();
-  createApiKey('Vitest Health Key', keyPrefix, keyHash);
+  apiKeysDb.create('Vitest Health Key', keyPrefix, keyHash);
   return rawKey;
 }
 
 function mintAdminSessionToken(): string {
   const { passwordHash, passwordSalt } = hashPassword('VitestStrongPass123!');
-  setInitialAdminCredentials('admin', passwordHash, passwordSalt);
+  authDb.setInitialCredentials('admin', passwordHash, passwordSalt);
   const rawToken = crypto.randomBytes(32).toString('hex');
-  createAdminSession({
+  authDb.createSession({
     tokenHash: hashSessionToken(rawToken),
     username: 'admin',
     deviceLabel: 'Vitest',
@@ -44,13 +43,13 @@ function mintAdminSessionToken(): string {
 describe('v0.6.4 GET /api/v1/health Pacing & Dual-Engine Telemetry', () => {
   afterEach(() => {
     db.prepare('DELETE FROM scrape_logs').run();
-    resetGoogleCircuitBreaker();
-    resetKayakCircuitBreaker();
+    settingsDb.resetGoogleCircuitBreaker();
+    settingsDb.resetKayakCircuitBreaker();
   });
 
   it('exposes per-engine pacing settings and independent engine states', async () => {
     const rawKey = mintTestApiKey();
-    tripGoogleCircuitBreaker('Google 429 test');
+    settingsDb.tripGoogleCircuitBreaker('Google 429 test');
 
     const req = new NextRequest('http://localhost:4001/api/v1/health', {
       headers: { Authorization: `Bearer ${rawKey}` },
@@ -88,8 +87,8 @@ describe('v0.6.4 GET /api/v1/health Pacing & Dual-Engine Telemetry', () => {
 
   it('reports cooldown overall when both Google and KAYAK circuit breakers are active', async () => {
     const rawKey = mintTestApiKey();
-    tripGoogleCircuitBreaker('Google 429');
-    tripKayakCircuitBreaker('KAYAK 403');
+    settingsDb.tripGoogleCircuitBreaker('Google 429');
+    settingsDb.tripKayakCircuitBreaker('KAYAK 403');
 
     const req = new NextRequest('http://localhost:4001/api/v1/health', {
       headers: { 'X-API-Key': rawKey },
@@ -108,7 +107,7 @@ describe('v0.6.4 GET /api/v1/health Pacing & Dual-Engine Telemetry', () => {
     const baseMs = Date.now() - 10_000;
 
     for (let i = 0; i < 3; i++) {
-      insertScrapeLog({
+      logsDb.insert({
         apiKeyId: null,
         provider: 'google',
         route: 'DCA -> LAX',
@@ -143,7 +142,7 @@ describe('v0.6.4 GET /api/v1/health Pacing & Dual-Engine Telemetry', () => {
     expect(body1.engines.kayak.consecutiveErrors).toBe(0);
     expect(body1.engines.kayak.degraded).toBe(false);
 
-    insertScrapeLog({
+    logsDb.insert({
       apiKeyId: null,
       provider: 'google',
       route: 'DCA -> LAX',
@@ -178,14 +177,14 @@ describe('v0.6.4 GET /api/v1/health Pacing & Dual-Engine Telemetry', () => {
 
 describe('v0.6.4 POST /api/admin/circuit-breaker Per-Engine Reset', () => {
   afterEach(() => {
-    resetGoogleCircuitBreaker();
-    resetKayakCircuitBreaker();
+    settingsDb.resetGoogleCircuitBreaker();
+    settingsDb.resetKayakCircuitBreaker();
   });
 
   it('resets Google, KAYAK, or both circuit breakers independently', async () => {
     const sessionToken = mintAdminSessionToken();
-    tripGoogleCircuitBreaker('Google cooldown');
-    tripKayakCircuitBreaker('KAYAK cooldown');
+    settingsDb.tripGoogleCircuitBreaker('Google cooldown');
+    settingsDb.tripKayakCircuitBreaker('KAYAK cooldown');
 
     const resetGoogleReq = new NextRequest(
       'http://localhost:4001/api/admin/circuit-breaker',
@@ -200,7 +199,7 @@ describe('v0.6.4 POST /api/admin/circuit-breaker Per-Engine Reset', () => {
     );
     const res1 = await resetCircuitBreakerRoute(resetGoogleReq);
     expect(res1.status).toBe(200);
-    const afterGoogle = getPublicSettings();
+    const afterGoogle = settingsDb.getPublic();
     expect(afterGoogle.googleCircuitBreakerActive).toBe(false);
     expect(afterGoogle.kayakCircuitBreakerActive).toBe(true);
 
@@ -217,7 +216,7 @@ describe('v0.6.4 POST /api/admin/circuit-breaker Per-Engine Reset', () => {
     );
     const res2 = await resetCircuitBreakerRoute(resetKayakReq);
     expect(res2.status).toBe(200);
-    expect(getPublicSettings().kayakCircuitBreakerActive).toBe(false);
+    expect(settingsDb.getPublic().kayakCircuitBreakerActive).toBe(false);
   });
 });
 
@@ -325,14 +324,14 @@ describe('v0.7.0 Unauthenticated Liveness Probe (GET /api/health)', () => {
 describe('v0.7.3 Admin Banner Engine Degradation Notice', () => {
   afterEach(() => {
     db.prepare('DELETE FROM scrape_logs').run();
-    resetGoogleCircuitBreaker();
-    resetKayakCircuitBreaker();
+    settingsDb.resetGoogleCircuitBreaker();
+    settingsDb.resetKayakCircuitBreaker();
   });
 
   it('surfaces degradedEngines in buildUpdateBannerStatus at threshold and clears on next Success log', () => {
     const baseMs = Date.now() - 10_000;
     const writeLog = (status: 'Error' | 'Success', offsetMs: number) => {
-      insertScrapeLog({
+      logsDb.insert({
         apiKeyId: null,
         provider: 'google',
         route: 'DCA -> LAX',
@@ -360,7 +359,7 @@ describe('v0.7.3 Admin Banner Engine Degradation Notice', () => {
     expect(buildUpdateBannerStatus().degradedEngines).toEqual([]);
 
     writeLog('Error', 2000);
-    const retryAfter = tripGoogleCircuitBreaker(
+    const retryAfter = settingsDb.tripGoogleCircuitBreaker(
       'Google Flights entered a 15m soft cooldown after 3 consecutive errors.',
       15
     );
@@ -397,9 +396,9 @@ describe('v0.7.5 Admin Banner Encryption Key Mismatch Notice', () => {
 
     expect(buildUpdateBannerStatus().encryptionKeyMismatch).toBe(true);
 
-    // Clearing or replacing proxyUrl via updateGuardrails resets the mismatch flag
-    const current = getSettings();
-    updateGuardrails({
+    // Clearing or replacing proxyUrl via settingsDb.updateGuardrails resets the mismatch flag
+    const current = settingsDb.get();
+    settingsDb.updateGuardrails({
       googleMinJitterMs: current.googleMinJitterMs,
       googleMaxJitterMs: current.googleMaxJitterMs,
       googleSettleDelayMs: current.googleSettleDelayMs,

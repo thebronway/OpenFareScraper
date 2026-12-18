@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { deleteRevokedApiKey, getApiKeyById, revokeApiKey } from '@/db/apiKeys';
+import { apiKeysDb } from '@/db/apiKeys';
 import { noStoreJson, requireAdminAuth } from '@/services/auth/apiGuard';
 
 export const dynamic = 'force-dynamic';
@@ -16,7 +16,7 @@ export async function PATCH(
     return NextResponse.json({ error: 'Invalid API key ID.' }, { status: 400 });
   }
 
-  const revoked = revokeApiKey(keyId);
+  const revoked = apiKeysDb.revoke(keyId);
   if (!revoked) {
     return NextResponse.json(
       { error: 'API key not found or already revoked.' },
@@ -39,7 +39,7 @@ export async function DELETE(
     return NextResponse.json({ error: 'Invalid API key ID.' }, { status: 400 });
   }
 
-  const existing = getApiKeyById(keyId);
+  const existing = apiKeysDb.getById(keyId);
   if (!existing) {
     return NextResponse.json({ error: 'API key not found.' }, { status: 404 });
   }
@@ -51,7 +51,7 @@ export async function DELETE(
     );
   }
 
-  const deleted = deleteRevokedApiKey(keyId);
+  const deleted = apiKeysDb.deleteRevoked(keyId);
   if (!deleted) {
     return noStoreJson(
       { error: 'Failed to delete revoked API key.' },

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getPublicSettings } from '@/db/settings';
+import { settingsDb } from '@/db/settings';
 import { exportBackupJson } from '@/services/backup/exportBackup';
 import { importBackupJson } from '@/services/backup/importBackup';
 import { requireAdminAuth } from '@/services/auth/apiGuard';
@@ -94,7 +94,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       {
         success: true,
-        settings: getPublicSettings(),
+        settings: settingsDb.getPublic(),
         summary,
       },
       {

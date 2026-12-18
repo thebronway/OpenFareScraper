@@ -1,8 +1,8 @@
 import { z } from 'zod';
-import { getConsecutiveErrorCount } from '@/db/logs';
+import { logsDb } from '@/db/logs';
 import { getMigrationFailure } from '@/db/migration/state';
-import { getReleaseSyncState, saveReleaseSyncResult, type ReleaseSyncStatus } from '@/db/releaseSync';
-import { getSettings } from '@/db/settings';
+import { releaseSyncDb, type ReleaseSyncStatus } from '@/db/releaseSync';
+import { settingsDb } from '@/db/settings';
 import { ENGINE_DEGRADATION_ERROR_THRESHOLD } from '@/scraper/rateLimiter';
 import { hasEncryptionKeyMismatch } from '@/services/crypto';
 import type { AnnouncementItem, DegradedEngineBannerItem, ScraperProvider, UpdateBannerStatus } from '@/types';
@@ -68,7 +68,7 @@ function filterActiveAnnouncements(
 }
 
 async function performGitHubSync(): Promise<void> {
-  const currentSync = getReleaseSyncState();
+  const currentSync = releaseSyncDb.getState();
   let latestVersion = currentSync.latestVersion ?? null;
   let announcementsJson = currentSync.announcementsJson ?? '[]';
   let anySucceeded = false;
@@ -120,7 +120,7 @@ async function performGitHubSync(): Promise<void> {
       ? 'offline'
       : 'error';
 
-  saveReleaseSyncResult({
+  releaseSyncDb.saveResult({
     checkedAt: new Date().toISOString(),
     latestVersion,
     announcementsJson,
@@ -129,12 +129,12 @@ async function performGitHubSync(): Promise<void> {
 }
 
 export async function syncUpdatesFromGitHub(force = false): Promise<void> {
-  const settings = getSettings();
+  const settings = settingsDb.get();
   if (!force && !settings.githubSyncEnabled) {
     return;
   }
 
-  const syncState = getReleaseSyncState();
+  const syncState = releaseSyncDb.getState();
   if (!force && syncState.lastCheckedAt) {
     const lastMs = Date.parse(syncState.lastCheckedAt);
     if (!Number.isNaN(lastMs) && Date.now() - lastMs < SYNC_INTERVAL_MS) {
@@ -169,13 +169,13 @@ export function buildUpdateBannerStatus(): UpdateBannerStatus {
     };
   }
 
-  const settings = getSettings();
+  const settings = settingsDb.get();
   const degradedEngines: DegradedEngineBannerItem[] = [];
   const checkEngine = (
     provider: ScraperProvider,
     circuitBreakerUntil: string | null
   ) => {
-    const consecutiveErrors = getConsecutiveErrorCount(provider);
+    const consecutiveErrors = logsDb.getConsecutiveErrorCount(provider);
     if (consecutiveErrors >= ENGINE_DEGRADATION_ERROR_THRESHOLD) {
       const circuitBreakerActive = Boolean(
         circuitBreakerUntil && Date.parse(circuitBreakerUntil) > Date.now()
@@ -191,7 +191,7 @@ export function buildUpdateBannerStatus(): UpdateBannerStatus {
   checkEngine('google', settings.googleCircuitBreakerUntil);
   checkEngine('kayak', settings.kayakCircuitBreakerUntil);
 
-  const syncState = getReleaseSyncState();
+  const syncState = releaseSyncDb.getState();
   const latestVersion = syncState.latestVersion ?? null;
   const updateAvailable = Boolean(
     latestVersion && isNewerVersion(latestVersion, currentVersion)
@@ -245,7 +245,7 @@ export function getHealthUpdateSummary(): {
   updateAvailable: boolean;
   announcements: AnnouncementItem[];
 } {
-  const syncState = getReleaseSyncState();
+  const syncState = releaseSyncDb.getState();
   const currentVersion = packageInfo.version;
   const latestVersion = syncState.latestVersion ?? null;
   const updateAvailable = Boolean(

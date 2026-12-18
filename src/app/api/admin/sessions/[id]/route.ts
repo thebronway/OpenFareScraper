@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server';
-import { listAdminSessions, revokeAdminSessionById } from '@/db/sessions';
+import { authDb } from '@/db/auth';
 import { noStoreJson, requireAdminAuth } from '@/services/auth/apiGuard';
 import { clearSessionCookie } from '@/utils/auth';
 
@@ -18,7 +18,7 @@ export async function DELETE(
     return noStoreJson({ error: 'Invalid session ID.' }, { status: 400 });
   }
 
-  const revoked = revokeAdminSessionById(sessionId);
+  const revoked = authDb.revokeSessionById(sessionId);
   if (!revoked) {
     return noStoreJson({ error: 'Session not found.' }, { status: 404 });
   }
@@ -27,7 +27,7 @@ export async function DELETE(
   const res = noStoreJson({
     ok: true,
     revokedCurrent,
-    sessions: revokedCurrent ? [] : listAdminSessions(currentSession.id),
+    sessions: revokedCurrent ? [] : authDb.listSessions(currentSession.id),
   });
 
   if (revokedCurrent) {

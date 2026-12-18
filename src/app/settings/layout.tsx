@@ -1,18 +1,17 @@
 import type { ReactNode } from 'react';
 import SettingsForm from '@/components/settings/SettingsForm';
-import { listApiKeys } from '@/db/apiKeys';
-import { listPasskeys } from '@/db/passkeys';
-import { listAdminSessions } from '@/db/sessions';
-import { getPublicSettings } from '@/db/settings';
+import { apiKeysDb } from '@/db/apiKeys';
+import { authDb } from '@/db/auth';
+import { settingsDb } from '@/db/settings';
 import { requireServerAuth } from '@/services/auth/serverSession';
 
 export const dynamic = 'force-dynamic';
 
 function preloadSettingsData(sessionId: number) {
-  const settings = getPublicSettings();
-  const keys = listApiKeys();
-  const sessions = listAdminSessions(sessionId);
-  const passkeys = listPasskeys();
+  const settings = settingsDb.getPublic();
+  const keys = apiKeysDb.list();
+  const sessions = authDb.listSessions(sessionId);
+  const passkeys = authDb.listPasskeys();
   const timezone =
     process.env.TZ || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 

@@ -5,7 +5,7 @@ import Database from 'better-sqlite3';
 import { NextRequest } from 'next/server';
 import { afterEach, describe, expect, it } from 'vitest';
 import { GET as getV1Health } from '@/app/api/v1/health/route';
-import { createApiKey } from '@/db/apiKeys';
+import { apiKeysDb } from '@/db/apiKeys';
 import { initializeDatabase } from '@/db/init';
 import { acquireMigrationLock, capturePreMigrationSnapshot, clearMigrationFailure, detectSchemaDrift, ensureDatabaseMigrated, isMigrationFailed, listPreMigrationSnapshots, resolveSnapshotsDir } from '@/db/migration';
 import { checkPreScrapeAllowance } from '@/scraper/rateLimiter';
@@ -299,7 +299,7 @@ describe('v0.7.0 Shadow-Database Migration Engine', () => {
 
     // Mint an API key in the :memory: test DB before simulating a migration failure
     const { rawKey, keyPrefix, keyHash } = generateApiKey();
-    createApiKey('Vitest Migration Health Key', keyPrefix, keyHash);
+    apiKeysDb.create('Vitest Migration Health Key', keyPrefix, keyHash);
 
     createLegacyDriftedDb(dbPath, rawCiphertext);
     const liveBytesBefore = fs.readFileSync(dbPath);

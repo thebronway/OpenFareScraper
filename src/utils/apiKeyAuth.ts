@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import type { NextRequest } from 'next/server';
-import { findActiveKeyByHash, touchApiKeyLastUsed } from '@/db/apiKeys';
+import { apiKeysDb } from '@/db/apiKeys';
 
 const KEY_PREFIX = 'ofs_';
 const KEY_PATTERN = /^ofs_[a-f0-9]{64}$/;
@@ -54,7 +54,7 @@ export function authenticateApiKey(req: NextRequest): ApiKeyAuthResult {
   }
 
   const incomingHash = hashApiKey(token);
-  const record = findActiveKeyByHash(incomingHash);
+  const record = apiKeysDb.findActiveByHash(incomingHash);
   if (!record) {
     return { authenticated: false, keyId: null, keyName: null };
   }
@@ -68,7 +68,7 @@ export function authenticateApiKey(req: NextRequest): ApiKeyAuthResult {
     return { authenticated: false, keyId: null, keyName: null };
   }
 
-  touchApiKeyLastUsed(record.id);
+  apiKeysDb.touchLastUsed(record.id);
   return {
     authenticated: true,
     keyId: record.id,

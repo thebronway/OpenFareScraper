@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server';
-import { deletePasskey, listPasskeys, renamePasskey } from '@/db/passkeys';
+import { authDb } from '@/db/auth';
 import { noStoreJson, requireAdminAuth } from '@/services/auth/apiGuard';
 import { renamePasskeySchema } from '@/utils/validation';
 
@@ -35,14 +35,14 @@ export async function PATCH(
     );
   }
 
-  const updated = renamePasskey(passkeyId, parsed.data.name);
+  const updated = authDb.renamePasskey(passkeyId, parsed.data.name);
   if (!updated) {
     return noStoreJson({ error: 'Passkey not found.' }, { status: 404 });
   }
 
   return noStoreJson({
     ok: true,
-    passkeys: listPasskeys(),
+    passkeys: authDb.listPasskeys(),
   });
 }
 
@@ -58,13 +58,13 @@ export async function DELETE(
     return noStoreJson({ error: 'Invalid passkey ID.' }, { status: 400 });
   }
 
-  const deleted = deletePasskey(passkeyId);
+  const deleted = authDb.deletePasskey(passkeyId);
   if (!deleted) {
     return noStoreJson({ error: 'Passkey not found.' }, { status: 404 });
   }
 
   return noStoreJson({
     ok: true,
-    passkeys: listPasskeys(),
+    passkeys: authDb.listPasskeys(),
   });
 }

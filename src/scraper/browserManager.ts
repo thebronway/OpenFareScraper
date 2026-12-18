@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { chromium, type BrowserContext, type Page } from 'playwright';
-import { getSettings } from '@/db/settings';
+import { settingsDb } from '@/db/settings';
 import { resolveChromiumIdentity } from './browserIdentity';
 
 const PROFILE_DIR = process.env.CHROME_PROFILE_PATH || '/app/data/chrome-profile';
@@ -240,7 +240,7 @@ export async function forceRecycleBrowserContext(): Promise<void> {
 }
 
 export async function getBrowserContext(): Promise<BrowserContext> {
-  const settings = getSettings();
+  const settings = settingsDb.get();
   const desiredProxy = settings.proxyUrl ?? '';
   const maxScrapesBeforeRecycle = Math.max(
     1,

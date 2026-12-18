@@ -2,7 +2,11 @@
   "openapi": "3.1.0",
   "info": {
     "title": "OpenFareScraper REST API",
+<<<<<<< Updated upstream
     "version": "0.7.5",
+=======
+    "version": "0.7.6",
+>>>>>>> Stashed changes
     "description": "Authenticated headless Chromium dual-engine (Google Flights & KAYAK) scraper microservice REST API with serial FIFO queue execution, routing modes, automatic capability/cooldown failback, one-way ±3d flexible windows, exact round-trip pairing, per-person pricing, and 2-layer codeshare deduplication."
   },
   "servers": [
@@ -761,6 +765,7 @@
           "System"
         ],
         "summary": "Get engine liveness, update/announcement notices, queue depth, and rolling quota telemetry",
+        "description": "Returns service liveness, version metadata, active routingMode and googleFailbackToKayak policy, configured per-engine pacing (pacing.google / pacing.kayak), independent engine states and quotas (engines.google / engines.kayak), GitHub update availability, active announcements, and FIFO queue depth.",
         "responses": {
           "200": {
             "description": "Health, update status, active announcements, and quota telemetry returned",
@@ -784,6 +789,7 @@
           "Scraper"
         ],
         "summary": "Execute a one-way or round-trip multi-engine flight scrape query (Google Flights & KAYAK)",
+        "description": "Routes one-way and round-trip requests across Google Flights and KAYAK using the configured routing mode (or explicit provider override) inside the serial FIFO Chromium queue. Supports 1–8 origin/destination airports, one-way flexible date windows up to ±3 days or exact round-trip pairs, 1–9 passengers, carry-on/checked bag filters, automatic Google-to-KAYAK failback, meta.degradedFilters reporting, and per-person price normalization.",
         "requestBody": {
           "required": true,
           "content": {
@@ -796,6 +802,7 @@
                 ],
                 "properties": {
                   "origin": {
+                    "description": "Single 3-letter IATA airport code (e.g. \"DCA\") or array of 1–8 unique IATA codes.",
                     "oneOf": [
                       {
                         "type": "string",
@@ -813,6 +820,7 @@
                     ]
                   },
                   "destination": {
+                    "description": "Single 3-letter IATA airport code (e.g. \"LAX\") or array of 1–8 unique IATA codes.",
                     "oneOf": [
                       {
                         "type": "string",
@@ -831,7 +839,8 @@
                   },
                   "departureDate": {
                     "type": "string",
-                    "format": "date"
+                    "format": "date",
+                    "description": "Single departure date in YYYY-MM-DD format (required for round-trip queries and one-way queries unless departureDates[] is supplied)."
                   },
                   "departureDates": {
                     "type": "array",
@@ -866,7 +875,8 @@
                       "business",
                       "first"
                     ],
-                    "default": "economy"
+                    "default": "economy",
+                    "description": "Cabin class: \"economy\", \"premium_economy\", \"business\", or \"first\"."
                   },
                   "fareTier": {
                     "type": "string",
@@ -874,69 +884,82 @@
                       "Basic",
                       "Standard"
                     ],
-                    "default": "Standard"
+                    "default": "Standard",
+                    "description": "\"Standard\" (Economy exclude Basic with automatic KAYAK failback when unsupported) or \"Basic\"."
                   },
                   "currency": {
                     "type": "string",
                     "pattern": "^[A-Z]{3}$",
-                    "default": "USD"
+                    "default": "USD",
+                    "description": "3-letter ISO 4217 currency code passed to the active engine(s)."
                   },
                   "passengers": {
                     "type": "integer",
                     "minimum": 1,
                     "maximum": 9,
-                    "default": 1
+                    "default": 1,
+                    "description": "Adult passenger count (1–9). Returned price is normalized per person; totalPrice exposes perPerson × passengers."
                   },
                   "carryOnBags": {
                     "type": "integer",
                     "minimum": 0,
                     "maximum": 1,
-                    "default": 0
+                    "default": 0,
+                    "description": "Carry-on bags per passenger (0–1). Automatically fails back to KAYAK if unavailable on Google Flights."
                   },
                   "checkedBags": {
                     "type": "integer",
                     "minimum": 0,
                     "maximum": 2,
-                    "default": 0
+                    "default": 0,
+                    "description": "Checked bags per passenger (0–2). Automatically fails back to KAYAK if unavailable on Google Flights."
                   },
                   "provider": {
                     "type": "string",
                     "enum": [
                       "google",
                       "kayak"
-                    ]
+                    ],
+                    "description": "Optional per-request engine override: \"google\" or \"kayak\" (bypasses default routingMode)."
                   },
                   "maxStops": {
                     "type": "integer",
                     "minimum": 0,
-                    "maximum": 3
+                    "maximum": 3,
+                    "description": "Maximum allowed connection stops (0 = nonstop only, up to 3)."
                   },
                   "airline": {
                     "type": "string",
-                    "pattern": "^[A-Z0-9]{2}$"
+                    "pattern": "^[A-Z0-9]{2}$",
+                    "description": "2-character IATA carrier code filter (e.g. \"UA\", \"DL\")."
                   },
                   "flightNumber": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "Single flight number (\"687\" or \"UA687\") or comma-separated multi-leg list (\"UA219,UA1283\")."
                   },
                   "legs": {
                     "type": "array",
                     "minItems": 2,
                     "maxItems": 4,
+                    "description": "Array of 2–4 contiguous connecting outbound segments (takes precedence over airline and flightNumber).",
                     "items": {
                       "$ref": "#/components/schemas/ScrapeLegInput"
                     }
                   },
                   "returnAirline": {
                     "type": "string",
-                    "pattern": "^[A-Z0-9]{2}$"
+                    "pattern": "^[A-Z0-9]{2}$",
+                    "description": "Optional 2-character IATA carrier code filter for the return slice (requires returnDate)."
                   },
                   "returnFlightNumber": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "Optional single or comma-separated flight number filter for the return slice (requires returnDate)."
                   },
                   "returnLegs": {
                     "type": "array",
                     "minItems": 2,
                     "maxItems": 4,
+                    "description": "Optional array of 2–4 contiguous connecting return segments from destination -> origin (requires returnDate).",
                     "items": {
                       "$ref": "#/components/schemas/ScrapeLegInput"
                     }
@@ -944,6 +967,7 @@
                   "includedAirlines": {
                     "type": "array",
                     "maxItems": 20,
+                    "description": "Allowlist of up to 20 2-character IATA carrier codes.",
                     "items": {
                       "type": "string",
                       "pattern": "^[A-Z0-9]{2}$"
@@ -952,6 +976,7 @@
                   "excludedAirlines": {
                     "type": "array",
                     "maxItems": 20,
+                    "description": "Denylist of up to 20 2-character IATA carrier codes.",
                     "items": {
                       "type": "string",
                       "pattern": "^[A-Z0-9]{2}$"
@@ -959,7 +984,8 @@
                   },
                   "includeRaw": {
                     "type": "boolean",
-                    "default": false
+                    "default": false,
+                    "description": "Include up to 51,200 bytes of raw upstream payload in meta.rawPayload."
                   }
                 }
               }
@@ -1001,6 +1027,7 @@
           "System"
         ],
         "summary": "Retrieve machine-readable OpenAPI 3.1 specification",
+        "description": "Returns the OpenAPI 3.1.0 JSON document describing all authenticated /api/v1/* endpoints and request/response schemas.",
         "responses": {
           "200": {
             "description": "OpenAPI 3.1 JSON document"

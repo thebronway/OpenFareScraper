@@ -1,7 +1,7 @@
 import Database from 'better-sqlite3';
 import { describe, expect, it } from 'vitest';
 import { initializeDatabase } from '@/db/init';
-import { getPublicSettings } from '@/db/settings';
+import { settingsDb } from '@/db/settings';
 import { exportBackupJson } from '@/services/backup/exportBackup';
 import { importBackupJson } from '@/services/backup/importBackup';
 import { scrapeRequestSchema, updateSettingsSchema } from '@/utils/validation';
@@ -292,7 +292,7 @@ describe('v0.7.1 Portable JSON Backup Export & Import', () => {
     expect(legacySummary.settingsUpdated).toBe(true);
     expect(legacySummary.strippedUnknownFields).toBe(8);
 
-    const afterLegacy = getPublicSettings();
+    const afterLegacy = settingsDb.getPublic();
     // Unprefixed legacy keys were stripped rather than remapped
     expect(afterLegacy.googleMinJitterMs).toBe(4000);
     expect(afterLegacy.browserRecycleScrapes).toBe(90);

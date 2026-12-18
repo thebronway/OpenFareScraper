@@ -1,6 +1,6 @@
-import { insertScrapeLog } from '@/db/logs';
+import { logsDb } from '@/db/logs';
 import { isMigrationFailed } from '@/db/migration/state';
-import { getSettings } from '@/db/settings';
+import { settingsDb } from '@/db/settings';
 import type { ScrapeDegradedFilter, ScrapeExecutionResult, ScrapeRequest, ScrapeResponse, ScraperProvider, ScraperSettings } from '@/types';
 import { formatLocationDisplay } from '@/utils/coLocations';
 import { supportsGoogleBasicEconomyExclusion } from '@/utils/northAmericaAirports';
@@ -36,7 +36,7 @@ export interface OrchestratorDeps {
 }
 
 const defaultDeps: OrchestratorDeps = {
-  getSettings,
+  getSettings: () => settingsDb.get(),
   checkAllowance: checkPreScrapeAllowance,
   runGoogle: runGoogleFlightsScrape,
   runKayak: runKayakScrape,
@@ -134,7 +134,7 @@ function buildBlockedResult(
   };
 
   if (!isMigrationFailed()) {
-    insertScrapeLog({
+    logsDb.insert({
       apiKeyId,
       provider,
       route: routeLabel,

@@ -3,164 +3,166 @@ import type { ScrapeLogEntry, ScraperProvider } from '@/types';
 
 const MAX_RETAINED_LOGS = 500;
 
-export function pruneScrapeLogs(): void {
-  const cutoff = db
-    .prepare(
-      `SELECT queriedAt, id
-       FROM scrape_logs
-       ORDER BY queriedAt DESC, id DESC
-       LIMIT 1 OFFSET ?`
-    )
-    .get(MAX_RETAINED_LOGS) as { queriedAt: string; id: number } | undefined;
-
-  if (!cutoff) return;
-
-  db.prepare(
-    `DELETE FROM scrape_logs
-     WHERE queriedAt < ?
-        OR (queriedAt = ? AND id <= ?)`
-  ).run(cutoff.queriedAt, cutoff.queriedAt, cutoff.id);
-}
-
-export function insertScrapeLog(entry: Omit<ScrapeLogEntry, 'id'>): number {
-  const provider: ScraperProvider = entry.provider === 'kayak' ? 'kayak' : 'google';
-  const returnDate = entry.returnDate ?? null;
-  const passengers = entry.passengers ?? 1;
-  const carryOnBags = entry.carryOnBags ?? 0;
-  const checkedBags = entry.checkedBags ?? 0;
-
-  const runInsert = db.transaction(() => {
-    const result = db
+export const logsDb = {
+  prune(): void {
+    const cutoff = db
       .prepare(
-        `INSERT INTO scrape_logs (
-          apiKeyId,
+        `SELECT queriedAt, id
+         FROM scrape_logs
+         ORDER BY queriedAt DESC, id DESC
+         LIMIT 1 OFFSET ?`
+      )
+      .get(MAX_RETAINED_LOGS) as { queriedAt: string; id: number } | undefined;
+
+    if (!cutoff) return;
+
+    db.prepare(
+      `DELETE FROM scrape_logs
+       WHERE queriedAt < ?
+          OR (queriedAt = ? AND id <= ?)`
+    ).run(cutoff.queriedAt, cutoff.queriedAt, cutoff.id);
+  },
+
+  insert(entry: Omit<ScrapeLogEntry, 'id'>): number {
+    const provider: ScraperProvider = entry.provider === 'kayak' ? 'kayak' : 'google';
+    const returnDate = entry.returnDate ?? null;
+    const passengers = entry.passengers ?? 1;
+    const carryOnBags = entry.carryOnBags ?? 0;
+    const checkedBags = entry.checkedBags ?? 0;
+
+    const runInsert = db.transaction(() => {
+      const result = db
+        .prepare(
+          `INSERT INTO scrape_logs (
+            apiKeyId,
+            provider,
+            route,
+            flightNumber,
+            departureDate,
+            returnDate,
+            cabinClass,
+            fareTier,
+            passengers,
+            carryOnBags,
+            checkedBags,
+            status,
+            statusCode,
+            itineraryCount,
+            lowestPrice,
+            currency,
+            errorMessage,
+            durationMs,
+            queriedAt
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .run(
+          entry.apiKeyId,
           provider,
-          route,
-          flightNumber,
-          departureDate,
+          entry.route,
+          entry.flightNumber,
+          entry.departureDate,
           returnDate,
-          cabinClass,
-          fareTier,
+          entry.cabinClass,
+          entry.fareTier,
           passengers,
           carryOnBags,
           checkedBags,
-          status,
-          statusCode,
-          itineraryCount,
-          lowestPrice,
-          currency,
-          errorMessage,
-          durationMs,
-          queriedAt
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          entry.status,
+          entry.statusCode,
+          entry.itineraryCount,
+          entry.lowestPrice,
+          entry.currency,
+          entry.errorMessage,
+          entry.durationMs,
+          entry.queriedAt
+        );
+
+      if (
+        entry.apiKeyId !== null &&
+        entry.status !== 'RateLimited' &&
+        entry.status !== 'Paused'
+      ) {
+        db.prepare(
+          `UPDATE api_keys
+           SET totalRequests = totalRequests + 1
+           WHERE id = ?`
+        ).run(entry.apiKeyId);
+      }
+
+      // Keep SQLite compact by retaining the most recent 500 entries
+      this.prune();
+
+      return Number(result.lastInsertRowid);
+    });
+
+    return runInsert();
+  },
+
+  getRecent(limit = 50): ScrapeLogEntry[] {
+    const safeLimit = Math.min(Math.max(1, Math.floor(limit)), 200);
+    return db
+      .prepare(
+        `SELECT *
+         FROM scrape_logs
+         ORDER BY queriedAt DESC, id DESC
+         LIMIT ?`
       )
-      .run(
-        entry.apiKeyId,
-        provider,
-        entry.route,
-        entry.flightNumber,
-        entry.departureDate,
-        returnDate,
-        entry.cabinClass,
-        entry.fareTier,
-        passengers,
-        carryOnBags,
-        checkedBags,
-        entry.status,
-        entry.statusCode,
-        entry.itineraryCount,
-        entry.lowestPrice,
-        entry.currency,
-        entry.errorMessage,
-        entry.durationMs,
-        entry.queriedAt
-      );
+      .all(safeLimit) as ScrapeLogEntry[];
+  },
 
-    if (
-      entry.apiKeyId !== null &&
-      entry.status !== 'RateLimited' &&
-      entry.status !== 'Paused'
-    ) {
-      db.prepare(
-        `UPDATE api_keys
-         SET totalRequests = totalRequests + 1
-         WHERE id = ?`
-      ).run(entry.apiKeyId);
+  getRollingUsageCounts(provider: ScraperProvider): {
+    hourlyUsed: number;
+    dailyUsed: number;
+  } {
+    const now = Date.now();
+    const oneHourAgo = new Date(now - 60 * 60 * 1000).toISOString();
+    const twentyFourHoursAgo = new Date(now - 24 * 60 * 60 * 1000).toISOString();
+
+    const hourlyRow = db
+      .prepare(
+        `SELECT COUNT(*) AS count
+         FROM scrape_logs
+         WHERE provider = ? AND queriedAt >= ? AND status NOT IN ('RateLimited', 'Paused')`
+      )
+      .get(provider, oneHourAgo) as { count: number };
+
+    const dailyRow = db
+      .prepare(
+        `SELECT COUNT(*) AS count
+         FROM scrape_logs
+         WHERE provider = ? AND queriedAt >= ? AND status NOT IN ('RateLimited', 'Paused')`
+      )
+      .get(provider, twentyFourHoursAgo) as { count: number };
+
+    return {
+      hourlyUsed: hourlyRow.count,
+      dailyUsed: dailyRow.count,
+    };
+  },
+
+  getConsecutiveErrorCount(
+    provider: ScraperProvider,
+    maxInspect = 25
+  ): number {
+    const safeLimit = Math.min(Math.max(1, Math.floor(maxInspect)), 100);
+    const rows = db
+      .prepare(
+        `SELECT status
+         FROM scrape_logs
+         WHERE provider = ? AND status NOT IN ('RateLimited', 'Paused')
+         ORDER BY queriedAt DESC, id DESC
+         LIMIT ?`
+      )
+      .all(provider, safeLimit) as Array<{ status: string }>;
+
+    let streak = 0;
+    for (const row of rows) {
+      if (row.status === 'Error') {
+        streak += 1;
+      } else {
+        break;
+      }
     }
-
-    // Keep SQLite compact by retaining the most recent 500 entries
-    pruneScrapeLogs();
-
-    return Number(result.lastInsertRowid);
-  });
-
-  return runInsert();
-}
-
-export function getRecentScrapeLogs(limit = 50): ScrapeLogEntry[] {
-  const safeLimit = Math.min(Math.max(1, Math.floor(limit)), 200);
-  return db
-    .prepare(
-      `SELECT *
-       FROM scrape_logs
-       ORDER BY queriedAt DESC, id DESC
-       LIMIT ?`
-    )
-    .all(safeLimit) as ScrapeLogEntry[];
-}
-
-export function getRollingUsageCounts(provider: ScraperProvider): {
-  hourlyUsed: number;
-  dailyUsed: number;
-} {
-  const now = Date.now();
-  const oneHourAgo = new Date(now - 60 * 60 * 1000).toISOString();
-  const twentyFourHoursAgo = new Date(now - 24 * 60 * 60 * 1000).toISOString();
-
-  const hourlyRow = db
-    .prepare(
-      `SELECT COUNT(*) AS count
-       FROM scrape_logs
-       WHERE provider = ? AND queriedAt >= ? AND status NOT IN ('RateLimited', 'Paused')`
-    )
-    .get(provider, oneHourAgo) as { count: number };
-
-  const dailyRow = db
-    .prepare(
-      `SELECT COUNT(*) AS count
-       FROM scrape_logs
-       WHERE provider = ? AND queriedAt >= ? AND status NOT IN ('RateLimited', 'Paused')`
-    )
-    .get(provider, twentyFourHoursAgo) as { count: number };
-
-  return {
-    hourlyUsed: hourlyRow.count,
-    dailyUsed: dailyRow.count,
-  };
-}
-
-export function getConsecutiveErrorCount(
-  provider: ScraperProvider,
-  maxInspect = 25
-): number {
-  const safeLimit = Math.min(Math.max(1, Math.floor(maxInspect)), 100);
-  const rows = db
-    .prepare(
-      `SELECT status
-       FROM scrape_logs
-       WHERE provider = ? AND status NOT IN ('RateLimited', 'Paused')
-       ORDER BY queriedAt DESC, id DESC
-       LIMIT ?`
-    )
-    .all(provider, safeLimit) as Array<{ status: string }>;
-
-  let streak = 0;
-  for (const row of rows) {
-    if (row.status === 'Error') {
-      streak += 1;
-    } else {
-      break;
-    }
-  }
-  return streak;
-}
+    return streak;
+  },
+};

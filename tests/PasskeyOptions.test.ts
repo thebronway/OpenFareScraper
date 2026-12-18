@@ -3,16 +3,14 @@ import { describe, expect, it } from 'vitest';
 import { NextRequest } from 'next/server';
 import { POST as loginOptionsRoute } from '@/app/api/admin/passkeys/login/options/route';
 import { POST as registerOptionsRoute } from '@/app/api/admin/passkeys/register/options/route';
-import { setInitialAdminCredentials } from '@/db/authConfig';
-import { createPasskey } from '@/db/passkeys';
-import { createAdminSession } from '@/db/sessions';
+import { authDb } from '@/db/auth';
 import { ADMIN_COOKIE_NAME, hashPassword, hashSessionToken } from '@/utils/auth';
 
 function mintAdminSessionToken(): string {
   const { passwordHash, passwordSalt } = hashPassword('VitestStrongPass123!');
-  setInitialAdminCredentials('admin', passwordHash, passwordSalt);
+  authDb.setInitialCredentials('admin', passwordHash, passwordSalt);
   const rawToken = crypto.randomBytes(32).toString('hex');
-  createAdminSession({
+  authDb.createSession({
     tokenHash: hashSessionToken(rawToken),
     username: 'admin',
     deviceLabel: 'Vitest',
@@ -44,7 +42,7 @@ describe('v0.7.2 WebAuthn Passkey Options Parity', () => {
 
   it('requests userVerification: required for passkey login options', async () => {
     mintAdminSessionToken();
-    createPasskey({
+    authDb.createPasskey({
       credentialId: `vitest-cred-${crypto.randomBytes(8).toString('hex')}`,
       publicKey: crypto.randomBytes(32).toString('base64url'),
       counter: 0,

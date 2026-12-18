@@ -3,7 +3,7 @@ import { verifyRegistrationResponse } from '@simplewebauthn/server';
 
 type RegistrationResponseJSON =
   Parameters<typeof verifyRegistrationResponse>[0]['response'];
-import { consumeWebAuthnChallenge, createPasskey, listPasskeys } from '@/db/passkeys';
+import { authDb } from '@/db/auth';
 import { noStoreJson, requireAdminAuth } from '@/services/auth/apiGuard';
 import { passkeyRegisterVerifySchema } from '@/utils/validation';
 import { extractChallengeFromClientData, resolveWebAuthnContext } from '@/utils/webauthn';
@@ -47,7 +47,7 @@ export async function POST(req: NextRequest) {
   const expectedChallenge = extractChallengeFromClientData(clientDataJSON);
   if (
     !expectedChallenge ||
-    !consumeWebAuthnChallenge(expectedChallenge, 'registration')
+    !authDb.consumeWebAuthnChallenge(expectedChallenge, 'registration')
   ) {
     return NextResponse.json(
       { error: 'Registration challenge expired or invalid. Please try again.' },
@@ -76,7 +76,7 @@ export async function POST(req: NextRequest) {
     const { credential, credentialDeviceType, credentialBackedUp } =
       verification.registrationInfo;
 
-    const record = createPasskey({
+    const record = authDb.createPasskey({
       credentialId: credential.id,
       publicKey: Buffer.from(credential.publicKey).toString('base64url'),
       counter: credential.counter,
@@ -90,7 +90,7 @@ export async function POST(req: NextRequest) {
       {
         ok: true,
         record,
-        passkeys: listPasskeys(),
+        passkeys: authDb.listPasskeys(),
       },
       { status: 201 }
     );

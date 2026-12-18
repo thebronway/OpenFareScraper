@@ -3,15 +3,15 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { db } from '@/db';
-import { getAuthConfig } from '@/db/authConfig';
-import { getSettings } from '@/db/settings';
+import { authDb } from '@/db/auth';
+import { settingsDb } from '@/db/settings';
 import packageInfo from '../../../package.json';
 import type { BackupApiKeyEntry, BackupScopeOptions, BackupScrapeLogEntry, OpenFareScraperBackupPayload } from './types';
 
 export function exportBackupJson(
   scopes: BackupScopeOptions
 ): OpenFareScraperBackupPayload {
-  const settings = getSettings();
+  const settings = settingsDb.get();
 
   const payload: OpenFareScraperBackupPayload = {
     format: 'openfarescraper-backup',
@@ -22,7 +22,7 @@ export function exportBackupJson(
   };
 
   if (scopes.settings) {
-    const authConfig = getAuthConfig();
+    const authConfig = authDb.getConfig();
     payload.settings = {
       googleMinJitterMs: settings.googleMinJitterMs,
       googleMaxJitterMs: settings.googleMaxJitterMs,

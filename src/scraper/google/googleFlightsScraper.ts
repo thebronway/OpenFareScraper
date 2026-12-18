@@ -1,7 +1,7 @@
 import type { Page } from 'playwright';
-import { insertScrapeLog } from '@/db/logs';
+import { logsDb } from '@/db/logs';
 import { isMigrationFailed } from '@/db/migration/state';
-import { getSettings } from '@/db/settings';
+import { settingsDb } from '@/db/settings';
 import type { RouteItinerary, ScrapeDegradedFilter, ScrapeExecutionResult, ScrapeRequest, ScrapeResponse } from '@/types';
 import { formatLocationDisplay } from '@/utils/coLocations';
 import { supportsGoogleBasicEconomyExclusion } from '@/utils/northAmericaAirports';
@@ -72,7 +72,7 @@ export async function runGoogleFlightsScrape(
       },
     };
 
-    insertScrapeLog({
+    logsDb.insert({
       apiKeyId,
       provider: 'google',
       route: routeLabel,
@@ -133,7 +133,7 @@ export async function runGoogleFlightsScrape(
     };
 
     if (!isMigrationFailed()) {
-      insertScrapeLog({
+      logsDb.insert({
         apiKeyId,
         provider: 'google',
         route: routeLabel,
@@ -159,7 +159,7 @@ export async function runGoogleFlightsScrape(
     return { httpStatus, response };
   }
 
-  const settings = getSettings();
+  const settings = settingsDb.get();
   const requireBasicExclusion =
     req.cabinClass === 'economy' && req.fareTier === 'Standard';
   const interceptedPayloads: string[] = [];
@@ -452,7 +452,7 @@ export async function runGoogleFlightsScrape(
           },
         };
 
-        insertScrapeLog({
+        logsDb.insert({
           apiKeyId,
           provider: 'google',
           route: routeLabel,
@@ -517,7 +517,7 @@ export async function runGoogleFlightsScrape(
         },
       };
 
-      insertScrapeLog({
+      logsDb.insert({
         apiKeyId,
         provider: 'google',
         route: routeLabel,
@@ -575,7 +575,7 @@ export async function runGoogleFlightsScrape(
       },
     };
 
-    insertScrapeLog({
+    logsDb.insert({
       apiKeyId,
       provider: 'google',
       route: routeLabel,
@@ -635,7 +635,7 @@ export async function runGoogleFlightsScrape(
       },
     };
 
-    insertScrapeLog({
+    logsDb.insert({
       apiKeyId,
       provider: 'google',
       route: routeLabel,

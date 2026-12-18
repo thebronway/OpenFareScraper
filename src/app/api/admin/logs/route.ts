@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server';
-import { getRecentScrapeLogs } from '@/db/logs';
+import { logsDb } from '@/db/logs';
 import { getUsageStats } from '@/scraper/rateLimiter';
 import { noStoreJson, requireAdminAuth } from '@/services/auth/apiGuard';
 
@@ -13,7 +13,7 @@ export async function GET(req: NextRequest) {
   const limit = limitParam ? Number(limitParam) : 50;
 
   return noStoreJson({
-    logs: getRecentScrapeLogs(Number.isFinite(limit) ? limit : 50),
+    logs: logsDb.getRecent(Number.isFinite(limit) ? limit : 50),
     engineUsage: {
       google: getUsageStats('google'),
       kayak: getUsageStats('kayak'),

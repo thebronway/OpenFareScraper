@@ -1,11 +1,20 @@
 import ApiReferenceViewer from '@/components/apiDocs/ApiReferenceViewer';
+import { specToEndpoints } from '@/components/apiDocs/specToEndpoints';
 import { requireServerAuth } from '@/services/auth/serverSession';
-import packageInfo from '../../../package.json';
+import { buildOpenApiSpec } from '@/utils/openapi';
 
 export const dynamic = 'force-dynamic';
 
 export default function ApiDocsPage() {
   requireServerAuth('/api-docs');
 
-  return <ApiReferenceViewer specVersion={packageInfo.version} />;
+  const spec = buildOpenApiSpec();
+  const endpoints = specToEndpoints(spec);
+
+  return (
+    <ApiReferenceViewer
+      specVersion={spec.info.version}
+      endpoints={endpoints}
+    />
+  );
 }

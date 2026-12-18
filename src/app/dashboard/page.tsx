@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation';
-import { getPublicSettings } from '@/db/settings';
+import { settingsDb } from '@/db/settings';
 
 export const dynamic = 'force-dynamic';
 
@@ -8,7 +8,7 @@ export default function DashboardPage({
 }: {
   searchParams?: { wizard?: string | string[] };
 }) {
-  const settings = getPublicSettings();
+  const settings = settingsDb.getPublic();
   const rawWizard = Array.isArray(searchParams?.wizard)
     ? searchParams?.wizard[0]
     : searchParams?.wizard;

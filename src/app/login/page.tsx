@@ -1,8 +1,7 @@
 import { Suspense } from 'react';
 import { redirect } from 'next/navigation';
 import LoginForm from '@/components/auth/LoginForm';
-import { getAuthConfig } from '@/db/authConfig';
-import { countPasskeys } from '@/db/passkeys';
+import { authDb } from '@/db/auth';
 import { getServerAdminSession } from '@/services/auth/serverSession';
 
 export const dynamic = 'force-dynamic';
@@ -12,9 +11,9 @@ export default function LoginPage() {
     redirect('/dashboard');
   }
 
-  const auth = getAuthConfig();
+  const auth = authDb.getConfig();
   const hasAdminPassword = Boolean(auth.passwordHash);
-  const hasPasskeys = hasAdminPassword && countPasskeys() > 0;
+  const hasPasskeys = hasAdminPassword && authDb.countPasskeys() > 0;
 
   return (
     <Suspense fallback={null}>

@@ -373,6 +373,8 @@ export function buildOpenApiSpec(serverUrl: string = DEFAULT_SERVER_URL) {
           tags: ['System'],
           summary:
             'Get engine liveness, update/announcement notices, queue depth, and rolling quota telemetry',
+          description:
+            'Returns service liveness, version metadata, active routingMode and googleFailbackToKayak policy, configured per-engine pacing (pacing.google / pacing.kayak), independent engine states and quotas (engines.google / engines.kayak), GitHub update availability, active announcements, and FIFO queue depth.',
           responses: {
             '200': {
               description:
@@ -392,6 +394,8 @@ export function buildOpenApiSpec(serverUrl: string = DEFAULT_SERVER_URL) {
           tags: ['Scraper'],
           summary:
             'Execute a one-way or round-trip multi-engine flight scrape query (Google Flights & KAYAK)',
+          description:
+            'Routes one-way and round-trip requests across Google Flights and KAYAK using the configured routing mode (or explicit provider override) inside the serial FIFO Chromium queue. Supports 1–8 origin/destination airports, one-way flexible date windows up to ±3 days or exact round-trip pairs, 1–9 passengers, carry-on/checked bag filters, automatic Google-to-KAYAK failback, meta.degradedFilters reporting, and per-person price normalization.',
           requestBody: {
             required: true,
             content: {
@@ -401,6 +405,8 @@ export function buildOpenApiSpec(serverUrl: string = DEFAULT_SERVER_URL) {
                   required: ['origin', 'destination'],
                   properties: {
                     origin: {
+                      description:
+                        'Single 3-letter IATA airport code (e.g. "DCA") or array of 1–8 unique IATA codes.',
                       oneOf: [
                         { type: 'string', pattern: '^[A-Z]{3}$' },
                         {
@@ -412,6 +418,8 @@ export function buildOpenApiSpec(serverUrl: string = DEFAULT_SERVER_URL) {
                       ],
                     },
                     destination: {
+                      description:
+                        'Single 3-letter IATA airport code (e.g. "LAX") or array of 1–8 unique IATA codes.',
                       oneOf: [
                         { type: 'string', pattern: '^[A-Z]{3}$' },
                         {
@@ -422,7 +430,12 @@ export function buildOpenApiSpec(serverUrl: string = DEFAULT_SERVER_URL) {
                         },
                       ],
                     },
-                    departureDate: { type: 'string', format: 'date' },
+                    departureDate: {
+                      type: 'string',
+                      format: 'date',
+                      description:
+                        'Single departure date in YYYY-MM-DD format (required for round-trip queries and one-way queries unless departureDates[] is supplied).',
+                    },
                     departureDates: {
                       type: 'array',
                       minItems: 1,
@@ -447,63 +460,118 @@ export function buildOpenApiSpec(serverUrl: string = DEFAULT_SERVER_URL) {
                       type: 'string',
                       enum: ['economy', 'premium_economy', 'business', 'first'],
                       default: 'economy',
+                      description:
+                        'Cabin class: "economy", "premium_economy", "business", or "first".',
                     },
                     fareTier: {
                       type: 'string',
                       enum: ['Basic', 'Standard'],
                       default: 'Standard',
+                      description:
+                        '"Standard" (Economy exclude Basic with automatic KAYAK failback when unsupported) or "Basic".',
                     },
-                    currency: { type: 'string', pattern: '^[A-Z]{3}$', default: 'USD' },
+                    currency: {
+                      type: 'string',
+                      pattern: '^[A-Z]{3}$',
+                      default: 'USD',
+                      description:
+                        '3-letter ISO 4217 currency code passed to the active engine(s).',
+                    },
                     passengers: {
                       type: 'integer',
                       minimum: 1,
                       maximum: 9,
                       default: 1,
+                      description:
+                        'Adult passenger count (1–9). Returned price is normalized per person; totalPrice exposes perPerson × passengers.',
                     },
                     carryOnBags: {
                       type: 'integer',
                       minimum: 0,
                       maximum: 1,
                       default: 0,
+                      description:
+                        'Carry-on bags per passenger (0–1). Automatically fails back to KAYAK if unavailable on Google Flights.',
                     },
                     checkedBags: {
                       type: 'integer',
                       minimum: 0,
                       maximum: 2,
                       default: 0,
+                      description:
+                        'Checked bags per passenger (0–2). Automatically fails back to KAYAK if unavailable on Google Flights.',
                     },
                     provider: {
                       type: 'string',
                       enum: ['google', 'kayak'],
+                      description:
+                        'Optional per-request engine override: "google" or "kayak" (bypasses default routingMode).',
                     },
-                    maxStops: { type: 'integer', minimum: 0, maximum: 3 },
-                    airline: { type: 'string', pattern: '^[A-Z0-9]{2}$' },
-                    flightNumber: { type: 'string' },
+                    maxStops: {
+                      type: 'integer',
+                      minimum: 0,
+                      maximum: 3,
+                      description:
+                        'Maximum allowed connection stops (0 = nonstop only, up to 3).',
+                    },
+                    airline: {
+                      type: 'string',
+                      pattern: '^[A-Z0-9]{2}$',
+                      description:
+                        '2-character IATA carrier code filter (e.g. "UA", "DL").',
+                    },
+                    flightNumber: {
+                      type: 'string',
+                      description:
+                        'Single flight number ("687" or "UA687") or comma-separated multi-leg list ("UA219,UA1283").',
+                    },
                     legs: {
                       type: 'array',
                       minItems: 2,
                       maxItems: 4,
+                      description:
+                        'Array of 2–4 contiguous connecting outbound segments (takes precedence over airline and flightNumber).',
                       items: { $ref: '#/components/schemas/ScrapeLegInput' },
                     },
-                    returnAirline: { type: 'string', pattern: '^[A-Z0-9]{2}$' },
-                    returnFlightNumber: { type: 'string' },
+                    returnAirline: {
+                      type: 'string',
+                      pattern: '^[A-Z0-9]{2}$',
+                      description:
+                        'Optional 2-character IATA carrier code filter for the return slice (requires returnDate).',
+                    },
+                    returnFlightNumber: {
+                      type: 'string',
+                      description:
+                        'Optional single or comma-separated flight number filter for the return slice (requires returnDate).',
+                    },
                     returnLegs: {
                       type: 'array',
                       minItems: 2,
                       maxItems: 4,
+                      description:
+                        'Optional array of 2–4 contiguous connecting return segments from destination -> origin (requires returnDate).',
                       items: { $ref: '#/components/schemas/ScrapeLegInput' },
                     },
                     includedAirlines: {
                       type: 'array',
                       maxItems: 20,
+                      description:
+                        'Allowlist of up to 20 2-character IATA carrier codes.',
                       items: { type: 'string', pattern: '^[A-Z0-9]{2}$' },
                     },
                     excludedAirlines: {
                       type: 'array',
                       maxItems: 20,
+                      description:
+                        'Denylist of up to 20 2-character IATA carrier codes.',
                       items: { type: 'string', pattern: '^[A-Z0-9]{2}$' },
                     },
-                    includeRaw: { type: 'boolean', default: false },
+                    includeRaw: {
+                      type: 'boolean',
+                      default: false,
+                      description:
+                        'Include up to 51,200 bytes of raw upstream payload in meta.rawPayload.',
+                    },
                   },
                 },
               },
@@ -531,6 +599,8 @@ export function buildOpenApiSpec(serverUrl: string = DEFAULT_SERVER_URL) {
         get: {
           tags: ['System'],
           summary: 'Retrieve machine-readable OpenAPI 3.1 specification',
+          description:
+            'Returns the OpenAPI 3.1.0 JSON document describing all authenticated /api/v1/* endpoints and request/response schemas.',
           responses: {
             '200': { description: 'OpenAPI 3.1 JSON document' },
             '401': { description: 'Unauthorized' },

@@ -1,4 +1,4 @@
-import { getSettings } from '@/db/settings';
+import { settingsDb } from '@/db/settings';
 import type { ScraperProvider } from '@/types';
 
 interface QueueItem<T> {
@@ -40,7 +40,7 @@ export async function waitForProviderPacing(
     return 0;
   }
 
-  const settings = getSettings();
+  const settings = settingsDb.get();
   const isKayak = provider === 'kayak';
   const targetDelay = randomJitterMs(
     isKayak ? settings.kayakMinJitterMs : settings.googleMinJitterMs,

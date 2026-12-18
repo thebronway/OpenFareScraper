@@ -20,7 +20,7 @@ export interface ApiEndpointField {
 
 export interface ApiEndpointDoc {
   id: string;
-  tag: 'Scraper' | 'System';
+  tag: string;
   method: HttpMethod;
   path: string;
   summary: string;

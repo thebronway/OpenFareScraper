@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { setGlobalPaused } from '@/db/settings';
+import { settingsDb } from '@/db/settings';
 import { noStoreJson, requireAdminAuth } from '@/services/auth/apiGuard';
 import { togglePauseSchema } from '@/utils/validation';
 
@@ -27,7 +27,7 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const settings = setGlobalPaused(parsed.data.paused);
+  const settings = settingsDb.setGlobalPaused(parsed.data.paused);
 
   return noStoreJson({
     ok: true,

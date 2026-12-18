@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createApiKey, getOverallApiKeyUsage, listApiKeys } from '@/db/apiKeys';
+import { apiKeysDb } from '@/db/apiKeys';
 import { generateApiKey } from '@/utils/apiKeyAuth';
 import { noStoreJson, requireAdminAuth } from '@/services/auth/apiGuard';
 import { createApiKeySchema } from '@/utils/validation';
@@ -11,8 +11,8 @@ export async function GET(req: NextRequest) {
   if (guard.error) return guard.error;
 
   return noStoreJson({
-    keys: listApiKeys(),
-    overallUsage: getOverallApiKeyUsage(),
+    keys: apiKeysDb.list(),
+    overallUsage: apiKeysDb.getOverallUsage(),
   });
 }
 
@@ -39,7 +39,7 @@ export async function POST(req: NextRequest) {
   }
 
   const { rawKey, keyPrefix, keyHash } = generateApiKey();
-  const record = createApiKey(parsed.data.name, keyPrefix, keyHash);
+  const record = apiKeysDb.create(parsed.data.name, keyPrefix, keyHash);
 
   return noStoreJson(
     {

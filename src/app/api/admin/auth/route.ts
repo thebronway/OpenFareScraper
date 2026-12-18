@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getAuthConfig, setInitialAdminCredentials } from '@/db/authConfig';
-import { getPublicSettings } from '@/db/settings';
+import { authDb } from '@/db/auth';
+import { settingsDb } from '@/db/settings';
 import { getUsageStats } from '@/scraper/rateLimiter';
 import { noStoreJson, validateInternalMutationRequest } from '@/services/auth/apiGuard';
 import { checkLoginRateLimit, clearLoginFailures, clearSessionCookie, createAndAttachAdminSession, getClientIp, hashPassword, isAdminAuthenticated, recordFailedLogin, revokeAdminSessionFromRequest, verifyPassword } from '@/utils/auth';
@@ -9,14 +9,14 @@ import { authActionSchema } from '@/utils/validation';
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {
-  const auth = getAuthConfig();
+  const auth = authDb.getConfig();
   const hasAdminPassword = Boolean(auth.passwordHash);
   const authenticated = hasAdminPassword ? isAdminAuthenticated(req) : false;
 
   return noStoreJson({
     hasAdminPassword,
     authenticated,
-    settings: authenticated ? getPublicSettings() : null,
+    settings: authenticated ? settingsDb.getPublic() : null,
     engineUsage: authenticated
       ? {
           google: getUsageStats('google'),
@@ -62,7 +62,7 @@ export async function POST(req: NextRequest) {
   }
 
   if (data.action === 'setup') {
-    const auth = getAuthConfig();
+    const auth = authDb.getConfig();
     if (auth.passwordHash) {
       return NextResponse.json(
         { error: 'Admin credentials have already been configured.' },
@@ -71,7 +71,7 @@ export async function POST(req: NextRequest) {
     }
 
     const { passwordHash, passwordSalt } = hashPassword(data.password);
-    const updated = setInitialAdminCredentials(
+    const updated = authDb.setInitialCredentials(
       data.username,
       passwordHash,
       passwordSalt
@@ -87,7 +87,7 @@ export async function POST(req: NextRequest) {
       ok: true,
       hasAdminPassword: true,
       authenticated: true,
-      settings: getPublicSettings(),
+      settings: settingsDb.getPublic(),
     });
     createAndAttachAdminSession(res, req, data.username);
     return res;
@@ -108,7 +108,7 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const auth = getAuthConfig();
+  const auth = authDb.getConfig();
   if (!auth.passwordHash || !auth.passwordSalt) {
     return NextResponse.json(
       { error: 'Initial admin password setup is required first.' },
@@ -137,7 +137,7 @@ export async function POST(req: NextRequest) {
     ok: true,
     hasAdminPassword: true,
     authenticated: true,
-    settings: getPublicSettings(),
+    settings: settingsDb.getPublic(),
   });
   createAndAttachAdminSession(res, req, auth.username || 'admin');
   return res;
