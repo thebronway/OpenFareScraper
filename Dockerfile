@@ -1,5 +1,5 @@
 # Stage 1: Install dependencies and compile native addons (better-sqlite3)
-FROM node:22-bookworm-slim AS deps
+FROM node:25-bookworm-slim AS deps
 
 ENV NEXT_TELEMETRY_DISABLED=1 \
     PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
@@ -14,7 +14,7 @@ COPY package.json package-lock.json ./
 RUN npm ci
 
 # Stage 2: Build standalone Next.js production artifacts
-FROM node:22-bookworm-slim AS builder
+FROM node:25-bookworm-slim AS builder
 
 ENV NEXT_TELEMETRY_DISABLED=1
 
@@ -25,7 +25,7 @@ COPY . .
 RUN npm run build
 
 # Stage 3: Minimal non-root runtime image with standalone artifacts & --no-shell Chromium
-FROM node:22-bookworm-slim AS runner
+FROM node:25-bookworm-slim AS runner
 
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
