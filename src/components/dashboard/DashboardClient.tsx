@@ -279,8 +279,8 @@ export default function DashboardClient({
           },
           kayak: {
             ...engineUsage.kayak,
-            hourlyLimit: settings.kayakMaxRequestsPerHour ?? 15,
-            dailyLimit: settings.kayakMaxRequestsPerDay ?? 100,
+            hourlyLimit: settings.kayakMaxRequestsPerHour,
+            dailyLimit: settings.kayakMaxRequestsPerDay,
           },
         }}
         browserStats={browserStats}

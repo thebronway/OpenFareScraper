@@ -267,14 +267,14 @@ describe('v0.6.3 Zod Validation (scrapeRequestSchema & updateSettingsSchema)', (
   });
 });
 
-describe('v0.6.3 Portable JSON Backup Export & Import', () => {
-  it('imports legacy v0.6.2 backups cleanly and round-trips v0.6.3 settings', () => {
+describe('v0.7.1 Portable JSON Backup Export & Import', () => {
+  it('strips deprecated pre-v0.6.3 unprefixed keys and round-trips canonical v0.7.1 backups cleanly', () => {
     const legacyBackup = {
       format: 'openfarescraper-backup',
       schemaVersion: 1,
       appVersion: '0.6.2',
       exportedAt: '2026-12-13T00:00:00Z',
-      scopes: { settings: true, secrets: false, apiKeys: false, logs: true },
+      scopes: { settings: true, secrets: false, apiKeys: false, logs: false },
       settings: {
         minJitterMs: 4500,
         maxJitterMs: 9500,
@@ -282,16 +282,61 @@ describe('v0.6.3 Portable JSON Backup Export & Import', () => {
         maxRequestsPerHour: 25,
         maxRequestsPerDay: 160,
         cooldownMinutes: 45,
+        updateCheckEnabled: false,
+        sessionTtlDays: 7,
         browserRecycleScrapes: 90,
+      },
+    };
+
+    const legacySummary = importBackupJson(legacyBackup);
+    expect(legacySummary.settingsUpdated).toBe(true);
+    expect(legacySummary.strippedUnknownFields).toBe(8);
+
+    const afterLegacy = getPublicSettings();
+    // Unprefixed legacy keys were stripped rather than remapped
+    expect(afterLegacy.googleMinJitterMs).toBe(4000);
+    expect(afterLegacy.browserRecycleScrapes).toBe(90);
+
+    const canonicalBackup = {
+      format: 'openfarescraper-backup',
+      schemaVersion: 1,
+      appVersion: '0.7.1',
+      exportedAt: '2026-12-17T00:00:00Z',
+      scopes: { settings: true, secrets: false, apiKeys: false, logs: true },
+      settings: {
+        googleMinJitterMs: 4500,
+        googleMaxJitterMs: 9500,
+        googleSettleDelayMs: 2500,
+        googleMaxRequestsPerHour: 25,
+        googleMaxRequestsPerDay: 160,
+        googleCooldownMinutes: 45,
+        browserRecycleScrapes: 85,
+        scraperRoutingMode: 'us_ca_google_else_kayak',
+        googleFailbackToKayak: true,
+        kayakAllowMajorOtas: false,
+        kayakAllowOtherOtas: false,
+        kayakMinJitterMs: 5500,
+        kayakMaxJitterMs: 12500,
+        kayakSettleDelayMs: 3500,
+        kayakMaxRequestsPerHour: 15,
+        kayakMaxRequestsPerDay: 100,
+        kayakCooldownMinutes: 90,
+        sessionDurationDays: 14,
+        githubSyncEnabled: true,
         timeFormat: '24h',
       },
       scrapeLogs: [
         {
-          route: 'DCA -> LAX',
+          provider: 'kayak',
+          route: 'DCA <-> LAX',
           flightNumber: 'UA219',
           departureDate: '2027-03-10',
+          returnDate: '2027-03-17',
           cabinClass: 'economy',
           fareTier: 'Standard',
+          passengers: 2,
+          carryOnBags: 1,
+          checkedBags: 0,
           status: 'Success',
           statusCode: 200,
           itineraryCount: 5,
@@ -299,33 +344,15 @@ describe('v0.6.3 Portable JSON Backup Export & Import', () => {
           currency: 'USD',
           errorMessage: null,
           durationMs: 3200,
-          queriedAt: '2026-12-13T01:00:00Z',
+          queriedAt: '2026-12-17T02:00:00Z',
         },
       ],
     };
 
-    const legacySummary = importBackupJson(legacyBackup);
-    expect(legacySummary.settingsUpdated).toBe(true);
-    expect(legacySummary.scrapeLogsImported).toBe(1);
-
-    const afterLegacy = getPublicSettings();
-    expect(afterLegacy.googleMinJitterMs).toBe(4500);
-    expect(afterLegacy.scraperRoutingMode).toBe('us_ca_google_else_kayak');
-    expect(afterLegacy.googleFailbackToKayak).toBe(true);
-    expect(afterLegacy.kayakAllowMajorOtas).toBe(false);
-
-    const roundTripBackup = {
-      ...legacyBackup,
-      scrapeLogs: [
-        {
-          ...legacyBackup.scrapeLogs[0],
-          provider: 'kayak',
-          returnDate: '2027-03-17',
-          queriedAt: '2026-12-13T02:00:00Z',
-        },
-      ],
-    };
-    importBackupJson(roundTripBackup);
+    const canonicalSummary = importBackupJson(canonicalBackup);
+    expect(canonicalSummary.settingsUpdated).toBe(true);
+    expect(canonicalSummary.strippedUnknownFields).toBe(0);
+    expect(canonicalSummary.scrapeLogsImported).toBe(1);
 
     const exported = exportBackupJson({
       settings: true,
@@ -333,12 +360,12 @@ describe('v0.6.3 Portable JSON Backup Export & Import', () => {
       apiKeys: false,
       logs: true,
     });
-    expect(exported.settings?.scraperRoutingMode).toBe('us_ca_google_else_kayak');
-    expect(exported.settings?.kayakMinJitterMs).toBe(5000);
+    expect(exported.settings?.googleMinJitterMs).toBe(4500);
+    expect(exported.settings?.kayakMinJitterMs).toBe(5500);
+    expect(exported.settings?.sessionDurationDays).toBe(14);
+    expect(exported.settings?.timeFormat).toBe('24h');
     expect(exported.scrapeLogs?.[0]?.provider).toBe('kayak');
     expect(exported.scrapeLogs?.[0]?.returnDate).toBe('2027-03-17');
-    expect(exported.scrapeLogs?.[1]?.provider).toBe('google');
-    expect(exported.scrapeLogs?.[1]?.returnDate).toBeNull();
-    expect(exported.scrapeLogs?.[1]?.passengers).toBe(1);
+    expect(exported.scrapeLogs?.[0]?.passengers).toBe(2);
   });
 });

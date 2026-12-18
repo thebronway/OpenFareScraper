@@ -1,9 +1,16 @@
 # OpenFareScraper Changelog
 
 *Last updated: 2026-12-17*  
-*Current Version: v0.7.0*
+*Current Version: v0.7.1*
 
 ## Changelog
+
+### Release v0.7.1
+- **Breaking:** Removed legacy single-engine top-level fields (`usage`, `circuitBreakerActive`, `rateLimited`) from `GET /api/v1/health`, `HealthResponse`, `docs/openapi.json`, and `/api-docs` in favor of `engines.{google,kayak}`.
+- Standardized `RouteItinerary`, `ScrapeMeta`, `ScrapeResponse`, and `src/utils/openapi.ts` onto the canonical dual-engine, multi-date, per-person pricing contract across all orchestrator and scraper response paths.
+- Removed pre-v0.6.3 JSON backup key remappers (`minJitterMs`, `maxJitterMs`, `settleDelayMs`, `maxRequestsPerHour`, `maxRequestsPerDay`, `cooldownMinutes`, `updateCheckEnabled`, `sessionTtlDays`) from `src/services/backup/importBackup.ts` and `src/services/backup/types.ts`.
+- Removed unused legacy `usage` payloads from `/api/admin/auth` and `/api/admin/logs`, removed the unscoped `getRollingUsageCounts()` branch in `src/db/logs.ts`, tightened `ScraperSettings`, `PublicScraperSettings`, and `ScrapeLogEntry` types, and cleared obsolete UI compatibility fallbacks.
+- Updated Vitest suites (`tests/ApiV1AndHealth.test.ts`, `tests/SchemaAndValidation.test.ts`, `tests/OrchestratorAndMerger.test.ts`, `tests/BaselineParity.test.ts`) to target the `v0.7.1` contract.
 
 ### Release v0.7.0
 - Added an automated SQLite shadow-database migration engine under `src/db/migration/` (`driftDetector.ts`, `lock.ts`, `snapshots.ts`, `rowNormalizers.ts`, `shadowMigrator.ts`, `state.ts`, `index.ts`) wired into `src/db/index.ts` and `src/instrumentation.ts`.

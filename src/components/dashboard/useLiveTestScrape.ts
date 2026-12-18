@@ -279,9 +279,9 @@ export function parseScrapeLogToFormPreset(
       ? log.provider
       : 'auto';
 
-  const passengers = Math.max(1, Math.min(9, Math.round(log.passengers ?? 1)));
-  const carryOnBags = Math.max(0, Math.min(1, Math.round(log.carryOnBags ?? 0)));
-  const checkedBags = Math.max(0, Math.min(2, Math.round(log.checkedBags ?? 0)));
+  const passengers = Math.max(1, Math.min(9, Math.round(log.passengers)));
+  const carryOnBags = Math.max(0, Math.min(1, Math.round(log.carryOnBags)));
+  const checkedBags = Math.max(0, Math.min(2, Math.round(log.checkedBags)));
 
   const flightParts = (log.flightNumber ?? '').split(/\s*(?:<->|↔)\s*/);
   const outboundFlight = splitCarrierOrFlightToken(flightParts[0]);

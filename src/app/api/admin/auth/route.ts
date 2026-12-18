@@ -17,7 +17,6 @@ export async function GET(req: NextRequest) {
     hasAdminPassword,
     authenticated,
     settings: authenticated ? getPublicSettings() : null,
-    usage: authenticated ? getUsageStats('google') : null,
     engineUsage: authenticated
       ? {
           google: getUsageStats('google'),

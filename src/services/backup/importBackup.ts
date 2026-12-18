@@ -140,34 +140,21 @@ export function importBackupJson(rawPayload: unknown): BackupImportSummary {
     if (hasSettings) {
       const rawSettings = obj.settings as Record<string, unknown>;
       for (const [key, val] of Object.entries(rawSettings)) {
-        // Map legacy v0.5.3 sessionTtlDays and v0.5.4+ sessionDurationDays to auth_config
-        if (key === 'sessionTtlDays' || key === 'sessionDurationDays') {
+        if (key === 'sessionDurationDays') {
           const ttl = Number(val);
           importedSessionDurationDays = VALID_SESSION_TTLS.has(ttl) ? ttl : 30;
           continue;
         }
 
-        // Map legacy pre-v0.6.3 unprefixed Google guardrail & sync keys
-        const legacyKeyMap: Record<string, string> = {
-          updateCheckEnabled: 'githubSyncEnabled',
-          minJitterMs: 'googleMinJitterMs',
-          maxJitterMs: 'googleMaxJitterMs',
-          settleDelayMs: 'googleSettleDelayMs',
-          maxRequestsPerHour: 'googleMaxRequestsPerHour',
-          maxRequestsPerDay: 'googleMaxRequestsPerDay',
-          cooldownMinutes: 'googleCooldownMinutes',
-        };
-        const normalizedKey = legacyKeyMap[key] ?? key;
-
         if (
-          !ALLOWED_SETTINGS_COLUMNS.has(normalizedKey) ||
-          !settingsTableCols.has(normalizedKey)
+          !ALLOWED_SETTINGS_COLUMNS.has(key) ||
+          !settingsTableCols.has(key)
         ) {
           summary.strippedUnknownFields += 1;
           continue;
         }
 
-        switch (normalizedKey) {
+        switch (key) {
           case 'googleMinJitterMs':
             updates.googleMinJitterMs = clampInt(val, 500, 60000, 4000);
             break;

@@ -47,13 +47,13 @@ export default function CompletionStep({
     },
     {
       label: 'Dual-Engine Routing & KAYAK Providers',
-      detail: `Mode: ${settings.scraperRoutingMode ?? 'us_ca_google_else_kayak'} · Failback: ${settings.googleFailbackToKayak ?? true ? 'ON' : 'OFF'} · KAYAK: Airlines Direct${settings.kayakAllowMajorOtas ? ' + Major OTAs' : ''}${settings.kayakAllowOtherOtas ? ' + Other OTAs' : ''}`,
+      detail: `Mode: ${settings.scraperRoutingMode} · Failback: ${settings.googleFailbackToKayak ? 'ON' : 'OFF'} · KAYAK: Airlines Direct${settings.kayakAllowMajorOtas ? ' + Major OTAs' : ''}${settings.kayakAllowOtherOtas ? ' + Other OTAs' : ''}`,
       ready: true,
       tab: 'scrapers',
     },
     {
       label: 'Anti-Bot Guardrails (Google & KAYAK)',
-      detail: `Google: ${settings.googleMaxRequestsPerHour}/hr, ${settings.googleMaxRequestsPerDay}/day (${settings.googleCooldownMinutes}m cooldown) · KAYAK: ${settings.kayakMaxRequestsPerHour ?? 15}/hr, ${settings.kayakMaxRequestsPerDay ?? 100}/day (${settings.kayakCooldownMinutes ?? 90}m cooldown)`,
+      detail: `Google: ${settings.googleMaxRequestsPerHour}/hr, ${settings.googleMaxRequestsPerDay}/day (${settings.googleCooldownMinutes}m cooldown) · KAYAK: ${settings.kayakMaxRequestsPerHour}/hr, ${settings.kayakMaxRequestsPerDay}/day (${settings.kayakCooldownMinutes}m cooldown)`,
       ready: true,
       tab: 'guardrails',
     },

@@ -14,12 +14,6 @@ export interface BackupSettingsPayload {
   googleMaxRequestsPerHour?: number;
   googleMaxRequestsPerDay?: number;
   googleCooldownMinutes?: number;
-  minJitterMs?: number;
-  maxJitterMs?: number;
-  settleDelayMs?: number;
-  maxRequestsPerHour?: number;
-  maxRequestsPerDay?: number;
-  cooldownMinutes?: number;
   browserRecycleScrapes?: number;
   scraperRoutingMode?: ScraperRoutingMode;
   googleFailbackToKayak?: boolean;
@@ -32,9 +26,7 @@ export interface BackupSettingsPayload {
   kayakMaxRequestsPerDay?: number;
   kayakCooldownMinutes?: number;
   sessionDurationDays?: number;
-  sessionTtlDays?: number;
   githubSyncEnabled?: boolean;
-  updateCheckEnabled?: boolean;
   timeFormat?: '12h' | '24h';
   [key: string]: unknown;
 }
@@ -56,16 +48,16 @@ export interface BackupApiKeyEntry {
 }
 
 export interface BackupScrapeLogEntry {
-  provider?: ScraperProvider;
+  provider: ScraperProvider;
   route: string;
   flightNumber: string | null;
   departureDate: string;
-  returnDate?: string | null;
+  returnDate: string | null;
   cabinClass: string;
   fareTier: string;
-  passengers?: number;
-  carryOnBags?: number;
-  checkedBags?: number;
+  passengers: number;
+  carryOnBags: number;
+  checkedBags: number;
   status: string;
   statusCode: number;
   itineraryCount: number;

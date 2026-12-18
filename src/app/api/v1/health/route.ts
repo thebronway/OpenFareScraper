@@ -79,12 +79,9 @@ export async function GET(req: NextRequest) {
       updateAvailable: false,
       announcements: [],
       paused: true,
-      circuitBreakerActive: false,
-      rateLimited: false,
       statusReason: reason,
       retryAfter: null,
       queueDepth: getQueueDepth(),
-      usage: emptyUsage,
       routingMode: 'us_ca_google_else_kayak',
       googleFailbackToKayak: true,
       pacing: {
@@ -121,15 +118,13 @@ export async function GET(req: NextRequest) {
   );
   const kayakHealth = buildEngineHealth(
     isPaused,
-    Boolean(settings.kayakCircuitBreakerActive),
-    settings.kayakCircuitBreakerUntil ?? null,
-    settings.kayakCircuitBreakerReason ?? null,
+    settings.kayakCircuitBreakerActive,
+    settings.kayakCircuitBreakerUntil,
+    settings.kayakCircuitBreakerReason,
     kayakAllowance
   );
 
-  const routingMode = settings.scraperRoutingMode ?? 'us_ca_google_else_kayak';
-  const primaryHealth =
-    routingMode === 'kayak_only' ? kayakHealth : googleHealth;
+  const routingMode = settings.scraperRoutingMode;
 
   let overallState: HealthResponse['state'];
   let overallReason: string | null = null;
@@ -175,16 +170,11 @@ export async function GET(req: NextRequest) {
     updateAvailable: updateSummary.updateAvailable,
     announcements: updateSummary.announcements,
     paused: settings.globalPaused,
-    circuitBreakerActive:
-      settings.googleCircuitBreakerActive ||
-      Boolean(settings.kayakCircuitBreakerActive),
-    rateLimited: overallState === 'rate_limited',
     statusReason: overallReason,
     retryAfter: overallRetryAfter,
     queueDepth,
-    usage: primaryHealth.usage,
     routingMode,
-    googleFailbackToKayak: Boolean(settings.googleFailbackToKayak),
+    googleFailbackToKayak: settings.googleFailbackToKayak,
     pacing: {
       google: {
         minJitterMs: settings.googleMinJitterMs,
@@ -192,9 +182,9 @@ export async function GET(req: NextRequest) {
         settleDelayMs: settings.googleSettleDelayMs,
       },
       kayak: {
-        minJitterMs: settings.kayakMinJitterMs ?? 5000,
-        maxJitterMs: settings.kayakMaxJitterMs ?? 12000,
-        settleDelayMs: settings.kayakSettleDelayMs ?? 3500,
+        minJitterMs: settings.kayakMinJitterMs,
+        maxJitterMs: settings.kayakMaxJitterMs,
+        settleDelayMs: settings.kayakSettleDelayMs,
       },
     },
     engines: {

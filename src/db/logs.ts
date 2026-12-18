@@ -109,7 +109,7 @@ export function getRecentScrapeLogs(limit = 50): ScrapeLogEntry[] {
     .all(safeLimit) as ScrapeLogEntry[];
 }
 
-export function getRollingUsageCounts(provider?: ScraperProvider): {
+export function getRollingUsageCounts(provider: ScraperProvider): {
   hourlyUsed: number;
   dailyUsed: number;
 } {
@@ -117,44 +117,21 @@ export function getRollingUsageCounts(provider?: ScraperProvider): {
   const oneHourAgo = new Date(now - 60 * 60 * 1000).toISOString();
   const twentyFourHoursAgo = new Date(now - 24 * 60 * 60 * 1000).toISOString();
 
-  if (provider) {
-    const hourlyRow = db
-      .prepare(
-        `SELECT COUNT(*) AS count
-         FROM scrape_logs
-         WHERE provider = ? AND queriedAt >= ? AND status NOT IN ('RateLimited', 'Paused')`
-      )
-      .get(provider, oneHourAgo) as { count: number };
-
-    const dailyRow = db
-      .prepare(
-        `SELECT COUNT(*) AS count
-         FROM scrape_logs
-         WHERE provider = ? AND queriedAt >= ? AND status NOT IN ('RateLimited', 'Paused')`
-      )
-      .get(provider, twentyFourHoursAgo) as { count: number };
-
-    return {
-      hourlyUsed: hourlyRow.count,
-      dailyUsed: dailyRow.count,
-    };
-  }
-
   const hourlyRow = db
     .prepare(
       `SELECT COUNT(*) AS count
        FROM scrape_logs
-       WHERE queriedAt >= ? AND status NOT IN ('RateLimited', 'Paused')`
+       WHERE provider = ? AND queriedAt >= ? AND status NOT IN ('RateLimited', 'Paused')`
     )
-    .get(oneHourAgo) as { count: number };
+    .get(provider, oneHourAgo) as { count: number };
 
   const dailyRow = db
     .prepare(
       `SELECT COUNT(*) AS count
        FROM scrape_logs
-       WHERE queriedAt >= ? AND status NOT IN ('RateLimited', 'Paused')`
+       WHERE provider = ? AND queriedAt >= ? AND status NOT IN ('RateLimited', 'Paused')`
     )
-    .get(twentyFourHoursAgo) as { count: number };
+    .get(provider, twentyFourHoursAgo) as { count: number };
 
   return {
     hourlyUsed: hourlyRow.count,

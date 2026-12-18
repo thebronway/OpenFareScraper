@@ -80,7 +80,7 @@ export interface RouteItinerary {
   origin: string;
   destination: string;
   price: number;
-  totalPrice?: number;
+  totalPrice: number;
   departureTime: string;
   arrivalTime: string;
   duration: string;
@@ -91,7 +91,7 @@ export interface RouteItinerary {
   maxLayoverMinutes?: number | null;
   legs?: RouteSegment[];
   returnSlice?: ReturnFlightSlice;
-  provider?: ScraperProvider;
+  provider: ScraperProvider;
   bookingProvider?: string;
   bookingProviderTier?: KayakProviderTier;
   codeshares?: string[];
@@ -120,24 +120,24 @@ export interface ScrapeMeta {
   durationMs: number;
   retryAfter: string | null;
   rawPayload: string | null;
-  tripType?: TripType;
-  provider?: ScraperProvider | 'both';
-  failbackUsed?: boolean;
-  failbackReasons?: string[];
-  degradedFilters?: ScrapeDegradedFilter[];
-  jitterMs?: number;
-  navigationsRun?: number;
-  passengers?: number;
-  carryOnBags?: number;
-  checkedBags?: number;
-  requestedDates?: string[];
-  returnDate?: string | null;
+  tripType: TripType;
+  provider: ScraperProvider | 'both';
+  failbackUsed: boolean;
+  failbackReasons: string[];
+  degradedFilters: ScrapeDegradedFilter[];
+  jitterMs: number;
+  navigationsRun: number;
+  passengers: number;
+  carryOnBags: number;
+  checkedBags: number;
+  requestedDates: string[];
+  returnDate: string | null;
 }
 
 export interface ScrapeResponse {
   status: ScrapeStatus;
   price: number | null;
-  totalPrice?: number | null;
+  totalPrice: number | null;
   currency: string;
   leadingAirline: string | null;
   leadingFlightNumber: string | null;
@@ -154,16 +154,16 @@ export interface ScrapeExecutionResult {
 export interface ScrapeLogEntry {
   id: number;
   apiKeyId: number | null;
-  provider?: ScraperProvider;
+  provider: ScraperProvider;
   route: string;
   flightNumber: string | null;
   departureDate: string;
-  returnDate?: string | null;
+  returnDate: string | null;
   cabinClass: string;
   fareTier: string;
-  passengers?: number;
-  carryOnBags?: number;
-  checkedBags?: number;
+  passengers: number;
+  carryOnBags: number;
+  checkedBags: number;
   status: ScrapeStatus;
   statusCode: number;
   itineraryCount: number;
@@ -210,19 +210,16 @@ export interface HealthResponse {
   updateAvailable: boolean;
   announcements: AnnouncementItem[];
   paused: boolean;
-  circuitBreakerActive: boolean;
-  rateLimited: boolean;
   statusReason: string | null;
   retryAfter: string | null;
   queueDepth: number;
-  usage: UsageQuotaStats;
-  routingMode?: ScraperRoutingMode;
-  googleFailbackToKayak?: boolean;
-  pacing?: {
+  routingMode: ScraperRoutingMode;
+  googleFailbackToKayak: boolean;
+  pacing: {
     google: EnginePacingTelemetry;
     kayak: EnginePacingTelemetry;
   };
-  engines?: {
+  engines: {
     google: EngineHealthTelemetry;
     kayak: EngineHealthTelemetry;
   };

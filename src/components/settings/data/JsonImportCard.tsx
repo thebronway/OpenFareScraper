@@ -29,23 +29,16 @@ function getOverwriteImpactLabels(
       currentSettings.googleMaxRequestsPerHour !== DEFAULT_GUARDRAILS.googleMaxRequestsPerHour ||
       currentSettings.googleMaxRequestsPerDay !== DEFAULT_GUARDRAILS.googleMaxRequestsPerDay ||
       currentSettings.googleCooldownMinutes !== DEFAULT_GUARDRAILS.googleCooldownMinutes ||
-      (currentSettings.kayakMinJitterMs ?? DEFAULT_GUARDRAILS.kayakMinJitterMs) !==
-        DEFAULT_GUARDRAILS.kayakMinJitterMs ||
-      (currentSettings.kayakMaxJitterMs ?? DEFAULT_GUARDRAILS.kayakMaxJitterMs) !==
-        DEFAULT_GUARDRAILS.kayakMaxJitterMs ||
-      (currentSettings.kayakSettleDelayMs ?? DEFAULT_GUARDRAILS.kayakSettleDelayMs) !==
-        DEFAULT_GUARDRAILS.kayakSettleDelayMs ||
-      (currentSettings.kayakMaxRequestsPerHour ?? DEFAULT_GUARDRAILS.kayakMaxRequestsPerHour) !==
-        DEFAULT_GUARDRAILS.kayakMaxRequestsPerHour ||
-      (currentSettings.kayakMaxRequestsPerDay ?? DEFAULT_GUARDRAILS.kayakMaxRequestsPerDay) !==
-        DEFAULT_GUARDRAILS.kayakMaxRequestsPerDay ||
-      (currentSettings.kayakCooldownMinutes ?? DEFAULT_GUARDRAILS.kayakCooldownMinutes) !==
-        DEFAULT_GUARDRAILS.kayakCooldownMinutes ||
-      (currentSettings.scraperRoutingMode ?? 'us_ca_google_else_kayak') !==
-        'us_ca_google_else_kayak' ||
-      (currentSettings.googleFailbackToKayak ?? true) !== true ||
-      Boolean(currentSettings.kayakAllowMajorOtas) ||
-      Boolean(currentSettings.kayakAllowOtherOtas) ||
+      currentSettings.kayakMinJitterMs !== DEFAULT_GUARDRAILS.kayakMinJitterMs ||
+      currentSettings.kayakMaxJitterMs !== DEFAULT_GUARDRAILS.kayakMaxJitterMs ||
+      currentSettings.kayakSettleDelayMs !== DEFAULT_GUARDRAILS.kayakSettleDelayMs ||
+      currentSettings.kayakMaxRequestsPerHour !== DEFAULT_GUARDRAILS.kayakMaxRequestsPerHour ||
+      currentSettings.kayakMaxRequestsPerDay !== DEFAULT_GUARDRAILS.kayakMaxRequestsPerDay ||
+      currentSettings.kayakCooldownMinutes !== DEFAULT_GUARDRAILS.kayakCooldownMinutes ||
+      currentSettings.scraperRoutingMode !== 'us_ca_google_else_kayak' ||
+      !currentSettings.googleFailbackToKayak ||
+      currentSettings.kayakAllowMajorOtas ||
+      currentSettings.kayakAllowOtherOtas ||
       currentSettings.browserRecycleScrapes !== DEFAULT_GUARDRAILS.browserRecycleScrapes;
 
     if (hasCustomGuardrails) {

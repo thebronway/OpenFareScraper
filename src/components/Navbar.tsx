@@ -122,8 +122,8 @@ export function Navbar({
   const kayakRateLimited = Boolean(
     settings &&
       engineUsage &&
-      (engineUsage.kayak.hourlyUsed >= (settings.kayakMaxRequestsPerHour ?? 15) ||
-        engineUsage.kayak.dailyUsed >= (settings.kayakMaxRequestsPerDay ?? 100))
+      (engineUsage.kayak.hourlyUsed >= settings.kayakMaxRequestsPerHour ||
+        engineUsage.kayak.dailyUsed >= settings.kayakMaxRequestsPerDay)
   );
 
   const googleReady = !globalPaused && !googleCircuitActive && !googleRateLimited;

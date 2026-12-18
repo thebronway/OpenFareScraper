@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "OpenFareScraper REST API",
-    "version": "0.7.0",
+    "version": "0.7.1",
     "description": "Authenticated headless Chromium dual-engine (Google Flights & KAYAK) scraper microservice REST API with serial FIFO queue execution, routing modes, automatic capability/cooldown failback, one-way ±3d flexible windows, exact round-trip pairing, per-person pricing, and 2-layer codeshare deduplication."
   },
   "servers": [
@@ -193,12 +193,9 @@
           "updateAvailable",
           "announcements",
           "paused",
-          "circuitBreakerActive",
-          "rateLimited",
           "statusReason",
           "retryAfter",
           "queueDepth",
-          "usage",
           "routingMode",
           "googleFailbackToKayak",
           "pacing",
@@ -248,12 +245,6 @@
           "paused": {
             "type": "boolean"
           },
-          "circuitBreakerActive": {
-            "type": "boolean"
-          },
-          "rateLimited": {
-            "type": "boolean"
-          },
           "statusReason": {
             "type": [
               "string",
@@ -270,9 +261,6 @@
           "queueDepth": {
             "type": "integer",
             "minimum": 0
-          },
-          "usage": {
-            "$ref": "#/components/schemas/UsageQuotaStats"
           },
           "routingMode": {
             "type": "string",
@@ -474,13 +462,15 @@
           "origin",
           "destination",
           "price",
+          "totalPrice",
           "departureTime",
           "arrivalTime",
           "duration",
           "durationMinutes",
           "stops",
           "isNonstop",
-          "layoverAirports"
+          "layoverAirports",
+          "provider"
         ],
         "properties": {
           "airline": {
@@ -578,7 +568,19 @@
         "required": [
           "durationMs",
           "retryAfter",
-          "rawPayload"
+          "rawPayload",
+          "tripType",
+          "provider",
+          "failbackUsed",
+          "failbackReasons",
+          "degradedFilters",
+          "jitterMs",
+          "navigationsRun",
+          "passengers",
+          "carryOnBags",
+          "checkedBags",
+          "requestedDates",
+          "returnDate"
         ],
         "properties": {
           "durationMs": {
@@ -678,6 +680,7 @@
         "required": [
           "status",
           "price",
+          "totalPrice",
           "currency",
           "leadingAirline",
           "leadingFlightNumber",

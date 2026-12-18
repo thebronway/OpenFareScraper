@@ -52,11 +52,10 @@ export default function ScrapersTab({
 }: Props) {
   const [savingKey, setSavingKey] = useState<string | null>(null);
 
-  const routingMode: ScraperRoutingMode =
-    settings.scraperRoutingMode ?? 'us_ca_google_else_kayak';
-  const googleFailbackToKayak = settings.googleFailbackToKayak ?? true;
-  const kayakAllowMajorOtas = settings.kayakAllowMajorOtas ?? false;
-  const kayakAllowOtherOtas = settings.kayakAllowOtherOtas ?? false;
+  const routingMode: ScraperRoutingMode = settings.scraperRoutingMode;
+  const googleFailbackToKayak = settings.googleFailbackToKayak;
+  const kayakAllowMajorOtas = settings.kayakAllowMajorOtas;
+  const kayakAllowOtherOtas = settings.kayakAllowOtherOtas;
 
   async function patchScraperSetting(
     key: string,

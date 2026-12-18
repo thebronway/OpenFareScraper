@@ -99,6 +99,7 @@ describe('BaselineParity — Google Flights Protobuf URL & Token Inspection', ()
           origin: 'DCA',
           destination: 'LAX',
           price: 249,
+          totalPrice: 249,
           departureTime: '2027-02-18 08:00',
           arrivalTime: '2027-02-18 13:15',
           duration: '8h 15m',
@@ -107,6 +108,7 @@ describe('BaselineParity — Google Flights Protobuf URL & Token Inspection', ()
           isNonstop: false,
           layoverAirports: ['ORD'],
           maxLayoverMinutes: 75,
+          provider: 'google',
           legs: [
             {
               airline: 'UA',

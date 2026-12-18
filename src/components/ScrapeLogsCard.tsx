@@ -76,9 +76,9 @@ export function ScrapeLogsCard({
             <tbody className="divide-y divide-gunmetal-border/60">
               {logs.map((log) => {
                 const isKayak = log.provider === 'kayak';
-                const paxCount = log.passengers ?? 1;
-                const carryOn = log.carryOnBags ?? 0;
-                const checked = log.checkedBags ?? 0;
+                const paxCount = log.passengers;
+                const carryOn = log.carryOnBags;
+                const checked = log.checkedBags;
                 const datesList = log.departureDate.split(',').filter(Boolean);
                 const depLabel =
                   datesList.length > 1

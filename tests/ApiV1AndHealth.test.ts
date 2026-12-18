@@ -75,6 +75,10 @@ describe('v0.6.4 GET /api/v1/health Pacing & Dual-Engine Telemetry', () => {
     expect(body.engines.google.circuitBreakerActive).toBe(true);
     expect(body.engines.kayak.state).toBe('ready');
     expect(body.engines.kayak.circuitBreakerActive).toBe(false);
+    // Legacy single-engine top-level aliases removed in v0.7.1
+    expect(body.usage).toBeUndefined();
+    expect(body.circuitBreakerActive).toBeUndefined();
+    expect(body.rateLimited).toBeUndefined();
   });
 
   it('reports cooldown overall when both Google and KAYAK circuit breakers are active', async () => {
@@ -150,13 +154,21 @@ describe('v0.6.4–v0.6.7 OpenAPI 3.1 Spec Coverage', () => {
     expect(healthProps.pacing).toBeDefined();
     expect(healthProps.engines).toBeDefined();
     expect(healthProps.routingMode).toBeDefined();
+    expect((healthProps as Record<string, unknown>).usage).toBeUndefined();
+    expect((healthProps as Record<string, unknown>).circuitBreakerActive).toBeUndefined();
+    expect((healthProps as Record<string, unknown>).rateLimited).toBeUndefined();
 
     expect(spec.components.schemas.ScrapeLegInput).toBeDefined();
     expect(spec.components.schemas.RouteSegment).toBeDefined();
     expect(spec.components.schemas.ReturnFlightSlice).toBeDefined();
-    expect(spec.components.schemas.RouteItinerary).toBeDefined();
+    expect(spec.components.schemas.RouteItinerary.required).toEqual(
+      expect.arrayContaining(['totalPrice', 'provider'])
+    );
     expect(spec.components.schemas.ScrapeMeta.properties.degradedFilters).toBeDefined();
-    expect(spec.components.schemas.ScrapeResponse).toBeDefined();
+    expect(spec.components.schemas.ScrapeMeta.required).toEqual(
+      expect.arrayContaining(['tripType', 'provider', 'failbackUsed', 'degradedFilters'])
+    );
+    expect(spec.components.schemas.ScrapeResponse.required).toContain('totalPrice');
 
     const scrapeProps =
       spec.paths['/api/v1/scrape'].post.requestBody.content['application/json']
@@ -191,6 +203,7 @@ describe('v0.6.5 Admin Dual-Engine Telemetry (/api/admin/auth & /api/admin/logs)
     expect(authRes.status).toBe(200);
     const authBody = await authRes.json();
     expect(authBody.authenticated).toBe(true);
+    expect(authBody.usage).toBeUndefined();
     expect(authBody.engineUsage.google.hourlyLimit).toBe(20);
     expect(authBody.engineUsage.google.dailyLimit).toBe(150);
     expect(authBody.engineUsage.kayak.hourlyLimit).toBe(15);
@@ -202,6 +215,7 @@ describe('v0.6.5 Admin Dual-Engine Telemetry (/api/admin/auth & /api/admin/logs)
     const logsRes = await getAdminLogs(logsReq);
     expect(logsRes.status).toBe(200);
     const logsBody = await logsRes.json();
+    expect(logsBody.usage).toBeUndefined();
     expect(logsBody.engineUsage).toEqual(authBody.engineUsage);
     expect(areDualEngineUsageEqual(logsBody.engineUsage, authBody.engineUsage)).toBe(true);
     expect(

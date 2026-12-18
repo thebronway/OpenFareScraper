@@ -1,30 +1,10 @@
 # OpenFareScraper Roadmap
 
 *Last updated: 2026-12-17*  
-*Current Version: v0.7.0*
+*Current Version: v0.7.1*
 
 ## Overview
 Tracks planned features, improvements, and technical debt for OpenFareScraper.
-
-### Release v0.7.1: Breaking Legacy Compatibility Removal & Codebase Cleanup
-*Removes pre-v0.6.3 backward-compatibility shims across public API contracts, backup importers, and internal helpers once FlightSentry enforces `v0.7.1` as its minimum required OpenFareScraper version.*
-
-- **Public REST API Legacy Alias & Shim Removal (`/api/v1/*`)**
-  - *Problem:* To avoid breaking older FlightSentry builds during the `v0.6.x` dual-engine transition, `GET /api/v1/health` and `POST /api/v1/scrape` retain legacy single-engine top-level fields and compatibility fallbacks alongside the newer dual-engine telemetry and multi-date fields, duplicating contract surface area and complicating maintenance.
-  - *Proposed Solution:*
-    1. Remove deprecated single-engine compatibility aliases from the public health and scrape endpoints, shared scrape types, and the OpenAPI 3.1 specification.
-    2. Standardize all `/api/v1/*` request and response payloads strictly onto the canonical dual-engine, multi-date, per-person pricing schema.
-
-- **Legacy Backup Import Remapping & Dead-Code Cleanup**
-  - *Problem:* The portable backup importer and supporting modules still carry legacy `v0.5.3`–`v0.6.2` key remappers (such as unprefixed jitter/quota/cooldown keys and renamed sync/session keys) and deprecated compatibility branches that accumulate complexity over time.
-  - *Proposed Solution:*
-    1. Remove pre-v0.6.3 JSON backup field remappers and legacy schema shims from the backup import service and types.
-    2. Audit and delete remaining dead code, unused fallback branches, and compatibility wrappers, updating automated tests to target the clean `v0.7.1` contract.
-
-- **Coordinated FlightSentry Minimum Version Enforcement**
-  - *Problem:* Breaking contract cleanup must not silently fail against outdated companion clients.
-  - *Proposed Solution:*
-    1. Coordinate with FlightSentry to bump its minimum required OpenFareScraper version to `v0.7.1` so incompatible older instances fail fast with a clear upgrade prompt.
 
 ### Release v0.7.2: Dependency Security Upgrades, Node.js 22 LTS, Multi-Stage Container Hardening & Liveness Probe
 *Patches upstream framework and WebAuthn advisories, upgrades the container runtime to Node.js 22 LTS with `--no-shell` Chromium, shrinks and hardens the production container image, adds an unauthenticated liveness probe, and completes operational documentation.*

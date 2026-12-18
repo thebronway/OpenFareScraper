@@ -24,15 +24,12 @@ function extractGuardrails(settings: PublicScraperSettings): GuardrailValues {
     googleMaxRequestsPerHour: settings.googleMaxRequestsPerHour,
     googleMaxRequestsPerDay: settings.googleMaxRequestsPerDay,
     googleCooldownMinutes: settings.googleCooldownMinutes,
-    kayakMinJitterMs: settings.kayakMinJitterMs ?? DEFAULT_GUARDRAILS.kayakMinJitterMs,
-    kayakMaxJitterMs: settings.kayakMaxJitterMs ?? DEFAULT_GUARDRAILS.kayakMaxJitterMs,
-    kayakSettleDelayMs: settings.kayakSettleDelayMs ?? DEFAULT_GUARDRAILS.kayakSettleDelayMs,
-    kayakMaxRequestsPerHour:
-      settings.kayakMaxRequestsPerHour ?? DEFAULT_GUARDRAILS.kayakMaxRequestsPerHour,
-    kayakMaxRequestsPerDay:
-      settings.kayakMaxRequestsPerDay ?? DEFAULT_GUARDRAILS.kayakMaxRequestsPerDay,
-    kayakCooldownMinutes:
-      settings.kayakCooldownMinutes ?? DEFAULT_GUARDRAILS.kayakCooldownMinutes,
+    kayakMinJitterMs: settings.kayakMinJitterMs,
+    kayakMaxJitterMs: settings.kayakMaxJitterMs,
+    kayakSettleDelayMs: settings.kayakSettleDelayMs,
+    kayakMaxRequestsPerHour: settings.kayakMaxRequestsPerHour,
+    kayakMaxRequestsPerDay: settings.kayakMaxRequestsPerDay,
+    kayakCooldownMinutes: settings.kayakCooldownMinutes,
     browserRecycleScrapes: settings.browserRecycleScrapes,
   };
 }

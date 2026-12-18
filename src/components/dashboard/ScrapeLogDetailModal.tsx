@@ -135,9 +135,9 @@ export default function ScrapeLogDetailModal({
               Cabin, Tier &amp; Passengers
             </span>
             <span className="text-sm font-semibold text-slate-100 block">
-              {log.cabinClass} ({log.fareTier}) · {log.passengers ?? 1}{' '}
-              {(log.passengers ?? 1) === 1 ? 'adult' : 'adults'} ·{' '}
-              {log.carryOnBags ?? 0} carry-on · {log.checkedBags ?? 0} checked
+              {log.cabinClass} ({log.fareTier}) · {log.passengers}{' '}
+              {log.passengers === 1 ? 'adult' : 'adults'} ·{' '}
+              {log.carryOnBags} carry-on · {log.checkedBags} checked
             </span>
           </div>
 

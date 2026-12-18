@@ -157,8 +157,8 @@ export function EngineStatusCard({
   const [togglingPause, setTogglingPause] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const routingMode = settings.scraperRoutingMode ?? 'us_ca_google_else_kayak';
-  const kayakCircuitActive = Boolean(settings.kayakCircuitBreakerActive);
+  const routingMode = settings.scraperRoutingMode;
+  const kayakCircuitActive = settings.kayakCircuitBreakerActive;
 
   async function handleToggleGlobalPause() {
     setTogglingPause(true);
@@ -378,7 +378,7 @@ export function EngineStatusCard({
           <span className="text-gunmetal-muted">
             Failback:{' '}
             <span className="font-semibold text-slate-200">
-              {settings.googleFailbackToKayak ?? true ? 'Google → KAYAK ON' : 'OFF'}
+              {settings.googleFailbackToKayak ? 'Google → KAYAK ON' : 'OFF'}
             </span>
           </span>
         </div>
