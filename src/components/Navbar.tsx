@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { AlertOctagon, HelpCircle, LayoutDashboard, LogOut, PauseCircle, Settings, ShieldAlert, ShieldCheck } from 'lucide-react';
+import { AlertOctagon, HelpCircle, LayoutDashboard, LogOut, PauseCircle, Settings, ShieldAlert, ShieldCheck, Terminal } from 'lucide-react';
 import { isAnyModalOpen } from '@/components/common/modalState';
 import type { DualEngineUsageStats, PublicScraperSettings } from '@/types';
 import { areDualEngineUsageEqual, arePublicSettingsEqual } from '@/utils/telemetryDiff';
@@ -168,7 +168,7 @@ export function Navbar({
   return (
     <nav className="bg-gunmetal-nav shadow-sm border-b border-gunmetal-border sticky top-0 z-30 transition-colors">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2">
-        <Link href="/dashboard" className="flex items-center space-x-3 text-white min-w-0">
+        <Link href="/dashboard" className="flex items-center space-x-1.5 sm:space-x-3 text-white min-w-0">
           <Image
             src="/OpenFareScraper-icon-sm.png"
             alt="OpenFareScraper Logo"
@@ -176,45 +176,46 @@ export function Navbar({
             height={40}
             className="h-[42px] w-auto object-contain rounded flex-shrink-0"
           />
-          <span className="font-bold text-xl tracking-tight truncate">
-            OpenFareScraper
+          <span className="font-bold text-xl tracking-tight">
+            <span className="hidden min-[360px]:inline lg:hidden">OFS</span>
+            <span className="hidden lg:inline">OpenFareScraper</span>
           </span>
         </Link>
 
         {authenticated && (
-          <div className="flex items-center space-x-2 sm:space-x-3">
+          <div className="flex items-center space-x-0.5 sm:space-x-2 min-[1152px]:space-x-3">
             {settings && (
               globalPaused ? (
                 <span
                   title="Scraper is globally paused"
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded border bg-amber-950/60 border-amber-800/60 text-amber-300"
+                  className="min-h-[44px] min-w-[44px] sm:min-h-[38px] sm:min-w-0 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-md text-sm font-medium border bg-amber-950/60 border-amber-800/60 text-amber-300"
                 >
-                  <PauseCircle className="w-3.5 h-3.5 text-amber-400" />
-                  <span className="hidden md:inline">Paused</span>
+                  <PauseCircle className="w-4 h-4 text-amber-400" />
+                  <span className="hidden min-[1152px]:inline">Paused</span>
                 </span>
               ) : circuitBreakerActive ? (
                 <span
                   title="Circuit breaker cooldown active"
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded border bg-amber-950/60 border-amber-800/60 text-amber-300"
+                  className="min-h-[44px] min-w-[44px] sm:min-h-[38px] sm:min-w-0 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-md text-sm font-medium border bg-amber-950/60 border-amber-800/60 text-amber-300"
                 >
-                  <ShieldAlert className="w-3.5 h-3.5 text-amber-400" />
-                  <span className="hidden md:inline">Cooldown</span>
+                  <ShieldAlert className="w-4 h-4 text-amber-400" />
+                  <span className="hidden min-[1152px]:inline">Cooldown</span>
                 </span>
               ) : rateLimited ? (
                 <span
                   title="Rolling hourly or daily quota reached"
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded border bg-rose-950/60 border-rose-800/60 text-rose-300"
+                  className="min-h-[44px] min-w-[44px] sm:min-h-[38px] sm:min-w-0 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-md text-sm font-medium border bg-rose-950/60 border-rose-800/60 text-rose-300"
                 >
-                  <AlertOctagon className="w-3.5 h-3.5 text-rose-400" />
-                  <span className="hidden md:inline">Rate Limited</span>
+                  <AlertOctagon className="w-4 h-4 text-rose-400" />
+                  <span className="hidden min-[1152px]:inline">Rate Limited</span>
                 </span>
               ) : (
                 <span
                   title={statusTitle}
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded border bg-emerald-950/60 border-emerald-800/60 text-emerald-300"
+                  className="min-h-[44px] min-w-[44px] sm:min-h-[38px] sm:min-w-0 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-md text-sm font-medium border bg-emerald-950/60 border-emerald-800/60 text-emerald-300"
                 >
-                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-                  <span className="hidden md:inline">Ready</span>
+                  <ShieldCheck className="w-4 h-4 text-emerald-400" />
+                  <span className="hidden min-[1152px]:inline">Ready</span>
                 </span>
               )
             )}
@@ -229,7 +230,7 @@ export function Navbar({
               }`}
             >
               <LayoutDashboard className="w-4 h-4" />
-              <span className="hidden sm:inline">Dashboard</span>
+              <span className="hidden md:inline">Dashboard</span>
             </Link>
 
             <Link
@@ -242,7 +243,20 @@ export function Navbar({
               }`}
             >
               <Settings className="w-4 h-4" />
-              <span className="hidden sm:inline">Settings</span>
+              <span className="hidden md:inline">Settings</span>
+            </Link>
+
+            <Link
+              href="/api-docs"
+              title="API Docs"
+              className={`hidden lg:flex min-h-[38px] items-center justify-center space-x-1.5 px-3 py-2 rounded-md text-sm font-medium transition-colors ${
+                pathname.startsWith('/api-docs')
+                  ? 'bg-gunmetal-border border border-slate-500 text-slate-100 shadow-sm'
+                  : 'text-gunmetal-muted hover:text-slate-100 hover:bg-gunmetal-border/60 border border-transparent hover:border-slate-600/70'
+              }`}
+            >
+              <Terminal className="w-4 h-4" />
+              <span>API Docs</span>
             </Link>
 
             <Link
@@ -255,7 +269,7 @@ export function Navbar({
               }`}
             >
               <HelpCircle className="w-4 h-4" />
-              <span className="hidden sm:inline">Guide &amp; Help</span>
+              <span className="hidden md:inline">Guide &amp; Help</span>
             </Link>
 
             <button
@@ -266,7 +280,7 @@ export function Navbar({
               className="min-h-[44px] min-w-[44px] sm:min-h-[38px] sm:min-w-0 flex items-center justify-center space-x-1.5 px-3 py-2 rounded-md text-sm font-medium text-gunmetal-muted hover:text-rose-200 hover:bg-rose-950/40 border border-transparent hover:border-rose-800/60 transition-colors disabled:opacity-50 cursor-pointer"
             >
               <LogOut className="w-4 h-4" />
-              <span className="hidden sm:inline">
+              <span className="hidden md:inline">
                 {signingOut ? 'Signing Out...' : 'Sign Out'}
               </span>
             </button>

@@ -1,10 +1,23 @@
 # OpenFareScraper Roadmap
 
 *Last updated: 2026-12-18*  
-*Current Version: v0.7.6*
+*Current Version: v0.7.7*
 
 ## Overview
 Tracks planned features, improvements, and technical debt for OpenFareScraper.
+
+### Release v0.7.8: Round Trips With a Different Return Airport
+- **Return to or From a Nearby Airport (for example `LHR → FLR`, then `FLR → LCY`)**
+  - *Problem:* A round-trip request has no way to set different airports for the return flight. FlightSentry v1.1.14 needs this to track these trips.
+  - *Proposed Solution:*
+    1. Add optional return airports to `POST /api/v1/scrape`. Requests without them work as they do now.
+    2. Search and filter the outbound and return flights by their own airports on both Google Flights and KAYAK.
+    3. Update the API spec and tests, then refresh FlightSentry's copy of the spec after the release is pushed.
+- **Daily Limits Above 500 Are Never Reached**
+  - *Problem:* Daily usage is counted from the search log, which keeps only the latest 500 entries across Google Flights and KAYAK. Settings allow a daily limit of up to 5,000, but a limit above 500 is never enforced. Heavy use of one site, or many refused requests, can also push the other site's searches out of the count.
+  - *Proposed Solution:*
+    1. Keep every log entry from the last 24 hours, and apply the 500-entry limit only to older ones.
+    2. Add tests for limits above 500 and for both sites sharing the log.
 
 ### Release v0.8.X: Monolithic Breakups & Canonical Folder Reorganization
 *Decomposes oversized scraper, component, type, and validation monoliths into `DESIGN_GUIDE.md` v1.9 domain folders, guarded by the Vitest suite.*

@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { BookOpen, Coffee, Globe, HelpCircle, Terminal } from 'lucide-react';
+import { DOCS_LINKS } from '@/utils/docsLinks';
 import packageInfo from '../../package.json';
 import VersionPill from './common/VersionPill';
 import { UPDATES_CHANGED_EVENT } from './SystemBanners';
@@ -93,14 +94,13 @@ export function Footer({ initialLatestVersion = null }: FooterProps) {
           </div>
           <div className="flex flex-wrap justify-center md:justify-end items-center gap-x-6 gap-y-2">
             <a
-              href="https://brian.conway.im/"
+              href={DOCS_LINKS.website}
               target="_blank"
               rel="noopener noreferrer"
-              title="Developer's Website & Projects"
-              className="hover:text-emerald-400 transition-colors flex items-center gap-1.5 font-medium"
+              className="hover:text-sky-400 transition-colors flex items-center gap-1.5 font-medium"
             >
               <Globe className="w-4 h-4" />
-              <span>Developer&apos;s Website</span>
+              <span>OpenFareScraper Website</span>
             </a>
             <a
               href="https://buymeacoffee.com/brianconway"

@@ -1,7 +1,7 @@
 # OpenFareScraper
 
 ![License](https://img.shields.io/badge/license-MIT-blue.svg)
-![Version](https://img.shields.io/badge/version-v0.7.6-green.svg)
+![Version](https://img.shields.io/badge/version-v0.7.7-green.svg)
 ![Docker](https://img.shields.io/docker/pulls/thebronway/openfarescraper?logo=docker)
 
 ### A self-hosted headless Chromium dual-engine (Google Flights & KAYAK) scraper microservice with a REST API. Built for [FlightSentry](https://github.com/thebronway/FlightSentry), compatible flight trackers, and custom API integrations.
@@ -9,11 +9,12 @@ Built with Next.js, Playwright, SQLite, and Docker.
 
 Originally built to power [FlightSentry](https://github.com/thebronway/FlightSentry), **OpenFareScraper** is a standalone dual-engine REST API (`/api/v1`) for any flight tracker, fare monitor, or custom integration. It combines native **Google Flights** protobuf (`tfs`) scraping with a full **KAYAK** `/flights/poll` engine, configurable routing modes, automatic capability and cooldown failback, one-way `±3d` flexible date windows, exact round-trip pairing, per-person baggage pricing, and 2-layer codeshare deduplication.
 
+**Website:** [flightsentry.app/openfarescraper](https://flightsentry.app/openfarescraper/)  
+**Documentation:** [Getting Started](https://flightsentry.app/docs/getting-started/openfarescraper/) | [Docs](https://flightsentry.app/docs/openfarescraper/) | [API Reference](https://flightsentry.app/docs/api/openfarescraper/)  
 **GitHub:** [thebronway/OpenFareScraper](https://github.com/thebronway/OpenFareScraper) | [Report a Bug or Request a Feature](https://github.com/thebronway/OpenFareScraper/issues)  
 **Docker Hub:** [thebronway/openfarescraper](https://hub.docker.com/r/thebronway/openfarescraper)  
 **Roadmap:** [Project Roadmap](./ROADMAP.md)  
 **Changelog:** [Changelog](./CHANGELOG.md)  
-**FlightSentry v0.6.x API Cheatsheet:** [docs/FLIGHTSENTRY_V0.6_CHEATSHEET.md](./docs/FLIGHTSENTRY_V0.6_CHEATSHEET.md)  
 **Support:** [Buy me a coffee](https://buymeacoffee.com/brianconway)
 
 ## Features

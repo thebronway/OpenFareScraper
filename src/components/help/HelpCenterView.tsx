@@ -86,12 +86,12 @@ export default function HelpCenterView() {
         <div className="flex flex-wrap items-center gap-2.5 flex-shrink-0">
           <DocsSectionTabs activeTab="help" />
           <a
-            href={DOCS_LINKS.readme}
+            href={DOCS_LINKS.docs}
             target="_blank"
             rel="noopener noreferrer"
             className="min-h-[44px] sm:min-h-[38px] px-3.5 py-2 rounded-lg bg-slate-800/75 hover:bg-slate-700/85 border border-slate-500/80 hover:border-slate-400 text-xs sm:text-sm font-semibold text-slate-100 hover:text-white shadow-sm inline-flex items-center gap-1.5 transition-colors"
           >
-            <span>External Docs</span>
+            <span>Full Documentation</span>
             <ExternalLink className="w-3.5 h-3.5" />
           </a>
         </div>
@@ -208,10 +208,19 @@ export default function HelpCenterView() {
             Need step-by-step Docker or FlightSentry setup?
           </h2>
           <p className="text-xs text-gunmetal-muted leading-relaxed">
-            Check the Architecture &amp; Setup Guide for an overview, or visit GitHub for full installation guides and issue reporting.
+            Check the Architecture &amp; Setup Guide for an overview, visit the website for full installation instructions, or report an issue on GitHub.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 flex-shrink-0">
+          <a
+            href={DOCS_LINKS.gettingStarted}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="min-h-[44px] sm:min-h-[36px] px-3 py-1.5 rounded-md bg-gunmetal-canvas hover:bg-gunmetal-border border border-gunmetal-border text-xs font-semibold text-slate-200 hover:text-white inline-flex items-center gap-1.5 transition-colors"
+          >
+            <span>Installation Guide</span>
+            <ExternalLink className="w-3 h-3" />
+          </a>
           <a
             href={DOCS_LINKS.issues}
             target="_blank"

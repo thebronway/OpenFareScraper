@@ -1,4 +1,4 @@
-name: Export OpenAPI Spec
+name: Check OpenAPI Spec
 
 on:
   push:
@@ -8,15 +8,16 @@ on:
       - 'src/app/api/**'
       - 'src/utils/openapi.ts'
       - 'scripts/export-openapi.ts'
+      - 'docs/openapi.json'
       - 'package.json'
       - 'package-lock.json'
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  export-openapi:
+  check-openapi:
     runs-on: ubuntu-latest
     env:
       PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
@@ -38,14 +39,9 @@ jobs:
       - name: Generate docs/openapi.json
         run: npm run openapi:export
 
-      - name: Commit and push if docs/openapi.json changed
+      - name: Fail if the committed docs/openapi.json is out of date
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docs/openapi.json
-          if git diff --cached --quiet; then
-            echo "No changes in docs/openapi.json; skipping commit."
-          else
-            git commit -m "chore(docs): update generated docs/openapi.json [skip ci]"
-            git push
+          if ! git diff --exit-code -- docs/openapi.json; then
+            echo "::error::docs/openapi.json is out of date or invalid. Run ./scripts/test.sh and commit the result."
+            exit 1
           fi

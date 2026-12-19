@@ -29,28 +29,28 @@ export const GUIDE_SECTIONS: WorkflowSection[] = [
     jumpLabel: 'FlightSentry',
     badge: 'INTEGRATION',
     accent: 'sky',
-    title: 'Connecting OpenFareScraper to FlightSentry',
+    title: 'Connect to FlightSentry',
     summary:
-      'Pair OpenFareScraper with FlightSentry or any custom REST consumer using SHA-256 hashed ofs_... API keys and health-aware failover.',
+      'Let FlightSentry, or your own app, search for flights through OpenFareScraper.',
     highlights: [
       {
-        title: 'Mint a Scoped API Key',
+        title: 'Create an API Key',
         detail:
-          'Generate an ofs_... key under Settings → Security. OpenFareScraper stores only a SHA-256 hash and tracks rolling 1h, 24h, and lifetime usage per key.',
+          'Go to Settings → Security and create a key. Copy it right away, because it is only shown once. You can see how often each key is used.',
       },
       {
-        title: 'Docker Network Base URL',
+        title: 'Enter the Address',
         detail:
-          'When both containers share a Docker Compose network, point FlightSentry to http://openfarescraper:4001 for zero-hop local traffic without exposing port 4001 publicly.',
+          'If both apps run in the same Docker Compose file, use http://openfarescraper:4001 in FlightSentry. You do not need to open port 4001 to the internet.',
       },
       {
-        title: 'Health-Aware Failover',
+        title: 'Let FlightSentry Handle Limits',
         detail:
-          'FlightSentry polls GET /api/v1/health before scraping. When OpenFareScraper reports paused, cooldown, or rate_limited, traffic fails over cleanly to your next provider.',
+          'FlightSentry checks that OpenFareScraper is ready before each search. If it is paused or has reached a limit, FlightSentry uses your next data source.',
       },
     ],
     proTip:
-      'Set HTTP client read timeouts to at least 90 seconds on custom consumers so queued serial FIFO scrapes have plenty of headroom to finish.',
+      'In your own app, wait at least 90 seconds for a response. Searches run one at a time, so yours may have to wait its turn.',
     actions: [
       { label: 'Manage API Keys', href: '/settings/security' },
       { label: 'API Reference', href: '/api-docs' },
@@ -62,28 +62,28 @@ export const GUIDE_SECTIONS: WorkflowSection[] = [
     jumpLabel: 'Dual-Engine & Tiers',
     badge: 'DUAL ENGINE',
     accent: 'emerald',
-    title: 'Dual-Engine Routing, Failback & KAYAK Booking Providers',
+    title: 'Choose Where to Search',
     summary:
-      'OpenFareScraper pairs Google Flights native protobuf (tfs) scraping with a full KAYAK engine, automatic capability/cooldown failback, and 2-layer deduplication.',
+      'OpenFareScraper can search Google Flights, KAYAK or both.',
     highlights: [
       {
-        title: 'Smart Routing & Capability Failback',
+        title: 'Start With the Default',
         detail:
-          'Default mode (us_ca_google_else_kayak) uses Google Flights on US/US-territory/Canada routes with native Exclude-Basic support and routes international searches to KAYAK. Unified failback automatically switches to KAYAK if Google cannot apply bags/Exclude-Basic or enters cooldown.',
+          'Google Flights is used for US and Canada routes, where it can leave out Basic Economy. KAYAK is used for all other routes. If Google cannot apply a filter or needs a break, OpenFareScraper switches to KAYAK.',
       },
       {
-        title: 'KAYAK Provider Tiers',
+        title: 'Choose KAYAK Sellers',
         detail:
-          'Airlines Direct is always ON (locked true), while Major OTAs and Other OTAs / Hacker Fares are opt-in toggles under Settings → Scrapers.',
+          'Fares sold directly by airlines are always included. You can also include major travel sites, and smaller sites and Hacker Fares, in Settings → Scrapers.',
       },
       {
-        title: '2-Layer Deduplication',
+        title: 'Get Each Flight Once',
         detail:
-          'Layer 1 picks the lowest price among enabled tiers (breaking ties airlines > major_otas > other_otas). Layer 2 collapses identical physical flights across codeshares/OTAs while preserving codeshares[].',
+          'The same flight can have several sellers and flight numbers. OpenFareScraper returns it once with the lowest price, and lists the other flight numbers in codeshares[].',
       },
     ],
     proTip:
-      'Use both "Verify on Google Flights" and "Verify on KAYAK" in the Dashboard Live Test Scrape card to open the exact generated search URLs in your browser.',
+      'To check a result yourself, run a Live Test Scrape on the Dashboard, then select "Verify on Google Flights" or "Verify on KAYAK".',
     actions: [
       { label: 'Configure Scrapers', href: '/settings/scrapers' },
       { label: 'Run Live Test Scrape', href: '/dashboard' },
@@ -95,28 +95,28 @@ export const GUIDE_SECTIONS: WorkflowSection[] = [
     jumpLabel: 'Routes, Dates & Bags',
     badge: 'EXTRACTION',
     accent: 'sky',
-    title: 'One-Way & Round-Trip, Multi-Airport, Multi-Date & Baggage',
+    title: 'Search Dates, Airports and Bags',
     summary:
-      'Run one-way or round-trip searches, compare multiple departure dates, query 1–8 airports per side, apply per-person bag filters, and extract paired multi-leg itineraries.',
+      'One request can cover a round trip, several dates, several airports, and bags.',
     highlights: [
       {
-        title: 'Exact Round-Trips & One-Way ±3d Windows',
+        title: 'Choose Your Dates',
         detail:
-          'Pass exact departureDate + returnDate for paired round-trip extraction, or compare up to ±3 days (7-calendar-day window via departureFlexDays or departureDates[]) on one-way searches in a single KAYAK navigation.',
+          'For a round trip, send departureDate and returnDate. For a one-way trip, you can compare up to 7 dates, as far as 3 days either side of your date.',
       },
       {
-        title: 'Passengers, Bags & Per-Person Pricing',
+        title: 'Add Travelers and Bags',
         detail:
-          'Supports 1–9 adults, 0–1 carry-on bags, and 0–2 checked bags per person. Returned price is always normalized per person, with totalPrice (perPerson × passengers) also exposed.',
+          'Search for 1 to 9 adults, each with up to 1 carry-on and 2 checked bags. The price field is always per person, and totalPrice covers the group.',
       },
       {
-        title: 'Multi-Stop & Codeshare Matching',
+        title: 'Include Connections',
         detail:
-          'Expands "View more flights" on Google and parses full KAYAK leg/segment graphs for 1-stop to 3-stop itineraries, matching legs[], bookingAirline, and collapsed codeshares[].',
+          'Results can have up to 3 stops, with details for each leg. You can also search for an exact connection by its flight numbers.',
       },
     ],
     proTip:
-      'Enable "Include Raw Payload (50 KB)" in Live Test Scrape when debugging unusual routes to inspect the truncated Google or KAYAK upstream payload inline.',
+      'If a route returns something odd, turn on "Include Raw Payload" in Live Test Scrape to see what the site sent back.',
     actions: [
       { label: 'OpenAPI Schema Reference', href: '/api-docs' },
       { label: 'Scraper & Filtering FAQs', href: '/help#scraper-fare-filtering' },
@@ -127,28 +127,28 @@ export const GUIDE_SECTIONS: WorkflowSection[] = [
     jumpLabel: 'Guardrails',
     badge: 'ANTI-BOT',
     accent: 'amber',
-    title: 'Independent Dual-Engine Guardrails & Pacing Telemetry',
+    title: 'Avoid Getting Blocked',
     summary:
-      'Google Flights and KAYAK enforce separate jitter ranges, rolling 1h/24h caps, and independent circuit breakers inside the shared serial FIFO queue.',
+      'OpenFareScraper searches slowly and within limits, so Google and KAYAK are less likely to block you.',
     highlights: [
       {
-        title: 'Independent Quotas & Cooldowns',
+        title: 'Separate Limits for Each Site',
         detail:
-          'A Google 429 or /sorry/index cooldown never blocks KAYAK, and a KAYAK anti-bot challenge never blocks Google. Each engine can be reset individually from the Dashboard.',
+          'Google Flights and KAYAK have their own hourly and daily limits. If one blocks you, OpenFareScraper stops using it for a while and the other keeps working.',
       },
       {
-        title: 'Per-Engine Jitter & Pacing Telemetry',
+        title: 'Pauses Between Searches',
         detail:
-          'Jitter applies strictly per upstream host (Google → Google and KAYAK → KAYAK); cross-engine transitions (Google ↔ KAYAK) wait 0ms. GET /api/v1/health and POST /api/v1/scrape expose pacing and meta.jitterMs.',
+          'OpenFareScraper waits a random time between searches on the same site. Switching from one site to the other needs no wait.',
       },
       {
-        title: 'Shared Chromium Lifecycle',
+        title: 'One Search at a Time',
         detail:
-          'Both engines share the serial FIFO worker (concurrency = 1) and recycle the persistent Chromium profile every N scrapes while pruning disk caches over 250 MB.',
+          'Searches share one browser and run in order. The browser restarts regularly to keep memory and disk use low.',
       },
     ],
     proTip:
-      'If one engine hits frequent cooldowns on a home IP, raise its Min/Max Jitter and lower its hourly cap under Settings → Guardrails while leaving the other engine untouched.',
+      'If one site blocks you often, increase its wait times and lower its hourly limit in Settings → Guardrails.',
     actions: [
       { label: 'Configure Guardrails', href: '/settings/guardrails' },
       { label: 'Guardrails & Quotas FAQs', href: '/help#guardrails-quotas' },
@@ -159,28 +159,28 @@ export const GUIDE_SECTIONS: WorkflowSection[] = [
     jumpLabel: 'Proxies & Docker',
     badge: 'INFRASTRUCTURE',
     accent: 'purple',
-    title: 'Outbound Proxies & Docker shm_size Best Practices',
+    title: 'Run It Reliably in Docker',
     summary:
-      'Keep headless Chromium stable in long-running containers and route traffic through an encrypted outbound proxy when needed.',
+      'Give the browser enough memory, keep backups, and use a proxy if you need one.',
     highlights: [
       {
-        title: 'Encrypted Outbound Proxy',
+        title: 'Keep shm_size at 1gb',
         detail:
-          'Configure an HTTP, HTTPS, or SOCKS5 proxy in Settings → General. Credentials are encrypted at rest with AES-256-GCM, and SSRF validation blocks loopback/metadata targets.',
+          'The browser needs shared memory. Without shm_size: "1gb" in docker-compose.yml, pages can crash or come back blank.',
       },
       {
-        title: 'Docker shm_size: "1gb"',
+        title: 'Use a Proxy If Needed',
         detail:
-          'Chromium relies heavily on /dev/shm. Always keep shm_size: "1gb" in docker-compose.yml to prevent tab crashes and blank renders during multi-stop expansions.',
+          'You can send searches through an HTTP, HTTPS or SOCKS5 proxy in Settings → General. Your proxy login is encrypted.',
       },
       {
-        title: 'Portable Backups & Keys',
+        title: 'Back Up Before You Move',
         detail:
-          'Use Settings → Backup & Data for schema-tolerant JSON exports (preserving API key hashes) or live VACUUM INTO SQLite snapshots before container migrations.',
+          'In Settings → Backup & Data, export your settings as JSON or save a full copy of the database.',
       },
     ],
     proTip:
-      'Set ENCRYPTION_SECRET in your container environment if you want deterministic AES-256-GCM decryption across container recreations without relying on /app/data/.encryption_key.',
+      'Saved proxy details are locked with a key in your data folder, so move the whole folder. If you set ENCRYPTION_SECRET, keep it the same, or you will have to enter the proxy again.',
     actions: [
       { label: 'General & Proxy Settings', href: '/settings/general' },
       { label: 'Backup & Data', href: '/settings/data' },

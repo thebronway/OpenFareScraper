@@ -6,6 +6,7 @@ import { BookOpen, Coffee, Container, ExternalLink, FileJson, Github, Globe, Hel
 import VersionPill from '@/components/common/VersionPill';
 import { UPDATES_CHANGED_EVENT } from '@/components/SystemBanners';
 import type { PublicScraperSettings } from '@/types';
+import { DOCS_LINKS } from '@/utils/docsLinks';
 import packageInfo from '../../../../package.json';
 import SettingsCard from '../shared/SettingsCard';
 
@@ -110,6 +111,16 @@ export default function AppVersionSupportCard({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <a
+            href={DOCS_LINKS.website}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="min-h-[44px] sm:min-h-[36px] px-3 py-2 rounded-md bg-gunmetal-canvas border border-gunmetal-border hover:border-slate-500 hover:bg-gunmetal-border/40 text-slate-200 hover:text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-sm transition-colors"
+          >
+            <Globe className="w-3.5 h-3.5 text-sky-400" />
+            <span>Website</span>
+            <ExternalLink className="w-3 h-3 text-gunmetal-muted" />
+          </a>
           <a
             href="https://github.com/thebronway/OpenFareScraper/blob/main/CHANGELOG.md"
             target="_blank"

@@ -1,9 +1,17 @@
 # OpenFareScraper Changelog
 
 *Last updated: 2026-12-18*  
-*Current Version: v0.7.6*
+*Current Version: v0.7.7*
 
 ## Changelog
+
+### Release v0.7.7
+- Fixed `docs/openapi.json`, which was published in v0.7.6 with merge conflict markers. `.github/workflows/export-openapi.yml` now checks that the committed file is current instead of committing to `main`, and `.github/workflows/docker-publish.yml` runs the same check before publishing.
+- Rewrote the Guide and Help & FAQ text in plain language (`guideData.ts`, `faqData.ts`), and documented the 15-minute break after three failed searches and the `503` returned after a failed database update.
+- Added links to the OpenFareScraper pages on `flightsentry.app` in `README.md`, the footer, **Settings → General**, `/guide`, `/help`, and `/api-docs`, set in `src/utils/docsLinks.ts` (with unit tests in `tests/DocsLinks.test.ts`). The footer website link replaces the developer's website link.
+- Added an **API Docs** link to the header on screens 1024px and wider.
+- Updated `src/components/Navbar.tsx` to show `OFS` instead of a truncated name on narrow screens, match the status indicator to the size of the header buttons, and adjust when text labels appear.
+- Removed a dead link to the v0.6.x API cheatsheet from `README.md`.
 
 ### Release v0.7.6
 - Added `src/components/apiDocs/specToEndpoints.ts` and updated `src/app/api-docs/page.tsx`, `ApiReferenceViewer.tsx`, `EndpointTryConsole.tsx`, and `src/utils/openapi.ts` to derive `/api-docs` endpoints, fields, and dynamic example payloads directly from `buildOpenApiSpec()` on the server, removing the hardcoded duplicate catalog and `__FUTURE_DATE__` hack (with unit tests in `tests/ApiDocsSpec.test.ts`).
