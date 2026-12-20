@@ -19,14 +19,14 @@ const HEALTH_RESPONSE_FIELDS = [
 ];
 
 const SCRAPE_RESPONSE_FIELDS = [
-  { field: 'status', type: 'string', nullable: 'No', desc: 'Execution outcome enum: "Success", "SoldOut", "RateLimited", "Paused", or "Error".' },
+  { field: 'status', type: 'string', nullable: 'No', desc: 'Execution outcome enum: "Success", "SoldOut", "RateLimited", "Paused", "Error", or "Cancelled".' },
   { field: 'price', type: 'number | null', nullable: 'Yes', desc: 'Lowest per-person fare among sorted itineraries, or null when empty.' },
   { field: 'totalPrice', type: 'number | null', nullable: 'Yes', desc: 'Group total fare (price × passengers) for itineraries[0], or null when empty.' },
   { field: 'currency', type: 'string', nullable: 'No', desc: 'Normalized 3-letter ISO 4217 currency code of returned prices.' },
   { field: 'leadingAirline', type: 'string | null', nullable: 'Yes', desc: 'Operating 2-character IATA carrier code of itineraries[0], or null when empty.' },
   { field: 'leadingFlightNumber', type: 'string | null', nullable: 'Yes', desc: 'Flight designator of itineraries[0] (first segment), or null when empty.' },
   { field: 'itineraries', type: 'RouteItinerary[]', nullable: 'No', desc: 'Deduplicated matching flight options sorted ascending by per-person price.' },
-  { field: 'errorMessage', type: 'string | null', nullable: 'Yes', desc: 'Diagnostic error or rate-limit message when status is RateLimited, Paused, or Error.' },
+  { field: 'errorMessage', type: 'string | null', nullable: 'Yes', desc: 'Diagnostic error or rate-limit message when status is RateLimited, Paused, or Error, and the page-load count when Cancelled.' },
   { field: 'meta.durationMs', type: 'integer', nullable: 'No', desc: 'Server-side scrape execution duration in milliseconds (excluding queue wait).' },
   { field: 'meta.tripType', type: 'string', nullable: 'No', desc: 'Resolved trip mode: "one_way" or "round_trip".' },
   { field: 'meta.returnDate', type: 'string | null', nullable: 'Yes', desc: 'Requested YYYY-MM-DD return date on round-trip queries, or null on one-way.' },
@@ -83,6 +83,7 @@ const STATUS_MATRIX = [
   { http: '400 Bad Request', status: '"Error"', badge: 'bg-rose-950/60 text-rose-300 border-rose-800/60', condition: 'Request JSON failed Zod schema validation.', action: 'Fix caller payload; do not retry unchanged request.' },
   { http: '401 Unauthorized', status: '"Error"', badge: 'bg-rose-950/60 text-rose-300 border-rose-800/60', condition: 'Missing, malformed, or revoked Bearer / X-API-Key token.', action: 'Surface authentication error until API key is updated.' },
   { http: '429 Too Many Requests', status: '"RateLimited"', badge: 'bg-amber-950/60 text-amber-300 border-amber-800/60', condition: 'Rolling hourly/daily quota exhausted or circuit breaker active.', action: 'Respect Retry-After header and fail over to next data source.' },
+  { http: '499 (Cancelled)', status: '"Cancelled"', badge: 'bg-slate-800/70 text-slate-300 border-slate-700', condition: 'Cancelled with POST /api/v1/scrape/{scrapeId}/cancel, or the client disconnected. Streamed replies report it in the result line.', action: 'Treat as a deliberate stop, not a failure; keep any step_result itineraries already received.' },
   { http: '502 Bad Gateway', status: '"Error"', badge: 'bg-rose-950/60 text-rose-300 border-rose-800/60', condition: 'Chromium timeout, network error, or upstream CAPTCHA/403 block.', action: 'Log failure and fail over to next configured data source.' },
   { http: '503 Service Unavailable', status: '"Paused"', badge: 'bg-amber-950/60 text-amber-300 border-amber-800/60', condition: 'Global Pause enabled by an administrator.', action: 'Skip scraper and fail over without consuming quota.' },
 ];

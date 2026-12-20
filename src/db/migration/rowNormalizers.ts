@@ -30,6 +30,7 @@ const VALID_SCRAPE_STATUSES = new Set([
   'RateLimited',
   'Paused',
   'Error',
+  'Cancelled',
 ]);
 
 const LEGACY_SETTINGS_ALIASES: Record<string, string> = {
@@ -314,6 +315,10 @@ function normalizeRowForTable(
         statusCode: clampInt(row.statusCode, 100, 599, 200),
         itineraryCount: clampInt(row.itineraryCount, 0, 1_000_000, 0),
         durationMs: clampInt(row.durationMs, 0, 3_600_000, 0),
+        pageLoads:
+          row.pageLoads === null || row.pageLoads === undefined
+            ? null
+            : clampInt(row.pageLoads, 0, 1_000, 0),
       };
     }
 

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { ChevronDown, ChevronRight, ExternalLink, Loader2, Play, SlidersHorizontal } from 'lucide-react';
+import { ChevronDown, ChevronRight, ExternalLink, Loader2, Play, SlidersHorizontal, X } from 'lucide-react';
 import SettingsSelect from '@/components/settings/shared/SettingsSelect';
 import type { CabinClass, FareTier, TripType } from '@/types';
 import ReturnAirportFields from './ReturnAirportFields';
@@ -56,6 +56,9 @@ interface TestScrapeFormProps {
   googleFlightsUrl: string | null;
   kayakUrl: string | null;
   onSubmit: (e: React.FormEvent) => void;
+  canCancel: boolean;
+  cancelling: boolean;
+  onCancel: () => void;
 }
 
 export default function TestScrapeForm({
@@ -107,6 +110,9 @@ export default function TestScrapeForm({
   googleFlightsUrl,
   kayakUrl,
   onSubmit,
+  canCancel,
+  cancelling,
+  onCancel,
 }: TestScrapeFormProps) {
   const [showOptionalFilters, setShowOptionalFilters] = useState(false);
 
@@ -515,6 +521,22 @@ export default function TestScrapeForm({
           )}
           <span>{running ? 'Running Live Scrape...' : 'Run Live Scrape'}</span>
         </button>
+
+        {running && (
+          <button
+            type="button"
+            onClick={onCancel}
+            disabled={!canCancel || cancelling}
+            className="min-h-[44px] sm:min-h-[38px] px-4 py-2 rounded-lg text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 bg-gunmetal-canvas hover:bg-gunmetal-border border border-gunmetal-border text-slate-300 hover:text-white font-semibold transition-colors disabled:opacity-45 disabled:pointer-events-none cursor-pointer"
+          >
+            {cancelling ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <X className="h-3.5 w-3.5" />
+            )}
+            <span>{cancelling ? 'Cancelling...' : 'Cancel'}</span>
+          </button>
+        )}
 
         {googleFlightsUrl && (
           <a

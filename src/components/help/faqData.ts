@@ -60,8 +60,9 @@ export const FAQ_ITEMS: FaqItem[] = [
       '429: You reached a search limit, or the site needs a break. The response says when to try again.',
       '502: The search failed, timed out, or returned a page that could not be read.',
       '503: Global Pause is on, or a database update failed. No search was run.',
+      '499: The search was cancelled, by a cancel request or because your app disconnected. Its status is Cancelled.',
     ],
-    keywords: ['429', '502', '503', 'status', 'rate limit', 'paused', 'error', 'failover'],
+    keywords: ['429', '499', '502', '503', 'status', 'cancelled', 'rate limit', 'paused', 'error', 'failover'],
     action: { label: 'View Status Matrix in API Docs', href: '/api-docs' },
   },
   {
@@ -73,6 +74,7 @@ export const FAQ_ITEMS: FaqItem[] = [
     details: [
       'Send your API key as Authorization: Bearer <key> or X-API-Key. Create keys in Settings → Security.',
       'Set the timeout to at least 90 seconds. Searches run one at a time and include pauses.',
+      'If you ask for progress updates (Accept: application/x-ndjson), a line arrives at least every 15 seconds, so you can time out when updates stop instead.',
     ],
     keywords: ['flightsentry', 'base url', 'docker', 'timeout', 'api key', 'ofs_', 'bearer'],
     action: { label: 'Manage API Keys', href: '/settings/security' },
@@ -89,6 +91,21 @@ export const FAQ_ITEMS: FaqItem[] = [
     ],
     keywords: ['health', 'polling', 'queueDepth', 'failover', 'state', 'ready', 'pacing', 'engines', 'routingMode'],
     action: { label: 'Test /api/v1/health in API Docs', href: '/api-docs' },
+  },
+  {
+    id: 'progress-and-cancel',
+    category: 'flightsentry-integration',
+    question: "Can my app follow a search's progress, or cancel it?",
+    answer:
+      'Yes. Send Accept: application/x-ndjson with POST /api/v1/scrape to get one JSON line per update instead of a single reply.',
+    details: [
+      'The first line is accepted, with the scrapeId. Then come queued, engine_started, step, waiting and step_result lines, a heartbeat every 15 seconds, and finally result or error.',
+      "step_result carries that step's matching flights, so a later failure does not lose them. Google reports one step per day; KAYAK reports one per page load, which covers several days.",
+      'To cancel, send POST /api/v1/scrape/{scrapeId}/cancel with the same API key, or disconnect. A waiting search is removed at once; a running one stops after the page it is loading.',
+      'Searches refused before they start still get the plain 429 or 503 reply.',
+    ],
+    keywords: ['progress', 'stream', 'ndjson', 'heartbeat', 'cancel', 'scrapeId', 'timeout', 'step_result'],
+    action: { label: 'View POST /api/v1/scrape in API Docs', href: '/api-docs' },
   },
 
   // Scraper & Fare Filtering
@@ -223,6 +240,7 @@ export const FAQ_ITEMS: FaqItem[] = [
     details: [
       'The defaults are 20 an hour and 150 a day for Google Flights, and 15 an hour and 100 a day for KAYAK.',
       'Test searches from the Dashboard count too. Requests refused with a 429 or 503 do not.',
+      'Cancelled searches count only if they loaded a page, and never count as failures toward a break.',
     ],
     keywords: ['quota', 'hourly', 'daily', 'rolling', 'pause', 'limit', 'google', 'kayak'],
     action: { label: 'View Engine Telemetry', href: '/dashboard' },

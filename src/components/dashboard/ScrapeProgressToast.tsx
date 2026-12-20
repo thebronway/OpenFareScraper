@@ -7,6 +7,8 @@ export interface ScrapeProgressState {
   phase: 'running' | 'success' | 'warning' | 'error';
   title: string;
   detail: string;
+  /** Current step of a streamed search, shown as a progress bar while running. */
+  progress?: { step: number; total: number };
 }
 
 interface ScrapeProgressToastProps {
@@ -54,6 +56,23 @@ export default function ScrapeProgressToast({
           <p className="text-xs text-gunmetal-muted mt-0.5 break-words leading-relaxed">
             {state.detail}
           </p>
+          {state.phase === 'running' && state.progress && (
+            <div
+              className="mt-2 h-1.5 rounded-full bg-gunmetal-canvas overflow-hidden"
+              role="progressbar"
+              aria-label="Search progress"
+              aria-valuemin={0}
+              aria-valuemax={state.progress.total}
+              aria-valuenow={state.progress.step}
+            >
+              <div
+                className="h-full rounded-full bg-sky-500/80 transition-[width] duration-500"
+                style={{
+                  width: `${Math.min(100, Math.round((state.progress.step / Math.max(1, state.progress.total)) * 100))}%`,
+                }}
+              />
+            </div>
+          )}
         </div>
 
         <button

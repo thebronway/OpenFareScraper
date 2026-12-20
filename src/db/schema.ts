@@ -115,13 +115,14 @@ CREATE TABLE IF NOT EXISTS scrape_logs (
     passengers INTEGER NOT NULL DEFAULT 1 CHECK (passengers >= 1 AND passengers <= 9),
     carryOnBags INTEGER NOT NULL DEFAULT 0 CHECK (carryOnBags >= 0 AND carryOnBags <= 1),
     checkedBags INTEGER NOT NULL DEFAULT 0 CHECK (checkedBags >= 0 AND checkedBags <= 2),
-    status TEXT NOT NULL CHECK (status IN ('Success', 'SoldOut', 'RateLimited', 'Paused', 'Error')),
+    status TEXT NOT NULL CHECK (status IN ('Success', 'SoldOut', 'RateLimited', 'Paused', 'Error', 'Cancelled')),
     statusCode INTEGER NOT NULL,
     itineraryCount INTEGER NOT NULL DEFAULT 0 CHECK (itineraryCount >= 0),
     lowestPrice REAL,
     currency TEXT,
     errorMessage TEXT,
     durationMs INTEGER NOT NULL CHECK (durationMs >= 0),
+    pageLoads INTEGER CHECK (pageLoads IS NULL OR pageLoads >= 0),
     queriedAt TEXT NOT NULL,
     FOREIGN KEY (apiKeyId) REFERENCES api_keys(id) ON DELETE SET NULL
 );

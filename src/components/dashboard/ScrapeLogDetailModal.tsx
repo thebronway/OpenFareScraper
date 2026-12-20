@@ -21,6 +21,7 @@ function statusBadgeStyle(status: ScrapeStatus): string {
     case 'Paused':
       return 'bg-amber-950/60 text-amber-300 border-amber-800/60';
     case 'SoldOut':
+    case 'Cancelled':
       return 'bg-slate-800/70 text-slate-300 border-slate-700';
     case 'Error':
       return 'bg-rose-950/60 text-rose-300 border-rose-800/60';
@@ -143,10 +144,13 @@ export default function ScrapeLogDetailModal({
 
           <div className="p-3 rounded-lg bg-gunmetal-canvas border border-gunmetal-border space-y-0.5">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-gunmetal-muted block">
-              HTTP Status &amp; Duration
+              HTTP Status, Duration &amp; Page Loads
             </span>
             <span className="text-sm font-semibold text-slate-100 font-mono block">
               HTTP {log.statusCode} · {log.durationMs}ms
+              {log.pageLoads !== null
+                ? ` · ${log.pageLoads} ${log.pageLoads === 1 ? 'page' : 'pages'}`
+                : ''}
             </span>
           </div>
 

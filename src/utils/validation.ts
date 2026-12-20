@@ -603,3 +603,4 @@ export const scrapeRequestSchema = z
       departureDates: normalizedDates,
     };
   });
+export const scrapeIdSchema = z.string().uuid('Invalid search ID.');

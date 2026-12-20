@@ -23,6 +23,7 @@ function badgeStyle(status: ScrapeStatus): string {
     case 'Paused':
       return 'bg-amber-950/60 text-amber-300 border-amber-800/60';
     case 'SoldOut':
+    case 'Cancelled':
       return 'bg-slate-800/70 text-slate-300 border-slate-700';
     case 'Error':
       return 'bg-rose-950/60 text-rose-300 border-rose-800/60';

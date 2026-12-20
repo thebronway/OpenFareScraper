@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { executeOrchestratedScrape } from '@/scraper/scrapeOrchestrator';
+import { respondToScrape } from '@/services/scrapeStream/respondToScrape';
+import { wantsScrapeStream } from '@/services/scrapeStream/scrapeStreamEvents';
 import { authenticateApiKey } from '@/utils/apiKeyAuth';
 import { scrapeRequestSchema } from '@/utils/validation';
 
@@ -32,17 +33,10 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const { httpStatus, response } = await executeOrchestratedScrape(
-    parsed.data,
-    auth.keyId
-  );
-
-  const headers: Record<string, string> = {
-    'Cache-Control': 'no-store',
-  };
-  if (httpStatus === 429 && response.meta.retryAfter) {
-    headers['Retry-After'] = response.meta.retryAfter;
-  }
-
-  return NextResponse.json(response, { status: httpStatus, headers });
+  return respondToScrape({
+    scrapeRequest: parsed.data,
+    owner: auth.keyId,
+    stream: wantsScrapeStream(req.headers.get('accept')),
+    clientSignal: req.signal,
+  });
 }

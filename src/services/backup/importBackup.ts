@@ -61,6 +61,7 @@ const ALLOWED_SCRAPE_LOG_COLUMNS = new Set([
   'currency',
   'errorMessage',
   'durationMs',
+  'pageLoads',
   'queriedAt',
 ]);
 
@@ -381,8 +382,8 @@ export function importBackupJson(rawPayload: unknown): BackupImportSummary {
            apiKeyId, provider, route, flightNumber, departureDate, returnDate, cabinClass, fareTier,
            passengers, carryOnBags, checkedBags,
            status, statusCode, itineraryCount, lowestPrice, currency,
-           errorMessage, durationMs, queriedAt
-         ) VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+           errorMessage, durationMs, pageLoads, queriedAt
+         ) VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       );
 
       for (const item of rawLogs) {
@@ -430,6 +431,10 @@ export function importBackupJson(rawPayload: unknown): BackupImportSummary {
         const errorMessage =
           typeof row.errorMessage === 'string' ? row.errorMessage : null;
         const durationMs = clampInt(row.durationMs, 0, 600_000, 0);
+        const pageLoads =
+          row.pageLoads === null || row.pageLoads === undefined
+            ? null
+            : clampInt(row.pageLoads, 0, 1_000, 0);
 
         insertLogStmt.run(
           provider,
@@ -449,6 +454,7 @@ export function importBackupJson(rawPayload: unknown): BackupImportSummary {
           currency,
           errorMessage,
           durationMs,
+          pageLoads,
           queriedAt
         );
         summary.scrapeLogsImported += 1;

@@ -126,6 +126,7 @@ describe('v0.6.4 GET /api/v1/health Pacing & Dual-Engine Telemetry', () => {
         currency: 'USD',
         errorMessage: 'homepageBounce=true',
         durationMs: 3500,
+        pageLoads: 1,
         queriedAt: new Date(baseMs + i * 1000).toISOString(),
       });
     }
@@ -161,6 +162,7 @@ describe('v0.6.4 GET /api/v1/health Pacing & Dual-Engine Telemetry', () => {
       currency: 'USD',
       errorMessage: null,
       durationMs: 2900,
+      pageLoads: 1,
       queriedAt: new Date(baseMs + 5000).toISOString(),
     });
 
@@ -350,6 +352,7 @@ describe('v0.7.3 Admin Banner Engine Degradation Notice', () => {
         currency: 'USD',
         errorMessage: status === 'Error' ? 'homepageBounce=true' : null,
         durationMs: 3200,
+        pageLoads: 1,
         queriedAt: new Date(baseMs + offsetMs).toISOString(),
       });
     };

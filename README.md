@@ -1,7 +1,7 @@
 # OpenFareScraper
 
 ![License](https://img.shields.io/badge/license-MIT-blue.svg)
-![Version](https://img.shields.io/badge/version-v0.7.11-green.svg)
+![Version](https://img.shields.io/badge/version-v0.7.12-green.svg)
 ![Docker](https://img.shields.io/docker/pulls/thebronway/openfarescraper?logo=docker)
 
 ### A self-hosted headless Chromium dual-engine (Google Flights & KAYAK) scraper microservice with a REST API. Built for [FlightSentry](https://github.com/thebronway/FlightSentry), compatible flight trackers, and custom API integrations.
@@ -23,6 +23,7 @@ Originally built to power [FlightSentry](https://github.com/thebronway/FlightSen
 - **One-Way Flexible Windows & Exact Round-Trips:** Compares `1–7` one-way departure dates within a `±3` day span (`departureDates[]` or `departureFlexDays`) in a single KAYAK navigation or sequential Google queries, and extracts paired round-trip `returnSlice` itineraries (`returnDate`, `returnFlightNumber`, `returnLegs[]`), including returns from or to a different airport (`returnOrigin`, `returnDestination`), with a `meta.warnings` notice when KAYAK may leave out airlines' own prices.
 - **KAYAK Provider Tiers & 2-Layer Deduplication:** Locks **Airlines Direct** ON while making **Major OTAs** and **All Other OTAs / Hacker Fares** opt-in. Layer 1 selects the lowest fare among enabled tiers (breaking ties `airlines > major_otas > other_otas`); Layer 2 collapses identical physical flights across codeshares/OTAs while preserving `codeshares[]`.
 - **Multi-Airport & Multi-Stop Extraction:** Queries 1–8 IATA airport codes per side across all cabin classes (`economy`, `premium_economy`, `business`, `first`), extracting 1-stop to 3-stop itineraries (up to 4 legs) with layover airports, max layover minutes, and per-segment `legs[]`.
+- **Live Progress & Cancelling:** Optional `Accept: application/x-ndjson` streaming on `POST /api/v1/scrape` sends queue position, each search step, waits, each finished day's results, and a 15-second heartbeat. Searches can be cancelled with `POST /api/v1/scrape/{scrapeId}/cancel` or by disconnecting; cancelled searches are logged as `Cancelled`, never count as failures, and count toward limits only if they loaded a page.
 - **Independent Dual-Engine Guardrails:** Shared serial FIFO queue (`concurrency = 1`) with separate Google Flights vs. KAYAK jitter ranges (0ms cross-engine wait), rolling hourly/daily quotas, independent circuit breakers with per-engine cooldown resets, global pause (`HTTP 503`), and automatic Chromium profile recycling.
 - **Defense-in-Depth Security:** Mandatory `scrypt` admin credentials, SQLite-backed `HttpOnly` sessions (`ofs_admin_session`), WebAuthn passkeys, AES-256-GCM encrypted outbound proxy credentials, SSRF proxy validation, SHA-256 hashed `ofs_...` API keys, Zod validation, and non-root Docker execution.
 - **Admin Console & Built-In Docs:** Web UI on port `4001` featuring `/dashboard` dual-engine telemetry and live test scrapes, `/settings` (`general`, `scrapers`, `guardrails`, `security`, `data`), `/guide`, `/help`, and an interactive `/api-docs` OpenAPI 3.1 reference.

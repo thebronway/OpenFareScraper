@@ -1,28 +1,10 @@
 # OpenFareScraper Roadmap
 
 *Last updated: 2026-12-20*  
-*Current Version: v0.7.11*
+*Current Version: v0.7.12*
 
 ## Overview
 Tracks planned features, improvements, and technical debt for OpenFareScraper.
-
-### Release v0.7.12: Live Search Progress & Cancelling
-- **Apps Cannot See What a Search Is Doing**
-  - *Problem:* `POST /api/v1/scrape` sends nothing until the whole search ends. A multi-day Google search runs one day at a time with a random wait between days, so FlightSentry has to guess at progress and set one timeout for the whole job.
-  - *Proposed Solution:*
-    1. Add optional progress updates for waiting in the queue, each search step, each wait between searches, and completion. Requests that do not ask for them work as before.
-    2. Send a regular "still working" signal, so apps can time out when updates stop instead of guessing the total time.
-    3. Include each day's results as it finishes, so a later failure does not lose them.
-    4. Report KAYAK searches as fewer steps, because one page load covers every day.
-    5. Show the updates in Live Test Scrape. FlightSentry needs its own release to use them.
-- **Searches Cannot Be Cancelled**
-  - *Problem:* Once a search starts, nothing can stop it. If a user starts a long search by mistake, or an app gives up or disconnects, the search continues, holds up the queue and uses the limits.
-  - *Proposed Solution:*
-    1. Give each search an ID and add a cancel request to the API, so a **Cancel** button in FlightSentry or another app can stop it. An API key can only cancel its own searches.
-    2. Remove a waiting search from the queue straight away. Stop a running one as soon as it is safe, and skip its remaining days.
-    3. Confirm the cancellation to the app, and show the search as **Cancelled** in the logs. It must not count as a failure or trigger a cooldown. Page loads already made still count toward the limits.
-    4. Cancel automatically when the app disconnects.
-    5. Add a **Cancel** button to Live Test Scrape. FlightSentry needs its own release to add one.
 
 ### Release v0.7.13: Backup Connections
 - **Proxy Logins Do Not Work**

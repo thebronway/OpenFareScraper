@@ -35,6 +35,7 @@ function insertLogs(
         currency: 'USD',
         errorMessage: null,
         durationMs: 1,
+        pageLoads: 1,
         queriedAt,
       });
     }

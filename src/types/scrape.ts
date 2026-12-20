@@ -7,7 +7,7 @@ export type CabinClass = 'economy' | 'premium_economy' | 'business' | 'first';
 
 export type FareTier = 'Basic' | 'Standard';
 
-export type ScrapeStatus = 'Success' | 'SoldOut' | 'RateLimited' | 'Paused' | 'Error';
+export type ScrapeStatus = 'Success' | 'SoldOut' | 'RateLimited' | 'Paused' | 'Error' | 'Cancelled';
 
 export interface ScrapeLegInput {
   airline: string;
@@ -176,6 +176,8 @@ export interface ScrapeLogEntry {
   currency: string | null;
   errorMessage: string | null;
   durationMs: number;
+  /** Pages the search loaded. Null for searches logged before v0.7.12. */
+  pageLoads: number | null;
   queriedAt: string;
 }
 

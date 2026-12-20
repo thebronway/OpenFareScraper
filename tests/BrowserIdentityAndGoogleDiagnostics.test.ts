@@ -187,6 +187,7 @@ describe('v0.7.3 Fast-Failover & Consecutive-Error Soft Cooldown', () => {
       currency: 'USD',
       errorMessage: status === 'Error' ? 'homepageBounce=true' : null,
       durationMs: 4200,
+      pageLoads: 1,
       queriedAt: new Date(Date.now() + offsetMs).toISOString(),
     });
   }

@@ -1,9 +1,21 @@
 # OpenFareScraper Changelog
 
 *Last updated: 2026-12-20*  
-*Current Version: v0.7.11*
+*Current Version: v0.7.12*
 
 ## Changelog
+
+### Release v0.7.12
+- Added optional progress updates to `POST /api/v1/scrape`. With `Accept: application/x-ndjson`, the reply is one JSON line per update: `accepted` (with `scrapeId`), `queued`, `engine_started`, `step`, `waiting`, `step_result`, `engine_switch`, a `heartbeat` every 15 seconds, and `result` or `error`. Requests without the header work as before, and searches refused before queueing still get the plain 429 or 503 reply (`respondToScrape.ts`).
+- `step_result` carries each finished step's matching itineraries, so a later failure does not lose them. Google reports one step per day; KAYAK reports one per page load, which covers several days (`scrapeProgress.ts`).
+- Added `POST /api/v1/scrape/{scrapeId}/cancel`. An API key can only cancel its own searches. A waiting search is removed from the queue straight away; a running one stops at the next safe point, never mid-page-load, and skips its remaining days and any KAYAK failback (`scrapeRegistry.ts`, `scrapeAbort.ts`, `queueManager.ts`).
+- Searches are also cancelled when the app disconnects, for both streamed and plain replies.
+- Added the `Cancelled` status (HTTP 499 in logs and results). Cancelled searches do not count as failures or toward the 3-error cooldown, and count toward rolling limits only if they loaded a page (`logCounting.ts`).
+- Added a `pageLoads` column to `scrape_logs`, included in backups. The startup migration adds it and the `Cancelled` status; existing rows keep an empty page-load count.
+- Streamed replies send `X-Accel-Buffering: no` and `Cache-Control: no-transform` so reverse proxies and compression do not hold updates back.
+- Live Test Scrape now shows live progress with a progress bar, a **Cancel** button, and the itineraries from finished steps when a search stops early. The log detail window shows page loads.
+- Documented progress updates, cancelling and the `Cancelled` status in the OpenAPI spec, API reference, Guide, and Help & FAQ.
+- Added unit tests in `tests/ScrapeCancellation.test.ts`, `tests/ScrapeProgress.test.ts`, `tests/ScrapeStream.test.ts` and `tests/LiveScrapeProgress.test.ts`.
 
 ### Release v0.7.11
 - Fixed the page behind the setup wizard flashing. `ModalShell.tsx` now uses a solid backdrop instead of a blurred one, locks scrolling before the window first appears, and shows the backdrop on the first page load when the wizard is opened by its address.

@@ -6,7 +6,10 @@ import type { RouteItinerary, ScrapeDegradedFilter, ScrapeExecutionResult, Scrap
 import { supportsGoogleBasicEconomyExclusion } from '@/utils/northAmericaAirports';
 import { formatRouteLabel, resolveReturnAirports } from '@/utils/tripAirports';
 import { forceRecycleBrowserContext, openIsolatedGooglePage, recordBrowserScrape } from '../browserManager';
+import { buildCancelledResult } from '../cancellation/cancelledResult';
+import { abortableSleep, isScrapeCancelled, type ScrapeRunControl, throwIfCancelled } from '../cancellation/scrapeAbort';
 import { applyScrapeFilters } from '../itineraryFilter';
+import { emitProgress } from '../progress/scrapeProgress';
 import { markProviderCompleted } from '../queueManager';
 import { checkPreScrapeAllowance, evaluateEngineSoftCooldown, inspectForGoogleUpstreamBlock } from '../rateLimiter';
 import { formatFlightLogLabel, randomBetween, resolveRequestedDates, truncateRawPayload } from '../scrapeHelpers';
@@ -21,9 +24,12 @@ import { buildGoogleFlightsUrl } from './googleUrlBuilder';
  */
 export async function runGoogleFlightsScrape(
   req: ScrapeRequest,
-  apiKeyId: number | null
+  apiKeyId: number | null,
+  control?: ScrapeRunControl
 ): Promise<ScrapeExecutionResult> {
   const startedAt = Date.now();
+  const signal = control?.signal;
+  const onProgress = control?.onProgress;
   const returnDate = req.returnDate?.trim() || null;
   const tripType = returnDate ? 'round_trip' : 'one_way';
   const routeLabel = formatRouteLabel(req);
@@ -94,6 +100,7 @@ export async function runGoogleFlightsScrape(
       currency: req.currency,
       errorMessage: reason,
       durationMs,
+      pageLoads: navigationsRun,
       queriedAt: new Date().toISOString(),
     });
 
@@ -156,6 +163,7 @@ export async function runGoogleFlightsScrape(
         currency: req.currency,
         errorMessage: preCheck.reason,
         durationMs,
+        pageLoads: 0,
         queriedAt: new Date().toISOString(),
       });
     }
@@ -185,17 +193,34 @@ export async function runGoogleFlightsScrape(
     let totalUnfilteredShoppingCount = 0;
     let domStandardConfirmed = false;
     let attemptsRun = 0;
+    const totalSteps = requestedDates.length;
+    emitProgress(onProgress, { type: 'engine_started', engine: 'google', totalSteps });
 
     for (let dateIdx = 0; dateIdx < requestedDates.length; dateIdx++) {
       const targetDate = requestedDates[dateIdx];
+      // Safe stopping point: no page is loading between days
+      throwIfCancelled(signal);
       if (dateIdx > 0) {
         const waitMs = randomBetween(
           settings.googleMinJitterMs,
           settings.googleMaxJitterMs
         );
         totalJitterMs += waitMs;
-        await new Promise((resolve) => setTimeout(resolve, waitMs));
+        emitProgress(onProgress, {
+          type: 'waiting',
+          engine: 'google',
+          reason: 'between_dates',
+          waitMs,
+        });
+        await abortableSleep(waitMs, signal);
       }
+      emitProgress(onProgress, {
+        type: 'step',
+        engine: 'google',
+        step: dateIdx + 1,
+        totalSteps,
+        dates: [targetDate],
+      });
 
       const dateReq: ScrapeRequest = {
         ...req,
@@ -241,7 +266,13 @@ export async function runGoogleFlightsScrape(
 
         const retryBackoffMs = 1500 + Math.floor(Math.random() * 1000);
         totalJitterMs += retryBackoffMs;
-        await new Promise((resolve) => setTimeout(resolve, retryBackoffMs));
+        emitProgress(onProgress, {
+          type: 'waiting',
+          engine: 'google',
+          reason: 'retry',
+          waitMs: retryBackoffMs,
+        });
+        await abortableSleep(retryBackoffMs, signal);
 
         page = await openIsolatedGooglePage();
         page.setDefaultTimeout(HARD_GOOGLE_SCRAPE_TIMEOUT_MS);
@@ -340,6 +371,7 @@ export async function runGoogleFlightsScrape(
           excludeBasicEconomy: false,
           departureDateOverride: targetDate,
         });
+        throwIfCancelled(signal);
         navigationsRun += 1;
         const fallbackAttempt = await runGoogleNavigationAttempt({
           activePage: page,
@@ -392,11 +424,21 @@ export async function runGoogleFlightsScrape(
           outboundItineraries: dateItineraries,
           requireBasicExclusion,
           settings,
+          signal,
+          onWait: (waitMs) =>
+            emitProgress(onProgress, {
+              type: 'waiting',
+              engine: 'google',
+              reason: 'return_search',
+              waitMs,
+            }),
         });
         navigationsRun += returnRes.navigationsRun;
         attemptsRun += returnRes.navigationsRun;
         totalJitterMs += returnRes.jitterMs;
         interceptedPayloads.push(...returnRes.rawPayloads);
+        // The resolver stops early on cancel, so its partial pairing must not be reported
+        throwIfCancelled(signal);
 
         if (returnRes.blocked) {
           return buildGoogleRateLimitedResult(
@@ -412,6 +454,19 @@ export async function runGoogleFlightsScrape(
       }
 
       allItineraries.push(...dateItineraries);
+      if (onProgress) {
+        emitProgress(onProgress, {
+          type: 'step_result',
+          engine: 'google',
+          step: dateIdx + 1,
+          totalSteps,
+          dates: [targetDate],
+          itineraries: applyScrapeFilters(dateItineraries, {
+            ...req,
+            departureDates: requestedDates,
+          }),
+        });
+      }
     }
 
     const rawItineraryCount = allItineraries.length;
@@ -476,6 +531,7 @@ export async function runGoogleFlightsScrape(
           currency: req.currency,
           errorMessage: emptyDiagnostic,
           durationMs,
+          pageLoads: navigationsRun,
           queriedAt: new Date().toISOString(),
         });
 
@@ -542,6 +598,7 @@ export async function runGoogleFlightsScrape(
         currency: req.currency,
         errorMessage: soldOutDiagnostic,
         durationMs,
+        pageLoads: navigationsRun,
         queriedAt: new Date().toISOString(),
       });
 
@@ -601,11 +658,24 @@ export async function runGoogleFlightsScrape(
       currency: req.currency,
       errorMessage: null,
       durationMs,
+      pageLoads: navigationsRun,
       queriedAt: new Date().toISOString(),
     });
 
     return { httpStatus: 200, response };
   } catch (err) {
+    if (isScrapeCancelled(err, signal)) {
+      return buildCancelledResult({
+        req,
+        apiKeyId,
+        provider: 'google',
+        startedAt,
+        pageLoads: navigationsRun,
+        jitterMs: totalJitterMs,
+        rawPayloads: interceptedPayloads,
+      });
+    }
+
     const durationMs = Date.now() - startedAt;
     const message =
       err instanceof Error ? err.message : 'Unexpected Google Flights Playwright failure.';
@@ -662,6 +732,7 @@ export async function runGoogleFlightsScrape(
       currency: req.currency,
       errorMessage: message,
       durationMs,
+      pageLoads: navigationsRun,
       queriedAt: new Date().toISOString(),
     });
 

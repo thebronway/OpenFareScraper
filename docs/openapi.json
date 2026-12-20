@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "OpenFareScraper REST API",
-    "version": "0.7.11",
+    "version": "0.7.12",
     "description": "Authenticated headless Chromium dual-engine (Google Flights & KAYAK) scraper microservice REST API with serial FIFO queue execution, routing modes, automatic capability/cooldown failback, one-way ±3d flexible windows, exact round-trip pairing, per-person pricing, and 2-layer codeshare deduplication."
   },
   "servers": [
@@ -716,7 +716,8 @@
               "SoldOut",
               "RateLimited",
               "Paused",
-              "Error"
+              "Error",
+              "Cancelled"
             ]
           },
           "price": {
@@ -762,6 +763,142 @@
             "$ref": "#/components/schemas/ScrapeMeta"
           }
         }
+      },
+      "ScrapeStreamEvent": {
+        "type": "object",
+        "description": "One line of a streamed POST /api/v1/scrape reply (Accept: application/x-ndjson). The first line is accepted, the last is result or error. heartbeat is sent every 15 seconds, so time out when no line arrives for longer than that rather than guessing the total search time. Ignore types you do not recognize.",
+        "required": [
+          "type",
+          "at"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "accepted",
+              "queued",
+              "engine_started",
+              "step",
+              "waiting",
+              "step_result",
+              "engine_switch",
+              "heartbeat",
+              "result",
+              "error"
+            ]
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "scrapeId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "accepted: the ID to pass to POST /api/v1/scrape/{scrapeId}/cancel."
+          },
+          "position": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "queued: place in line, 1 = next to run."
+          },
+          "engine": {
+            "type": "string",
+            "enum": [
+              "google",
+              "kayak"
+            ]
+          },
+          "totalSteps": {
+            "type": "integer",
+            "description": "engine_started, step, step_result: one step per day for Google, one per page load for KAYAK (a page covers several days)."
+          },
+          "step": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "dates": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "date"
+            },
+            "description": "step, step_result: departure dates the step covers."
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "pacing",
+              "between_dates",
+              "retry",
+              "return_search"
+            ],
+            "description": "waiting: why the search is waiting."
+          },
+          "waitMs": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "itineraries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RouteItinerary"
+            },
+            "description": "step_result: that step's matching itineraries, cheapest first. Kept even if a later step fails."
+          },
+          "from": {
+            "type": "string",
+            "enum": [
+              "google",
+              "kayak"
+            ]
+          },
+          "to": {
+            "type": "string",
+            "enum": [
+              "google",
+              "kayak"
+            ]
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "engine_switch: why Google could not be used."
+          },
+          "httpStatus": {
+            "type": "integer",
+            "description": "result: the status code the plain JSON reply would have had."
+          },
+          "response": {
+            "$ref": "#/components/schemas/ScrapeResponse"
+          },
+          "message": {
+            "type": "string",
+            "description": "error: unexpected server failure."
+          }
+        }
+      },
+      "ScrapeCancelResponse": {
+        "type": "object",
+        "required": [
+          "scrapeId",
+          "status"
+        ],
+        "properties": {
+          "scrapeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "cancelled",
+              "cancelling"
+            ],
+            "description": "cancelled: removed from the queue before it ran. cancelling: running, and stops at the next safe point."
+          }
+        }
       }
     }
   },
@@ -796,7 +933,22 @@
           "Scraper"
         ],
         "summary": "Execute a one-way or round-trip multi-engine flight scrape query (Google Flights & KAYAK)",
-        "description": "Routes one-way and round-trip requests across Google Flights and KAYAK using the configured routing mode (or explicit provider override) inside the serial FIFO Chromium queue. Supports 1–8 origin/destination airports, one-way flexible date windows up to ±3 days or exact round-trip pairs, 1–9 passengers, carry-on/checked bag filters, automatic Google-to-KAYAK failback, meta.degradedFilters and meta.warnings reporting, and per-person price normalization.",
+        "description": "Routes one-way and round-trip requests across Google Flights and KAYAK using the configured routing mode (or explicit provider override) inside the serial FIFO Chromium queue. Supports 1–8 origin/destination airports, one-way flexible date windows up to ±3 days or exact round-trip pairs, 1–9 passengers, carry-on/checked bag filters, automatic Google-to-KAYAK failback, meta.degradedFilters and meta.warnings reporting, and per-person price normalization. Send Accept: application/x-ndjson to receive live progress as newline-delimited ScrapeStreamEvent lines instead of one JSON reply; requests refused before queueing (429, 503) still get the plain JSON reply. Disconnecting cancels the search.",
+        "parameters": [
+          {
+            "name": "Accept",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "application/json",
+                "application/x-ndjson"
+              ]
+            },
+            "description": "application/x-ndjson streams progress updates."
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -1043,6 +1195,11 @@
                 "schema": {
                   "$ref": "#/components/schemas/ScrapeResponse"
                 }
+              },
+              "application/x-ndjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScrapeStreamEvent"
+                }
               }
             }
           },
@@ -1055,11 +1212,66 @@
           "429": {
             "description": "Rolling quota exhausted or circuit breaker active"
           },
+          "499": {
+            "description": "Search cancelled (status Cancelled). Streamed replies report it in the result line instead"
+          },
           "502": {
             "description": "Upstream provider block or navigation error"
           },
           "503": {
             "description": "Global pause active"
+          }
+        }
+      }
+    },
+    "/api/v1/scrape/{scrapeId}/cancel": {
+      "post": {
+        "tags": [
+          "Scraper"
+        ],
+        "summary": "Cancel a queued or running scrape",
+        "description": "Cancels a search started with the same API key, using the scrapeId from the accepted line of a streamed reply. A waiting search is removed from the queue straight away. A running search stops at the next safe point (never mid-page-load) and skips its remaining days and any KAYAK failback; its reply ends with status Cancelled. Cancelled searches are logged, do not count as failures or trigger cooldowns, and count toward rolling limits only if they loaded a page.",
+        "parameters": [
+          {
+            "name": "scrapeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "From the accepted line of a streamed reply."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Removed from the queue before it ran",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScrapeCancelResponse"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Running; stops at the next safe point",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScrapeCancelResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "scrapeId is not a UUID"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "404": {
+            "description": "Unknown, already finished, or started by another API key"
           }
         }
       }

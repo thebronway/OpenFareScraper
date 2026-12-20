@@ -88,6 +88,9 @@ export function LiveTestScrapeCard({
         googleFlightsUrl={state.googleFlightsUrl}
         kayakUrl={state.kayakUrl}
         onSubmit={state.handleRunTest}
+        canCancel={state.canCancel}
+        cancelling={state.cancelling}
+        onCancel={state.handleCancelTest}
       />
 
       {state.error && (
@@ -100,6 +103,7 @@ export function LiveTestScrapeCard({
         <TestScrapeResults
           result={state.result}
           lastRequestIncludedRaw={state.lastRequestIncludedRaw}
+          partialItineraries={state.partialItineraries}
         />
       )}
 

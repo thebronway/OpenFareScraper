@@ -48,9 +48,14 @@ export const GUIDE_SECTIONS: WorkflowSection[] = [
         detail:
           'FlightSentry checks that OpenFareScraper is ready before each search. If it is paused or has reached a limit, FlightSentry uses your next data source.',
       },
+      {
+        title: 'Follow Progress and Cancel',
+        detail:
+          'Send Accept: application/x-ndjson to get a line for each step, wait and finished day, plus a heartbeat every 15 seconds. Cancel with POST /api/v1/scrape/{scrapeId}/cancel, or by disconnecting.',
+      },
     ],
     proTip:
-      'In your own app, wait at least 90 seconds for a response. Searches run one at a time, so yours may have to wait its turn.',
+      'In your own app, ask for progress updates and time out when no line arrives for 30 seconds. Without them, wait at least 90 seconds for a response, because searches run one at a time.',
     actions: [
       { label: 'Manage API Keys', href: '/settings/security' },
       { label: 'API Reference', href: '/api-docs' },
@@ -150,6 +155,11 @@ export const GUIDE_SECTIONS: WorkflowSection[] = [
         title: 'One Search at a Time',
         detail:
           'Searches share one browser and run in order. The browser restarts regularly to keep memory and disk use low.',
+      },
+      {
+        title: 'Cancelled Searches',
+        detail:
+          'A cancelled search stops after the page it is loading, never counts as a failure, and counts toward the limits only if it loaded a page.',
       },
     ],
     proTip:

@@ -1,6 +1,7 @@
 import type { Page } from 'playwright';
 import type { ReturnFlightSlice, RouteItinerary, ScrapeRequest, ScraperSettings } from '@/types';
 import { resolveReturnAirports } from '@/utils/tripAirports';
+import { abortableSleep } from '../cancellation/scrapeAbort';
 import { applyScrapeFilters } from '../itineraryFilter';
 import { inspectForGoogleUpstreamBlock } from '../rateLimiter';
 import { randomBetween } from '../scrapeHelpers';
@@ -90,6 +91,9 @@ export async function resolveGoogleReturnSlices(params: {
     ScraperSettings,
     'googleMinJitterMs' | 'googleMaxJitterMs' | 'googleSettleDelayMs'
   >;
+  /** On cancel, stops before the next return search and returns what it has so far. */
+  signal?: AbortSignal;
+  onWait?: (waitMs: number) => void;
 }): Promise<GoogleReturnResolutionResult> {
   const {
     page,
@@ -100,6 +104,8 @@ export async function resolveGoogleReturnSlices(params: {
     outboundItineraries,
     requireBasicExclusion,
     settings,
+    signal,
+    onWait,
   } = params;
 
   const { returnOrigin, returnDestination } = resolveReturnAirports(req);
@@ -128,6 +134,7 @@ export async function resolveGoogleReturnSlices(params: {
   let jitterMs = 0;
 
   for (const outboundCandidate of candidatesToResolve) {
+    if (signal?.aborted) break;
     const selectedLegs = buildSelectedGoogleOutboundLegs(
       outboundCandidate,
       targetDate
@@ -139,7 +146,12 @@ export async function resolveGoogleReturnSlices(params: {
       Math.min(3000, settings.googleMaxJitterMs)
     );
     jitterMs += step2WaitMs;
-    await new Promise((resolve) => setTimeout(resolve, step2WaitMs));
+    onWait?.(step2WaitMs);
+    try {
+      await abortableSleep(step2WaitMs, signal);
+    } catch {
+      break;
+    }
 
     const returnParseReq: ScrapeRequest = {
       origin: returnOrigin,

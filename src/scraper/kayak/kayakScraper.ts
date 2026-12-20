@@ -5,7 +5,10 @@ import { settingsDb } from '@/db/settings';
 import type { RouteItinerary, ScrapeDegradedFilter, ScrapeExecutionResult, ScrapeRequest, ScrapeResponse } from '@/types';
 import { formatRouteLabel } from '@/utils/tripAirports';
 import { openIsolatedKayakPage, recordBrowserScrape } from '../browserManager';
+import { buildCancelledResult } from '../cancellation/cancelledResult';
+import { abortableSleep, isScrapeCancelled, type ScrapeRunControl, throwIfCancelled } from '../cancellation/scrapeAbort';
 import { applyScrapeFilters } from '../itineraryFilter';
+import { emitProgress } from '../progress/scrapeProgress';
 import { markProviderCompleted } from '../queueManager';
 import { checkPreScrapeAllowance, evaluateEngineSoftCooldown, inspectForKayakUpstreamBlock } from '../rateLimiter';
 import { formatFlightLogLabel, randomBetween, resolveRequestedDates, truncateRawPayload } from '../scrapeHelpers';
@@ -245,9 +248,12 @@ async function runSingleKayakPlan(
  */
 export async function runKayakScrape(
   req: ScrapeRequest,
-  apiKeyId: number | null
+  apiKeyId: number | null,
+  control?: ScrapeRunControl
 ): Promise<ScrapeExecutionResult> {
   const startedAt = Date.now();
+  const signal = control?.signal;
+  const onProgress = control?.onProgress;
   const returnDate = req.returnDate?.trim() || null;
   const tripType = returnDate ? 'round_trip' : 'one_way';
   const routeLabel = formatRouteLabel(req);
@@ -314,6 +320,7 @@ export async function runKayakScrape(
         currency: req.currency,
         errorMessage: preCheck.reason,
         durationMs,
+        pageLoads: 0,
         queriedAt: new Date().toISOString(),
       });
     }
@@ -341,15 +348,34 @@ export async function runKayakScrape(
   let navigationsRun = 0;
 
   try {
+    // One KAYAK page covers every day in a date plan, so steps are page loads, not days
+    const totalSteps = datePlans.length;
+    emitProgress(onProgress, { type: 'engine_started', engine: 'kayak', totalSteps });
+
     for (let i = 0; i < datePlans.length; i++) {
+      // Safe stopping point: no page is loading between date plans
+      throwIfCancelled(signal);
       if (i > 0) {
         const waitMs = randomBetween(
           settings.kayakMinJitterMs,
           settings.kayakMaxJitterMs
         );
         totalJitterMs += waitMs;
-        await new Promise((resolve) => setTimeout(resolve, waitMs));
+        emitProgress(onProgress, {
+          type: 'waiting',
+          engine: 'kayak',
+          reason: 'between_dates',
+          waitMs,
+        });
+        await abortableSleep(waitMs, signal);
       }
+      emitProgress(onProgress, {
+        type: 'step',
+        engine: 'kayak',
+        step: i + 1,
+        totalSteps,
+        dates: datePlans[i].targetDates,
+      });
 
       navigationsRun += 1;
       const planResult = await runSingleKayakPlan(
@@ -423,6 +449,7 @@ export async function runKayakScrape(
           currency: req.currency,
           errorMessage: planResult.blockReason,
           durationMs,
+          pageLoads: navigationsRun,
           queriedAt: new Date().toISOString(),
         });
 
@@ -430,6 +457,19 @@ export async function runKayakScrape(
       }
 
       allItineraries.push(...planResult.itineraries);
+      if (onProgress) {
+        emitProgress(onProgress, {
+          type: 'step_result',
+          engine: 'kayak',
+          step: i + 1,
+          totalSteps,
+          dates: datePlans[i].targetDates,
+          itineraries: applyScrapeFilters(planResult.itineraries, {
+            ...req,
+            departureDates: requestedDates,
+          }),
+        });
+      }
     }
 
     const filtered = applyScrapeFilters(allItineraries, {
@@ -492,6 +532,7 @@ export async function runKayakScrape(
         currency: req.currency,
         errorMessage: soldOutReason,
         durationMs,
+        pageLoads: navigationsRun,
         queriedAt: new Date().toISOString(),
       });
 
@@ -550,11 +591,24 @@ export async function runKayakScrape(
       currency: req.currency,
       errorMessage: null,
       durationMs,
+      pageLoads: navigationsRun,
       queriedAt: new Date().toISOString(),
     });
 
     return { httpStatus: 200, response };
   } catch (err) {
+    if (isScrapeCancelled(err, signal)) {
+      return buildCancelledResult({
+        req,
+        apiKeyId,
+        provider: 'kayak',
+        startedAt,
+        pageLoads: navigationsRun,
+        jitterMs: totalJitterMs,
+        rawPayloads: rawChunks,
+      });
+    }
+
     const durationMs = Date.now() - startedAt;
     const message =
       err instanceof Error ? err.message : 'Unexpected KAYAK Playwright failure.';
@@ -609,6 +663,7 @@ export async function runKayakScrape(
       currency: req.currency,
       errorMessage: message,
       durationMs,
+      pageLoads: navigationsRun,
       queriedAt: new Date().toISOString(),
     });
 

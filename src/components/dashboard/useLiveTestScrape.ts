@@ -3,8 +3,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { buildGoogleFlightsUrl } from '@/scraper/google/googleUrlBuilder';
 import { addDaysToIsoDate, buildKayakUrl, diffCalendarDays } from '@/scraper/kayak/kayakUrlBuilder';
-import type { CabinClass, FareTier, ScrapeLogEntry, ScrapeRequest, ScrapeResponse, ScraperProvider, TripType } from '@/types';
+import type { CabinClass, FareTier, RouteItinerary, ScrapeLogEntry, ScrapeRequest, ScrapeResponse, ScraperProvider, TripType } from '@/types';
 import { hasDifferentReturnAirports, resolveReturnAirports } from '@/utils/tripAirports';
+import { applyLiveScrapeEvent, INITIAL_LIVE_PROGRESS } from './liveScrapeProgress';
+import { readScrapeStream } from './readScrapeStream';
 import type { ScrapeProgressState } from './ScrapeProgressToast';
 
 const IATA_CODE_REGEX = /^[A-Z]{3}$/;
@@ -409,6 +411,9 @@ export function useLiveTestScrape(
   const [result, setResult] = useState<ScrapeResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [progressToast, setProgressToast] = useState<ScrapeProgressState | null>(null);
+  const [activeScrapeId, setActiveScrapeId] = useState<string | null>(null);
+  const [cancelling, setCancelling] = useState(false);
+  const [partialItineraries, setPartialItineraries] = useState<RouteItinerary[]>([]);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -633,6 +638,9 @@ export function useLiveTestScrape(
     setRunning(true);
     setError(null);
     setResult(null);
+    setPartialItineraries([]);
+    setCancelling(false);
+    setActiveScrapeId(null);
     setLastRequestIncludedRaw(includeRaw);
     setProgressToast({
       phase: 'running',
@@ -643,12 +651,62 @@ export function useLiveTestScrape(
     try {
       const res = await fetch('/api/admin/test-scrape', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/x-ndjson',
+        },
         body: JSON.stringify(payload),
       });
 
-      const data = await res.json();
-      if (!res.ok && !data.status) {
+      let data: Partial<ScrapeResponse> & { error?: string } = {};
+      let partial: RouteItinerary[] = [];
+      const isStream = (res.headers.get('content-type') ?? '').includes(
+        'application/x-ndjson'
+      );
+      if (res.ok && res.body && isStream) {
+        let progress = INITIAL_LIVE_PROGRESS;
+        let streamError: string | null = null;
+        let finalResponse: ScrapeResponse | null = null;
+        await readScrapeStream(res.body, (event) => {
+          if (event.type === 'accepted') {
+            setActiveScrapeId(event.scrapeId);
+            return;
+          }
+          if (event.type === 'result') {
+            finalResponse = event.response;
+            return;
+          }
+          if (event.type === 'error') {
+            streamError = event.message;
+            return;
+          }
+          const next = applyLiveScrapeEvent(progress, event);
+          if (next === progress) return;
+          progress = next;
+          setPartialItineraries(next.partialItineraries);
+          setProgressToast((current) =>
+            current?.phase === 'running'
+              ? {
+                  ...current,
+                  detail: next.detail,
+                  progress:
+                    next.totalSteps > 0
+                      ? { step: next.step, total: next.totalSteps }
+                      : undefined,
+                }
+              : current
+          );
+        });
+        partial = progress.partialItineraries;
+        data = finalResponse ?? {
+          error: streamError ?? 'The search ended without a result.',
+        };
+      } else {
+        data = await res.json();
+      }
+      setActiveScrapeId(null);
+
+      if (!data.status) {
         const msg = data.error ?? 'Test scrape failed.';
         setError(msg);
         setProgressToast({
@@ -663,6 +721,10 @@ export function useLiveTestScrape(
       const scrapeResult = data as ScrapeResponse;
       setResult(scrapeResult);
       await onScrapeCompleted();
+      const partialNote =
+        scrapeResult.itineraries.length === 0 && partial.length > 0
+          ? ` Showing ${partial.length} ${partial.length === 1 ? 'itinerary' : 'itineraries'} from the steps that finished.`
+          : '';
 
       if (scrapeResult.status === 'Success') {
         const engineTag = scrapeResult.meta.provider
@@ -681,11 +743,18 @@ export function useLiveTestScrape(
           detail: `Completed in ${scrapeResult.meta.durationMs}ms with 0 matching itineraries.`,
         });
         scheduleToastClear(5000);
+      } else if (scrapeResult.status === 'Cancelled') {
+        setProgressToast({
+          phase: 'warning',
+          title: `Search cancelled (${routeLabel})`,
+          detail: `${scrapeResult.errorMessage ?? 'Search cancelled.'}${partialNote}`,
+        });
+        scheduleToastClear(6000);
       } else {
         setProgressToast({
           phase: 'error',
           title: `Scrape ${scrapeResult.status} (${routeLabel})`,
-          detail: scrapeResult.errorMessage || `Completed in ${scrapeResult.meta.durationMs}ms.`,
+          detail: `${scrapeResult.errorMessage || `Completed in ${scrapeResult.meta.durationMs}ms.`}${partialNote}`,
         });
         scheduleToastClear(8000);
       }
@@ -700,6 +769,31 @@ export function useLiveTestScrape(
       scheduleToastClear(8000);
     } finally {
       setRunning(false);
+      setCancelling(false);
+      setActiveScrapeId(null);
+    }
+  }
+
+  async function handleCancelTest() {
+    if (!activeScrapeId || cancelling) return;
+    setCancelling(true);
+    setProgressToast((current) =>
+      current?.phase === 'running'
+        ? { ...current, title: current.title.replace(/^Scraping/, 'Cancelling') }
+        : current
+    );
+    try {
+      // The stream's result line confirms the cancellation
+      await fetch(
+        `/api/admin/test-scrape/${encodeURIComponent(activeScrapeId)}/cancel`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: '{}',
+        }
+      );
+    } catch {
+      // If the request fails, the search finishes normally and reports its result
     }
   }
 
@@ -749,6 +843,10 @@ export function useLiveTestScrape(
     setIncludeRaw,
     lastRequestIncludedRaw,
     running,
+    canCancel: running && activeScrapeId !== null,
+    cancelling,
+    handleCancelTest,
+    partialItineraries,
     result,
     error,
     progressToast,

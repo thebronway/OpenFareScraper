@@ -175,6 +175,7 @@ describe('v0.6.5 Live Test Scrape Helpers', () => {
       currency: 'USD',
       errorMessage: null,
       durationMs: 4200,
+      pageLoads: 1,
       queriedAt: '2026-12-14T14:00:00Z',
     });
 
@@ -215,6 +216,7 @@ describe('v0.6.5 Live Test Scrape Helpers', () => {
       currency: 'EUR',
       errorMessage: null,
       durationMs: 5100,
+      pageLoads: 1,
       queriedAt: '2026-12-14T14:05:00Z',
     });
 
@@ -291,6 +293,7 @@ describe('v0.6.5 Live Test Scrape Helpers', () => {
       currency: 'USD',
       errorMessage: null,
       durationMs: 4200,
+      pageLoads: 1,
       queriedAt: '2026-12-20T16:00:00Z',
     };
     expect(parseScrapeLogToFormPreset(log)).toMatchObject({

@@ -71,7 +71,7 @@ export function exportBackupJson(
         `SELECT provider, route, flightNumber, departureDate, returnDate, cabinClass, fareTier,
                 passengers, carryOnBags, checkedBags, status,
                 statusCode, itineraryCount, lowestPrice, currency, errorMessage,
-                durationMs, queriedAt
+                durationMs, pageLoads, queriedAt
          FROM scrape_logs
          ORDER BY queriedAt DESC, id DESC
          LIMIT 500`

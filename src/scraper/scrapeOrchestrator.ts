@@ -4,10 +4,13 @@ import { settingsDb } from '@/db/settings';
 import type { ScrapeDegradedFilter, ScrapeExecutionResult, ScrapeRequest, ScrapeResponse, ScraperProvider, ScraperSettings } from '@/types';
 import { supportsGoogleBasicEconomyExclusion } from '@/utils/northAmericaAirports';
 import { formatRouteLabel, resolveReturnAirports } from '@/utils/tripAirports';
+import { buildCancelledResult } from './cancellation/cancelledResult';
+import { abortableSleep, isScrapeCancelled, type ScrapeRunControl, throwIfCancelled } from './cancellation/scrapeAbort';
 import { runGoogleFlightsScrape } from './google/googleFlightsScraper';
 import { mergeCrossProviderItineraries } from './itineraryMerger';
 import { runKayakScrape } from './kayak/kayakScraper';
-import { enqueueScrape, markProviderCompleted, waitForProviderPacing } from './queueManager';
+import { emitProgress } from './progress/scrapeProgress';
+import { enqueueScrape, type EnqueueOptions, markProviderCompleted, waitForProviderPacing } from './queueManager';
 import { checkPreScrapeAllowance, type RateCheckResult } from './rateLimiter';
 import { formatFlightLogLabel, resolveRequestedDates } from './scrapeHelpers';
 
@@ -22,17 +25,20 @@ export interface OrchestratorDeps {
   checkAllowance: (provider: ScraperProvider) => RateCheckResult;
   runGoogle: (
     req: ScrapeRequest,
-    apiKeyId: number | null
+    apiKeyId: number | null,
+    control?: ScrapeRunControl
   ) => Promise<ScrapeExecutionResult>;
   runKayak: (
     req: ScrapeRequest,
-    apiKeyId: number | null
+    apiKeyId: number | null,
+    control?: ScrapeRunControl
   ) => Promise<ScrapeExecutionResult>;
   enqueue: <T>(
     task: () => Promise<T>,
-    provider: ScraperProvider
+    provider: ScraperProvider,
+    options?: EnqueueOptions
   ) => Promise<T>;
-  sleep: (ms: number) => Promise<void>;
+  sleep: (ms: number, signal?: AbortSignal) => Promise<void>;
 }
 
 const defaultDeps: OrchestratorDeps = {
@@ -41,7 +47,7 @@ const defaultDeps: OrchestratorDeps = {
   runGoogle: runGoogleFlightsScrape,
   runKayak: runKayakScrape,
   enqueue: enqueueScrape,
-  sleep: (ms: number) => new Promise((resolve) => setTimeout(resolve, ms)),
+  sleep: abortableSleep,
 };
 
 export function resolveRoutingDecision(
@@ -154,6 +160,7 @@ function buildBlockedResult(
       currency: req.currency,
       errorMessage: check.reason,
       durationMs: 0,
+      pageLoads: 0,
       queriedAt: new Date().toISOString(),
     });
   }
@@ -189,9 +196,13 @@ function combineRawPayloads(a: string | null, b: string | null): string | null {
 export async function executeOrchestratedScrape(
   req: ScrapeRequest,
   apiKeyId: number | null,
-  overrides?: Partial<OrchestratorDeps>
+  overrides?: Partial<OrchestratorDeps>,
+  control?: ScrapeRunControl
 ): Promise<ScrapeExecutionResult> {
   const deps: OrchestratorDeps = { ...defaultDeps, ...overrides };
+  const signal = control?.signal;
+  const onProgress = control?.onProgress;
+  const engineControl: ScrapeRunControl = { signal, onProgress };
 
   // Fast-fail before reading settings or queueing if globally paused or migration-paused
   const googleImmediate = deps.checkAllowance('google');
@@ -217,7 +228,33 @@ export async function executeOrchestratedScrape(
     }
   }
 
-  return deps.enqueue(async () => {
+  const queuedAt = Date.now();
+  // Set once an engine has finished and logged its own row, so a later cancel adds no second row
+  let completedEngine: ScrapeExecutionResult | null = null;
+
+  const runEngine = async (
+    provider: ScraperProvider
+  ): Promise<ScrapeExecutionResult> => {
+    throwIfCancelled(signal);
+    const result =
+      provider === 'google'
+        ? await deps.runGoogle(req, apiKeyId, engineControl)
+        : await deps.runKayak(req, apiKeyId, engineControl);
+    completedEngine = result;
+    return result;
+  };
+
+  const pace = async (provider: ScraperProvider): Promise<number> => {
+    const waitMs = await waitForProviderPacing(provider, (ms) => {
+      emitProgress(onProgress, { type: 'waiting', engine: provider, reason: 'pacing', waitMs: ms });
+      return deps.sleep(ms, signal);
+    });
+    throwIfCancelled(signal);
+    return waitMs;
+  };
+
+  const runQueued = async (): Promise<ScrapeExecutionResult> => {
+    control?.onStart?.();
     const startedAt = Date.now();
     const returnDate = req.returnDate?.trim() || null;
     const tripType = returnDate ? 'round_trip' : 'one_way';
@@ -228,7 +265,7 @@ export async function executeOrchestratedScrape(
 
     // 1. Direct KAYAK route
     if (decision.primary === 'kayak' && !decision.runBoth) {
-      return deps.runKayak(req, apiKeyId);
+      return runEngine('kayak');
     }
 
     // 2. Both engines sequentially (per-provider pacing only — 0ms cross-engine wait unless KAYAK itself was queried recently)
@@ -241,13 +278,13 @@ export async function executeOrchestratedScrape(
       let kayakPacingWaitMs = 0;
 
       if (googleCheck.allowed) {
-        googleRes = await deps.runGoogle(req, apiKeyId);
+        googleRes = await runEngine('google');
         markProviderCompleted('google');
       }
 
       if (kayakCheck.allowed) {
-        kayakPacingWaitMs = await waitForProviderPacing('kayak', deps.sleep);
-        kayakRes = await deps.runKayak(req, apiKeyId);
+        kayakPacingWaitMs = await pace('kayak');
+        kayakRes = await runEngine('kayak');
         markProviderCompleted('kayak');
       }
 
@@ -397,8 +434,14 @@ export async function executeOrchestratedScrape(
       ) {
         const failbackReason =
           googleCheck.reason || 'Google Flights unavailable (cooldown/quota).';
-        const kayakPacingWaitMs = await waitForProviderPacing('kayak', deps.sleep);
-        const kayakRes = await deps.runKayak(req, apiKeyId);
+        emitProgress(onProgress, {
+          type: 'engine_switch',
+          from: 'google',
+          to: 'kayak',
+          reasons: [failbackReason],
+        });
+        const kayakPacingWaitMs = await pace('kayak');
+        const kayakRes = await runEngine('kayak');
         markProviderCompleted('kayak');
         return {
           httpStatus: kayakRes.httpStatus,
@@ -419,7 +462,7 @@ export async function executeOrchestratedScrape(
       return buildBlockedResult(req, apiKeyId, 'google', googleCheck);
     }
 
-    const googleRes = await deps.runGoogle(req, apiKeyId);
+    const googleRes = await runEngine('google');
     markProviderCompleted('google');
     const failbackReasons = collectGoogleFailbackReasons(googleRes);
 
@@ -428,9 +471,15 @@ export async function executeOrchestratedScrape(
       failbackReasons.length > 0 &&
       deps.checkAllowance('kayak').allowed
     ) {
-      const failbackJitterMs = await waitForProviderPacing('kayak', deps.sleep);
+      emitProgress(onProgress, {
+        type: 'engine_switch',
+        from: 'google',
+        to: 'kayak',
+        reasons: failbackReasons,
+      });
+      const failbackJitterMs = await pace('kayak');
 
-      const kayakRes = await deps.runKayak(req, apiKeyId);
+      const kayakRes = await runEngine('kayak');
       markProviderCompleted('kayak');
       const totalJitterMs =
         (googleRes.response.meta.jitterMs ?? 0) +
@@ -481,5 +530,56 @@ export async function executeOrchestratedScrape(
     }
 
     return googleRes;
-  }, decision.primary);
+  };
+
+  try {
+    return await deps.enqueue(async () => {
+      try {
+        return await runQueued();
+      } catch (err) {
+        if (!isScrapeCancelled(err, signal)) throw err;
+        return buildCancelledAfterStart(completedEngine);
+      }
+    }, decision.primary, {
+      signal,
+      onPositionChange: (position) =>
+        emitProgress(onProgress, { type: 'queued', position }),
+      onPacingWait: (waitMs) =>
+        emitProgress(onProgress, {
+          type: 'waiting',
+          engine: decision.primary,
+          reason: 'pacing',
+          waitMs,
+        }),
+    });
+  } catch (err) {
+    if (!isScrapeCancelled(err, signal) || completedEngine) throw err;
+    // Cancelled while waiting in the queue: nothing ran and no page was loaded
+    return buildCancelledResult({
+      req,
+      apiKeyId,
+      provider: decision.primary,
+      startedAt: queuedAt,
+      pageLoads: 0,
+    });
+  }
+
+  function buildCancelledAfterStart(
+    engineResult: ScrapeExecutionResult | null
+  ): ScrapeExecutionResult {
+    if (engineResult?.response.status === 'Cancelled') {
+      return engineResult;
+    }
+    // Cancelled between engines: the finished engine already logged its row
+    return buildCancelledResult({
+      req,
+      apiKeyId,
+      provider: engineResult?.response.meta.provider === 'kayak' ? 'kayak' : decision.primary,
+      startedAt: queuedAt,
+      pageLoads: engineResult?.response.meta.navigationsRun ?? 0,
+      jitterMs: engineResult?.response.meta.jitterMs ?? 0,
+      itineraries: engineResult?.response.itineraries ?? [],
+      writeLog: engineResult === null,
+    });
+  }
 }

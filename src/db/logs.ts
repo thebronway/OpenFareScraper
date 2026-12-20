@@ -1,5 +1,6 @@
 import { db } from './index';
 import type { ScrapeLogEntry, ScraperProvider } from '@/types';
+import { countedSearchSql, isCountedSearch } from './logCounting';
 
 const MAX_RETAINED_OLDER_LOGS = 500;
 const MAX_RETAINED_REFUSED_LOGS = 500;
@@ -8,7 +9,8 @@ const USAGE_WINDOW_MS = 24 * 60 * 60 * 1000;
 export const logsDb = {
   /**
    * Keeps every search that counts toward the rolling 24-hour usage limits.
-   * Refused requests (never counted) and entries older than 24 hours are each capped.
+   * Uncounted entries (refused requests, searches cancelled before loading a page) and
+   * entries older than 24 hours are each capped.
    */
   prune(): void {
     const windowStart = new Date(Date.now() - USAGE_WINDOW_MS).toISOString();
@@ -18,7 +20,7 @@ export const logsDb = {
        WHERE id IN (
          SELECT id
          FROM scrape_logs
-         WHERE status IN ('RateLimited', 'Paused')
+         WHERE NOT ${countedSearchSql()}
          ORDER BY queriedAt DESC, id DESC
          LIMIT -1 OFFSET ?
        )`
@@ -65,8 +67,9 @@ export const logsDb = {
             currency,
             errorMessage,
             durationMs,
+            pageLoads,
             queriedAt
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .run(
           entry.apiKeyId,
@@ -87,14 +90,11 @@ export const logsDb = {
           entry.currency,
           entry.errorMessage,
           entry.durationMs,
+          entry.pageLoads,
           entry.queriedAt
         );
 
-      if (
-        entry.apiKeyId !== null &&
-        entry.status !== 'RateLimited' &&
-        entry.status !== 'Paused'
-      ) {
+      if (entry.apiKeyId !== null && isCountedSearch(entry)) {
         db.prepare(
           `UPDATE api_keys
            SET totalRequests = totalRequests + 1
@@ -135,7 +135,7 @@ export const logsDb = {
       .prepare(
         `SELECT COUNT(*) AS count
          FROM scrape_logs
-         WHERE provider = ? AND queriedAt >= ? AND status NOT IN ('RateLimited', 'Paused')`
+         WHERE provider = ? AND queriedAt >= ? AND ${countedSearchSql()}`
       )
       .get(provider, oneHourAgo) as { count: number };
 
@@ -143,7 +143,7 @@ export const logsDb = {
       .prepare(
         `SELECT COUNT(*) AS count
          FROM scrape_logs
-         WHERE provider = ? AND queriedAt >= ? AND status NOT IN ('RateLimited', 'Paused')`
+         WHERE provider = ? AND queriedAt >= ? AND ${countedSearchSql()}`
       )
       .get(provider, twentyFourHoursAgo) as { count: number };
 
@@ -162,7 +162,7 @@ export const logsDb = {
       .prepare(
         `SELECT status
          FROM scrape_logs
-         WHERE provider = ? AND status NOT IN ('RateLimited', 'Paused')
+         WHERE provider = ? AND status NOT IN ('RateLimited', 'Paused', 'Cancelled')
          ORDER BY queriedAt DESC, id DESC
          LIMIT ?`
       )

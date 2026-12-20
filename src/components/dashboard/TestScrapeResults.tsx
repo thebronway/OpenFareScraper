@@ -1,7 +1,7 @@
 'use client';
 
-import { AlertTriangle, ArrowRightLeft } from 'lucide-react';
-import type { ScrapeDegradedFilter, ScrapeResponse, ScrapeWarning } from '@/types';
+import { AlertTriangle, ArrowRightLeft, Info } from 'lucide-react';
+import type { RouteItinerary, ScrapeDegradedFilter, ScrapeResponse, ScrapeWarning } from '@/types';
 import RawPayloadAccordion from './RawPayloadAccordion';
 
 const DEGRADED_FILTER_LABELS: Record<ScrapeDegradedFilter, string> = {
@@ -21,6 +21,8 @@ const WARNING_MESSAGES: Record<ScrapeWarning, { title: string; detail: string }>
 interface TestScrapeResultsProps {
   result: ScrapeResponse;
   lastRequestIncludedRaw: boolean;
+  /** Results from finished steps of a streamed search, shown if the final result has none. */
+  partialItineraries?: RouteItinerary[];
 }
 
 function providerBadgeMeta(provider?: 'google' | 'kayak' | 'both'): {
@@ -48,12 +50,16 @@ function providerBadgeMeta(provider?: 'google' | 'kayak' | 'both'): {
 export default function TestScrapeResults({
   result,
   lastRequestIncludedRaw,
+  partialItineraries = [],
 }: TestScrapeResultsProps) {
   const providerBadge = providerBadgeMeta(result.meta.provider);
   const passengers = result.meta.passengers ?? 1;
   const failbackReasons = result.meta.failbackReasons ?? [];
   const degradedFilters = result.meta.degradedFilters ?? [];
   const warnings = result.meta.warnings ?? [];
+  const showingPartial =
+    result.itineraries.length === 0 && partialItineraries.length > 0;
+  const itineraries = showingPartial ? partialItineraries : result.itineraries;
 
   return (
     <div className="mt-4 p-3.5 rounded-lg bg-gunmetal-canvas border border-gunmetal-border text-xs space-y-3">
@@ -89,7 +95,10 @@ export default function TestScrapeResults({
         </div>
 
         <span className="text-gunmetal-muted font-mono">
-          {result.itineraries.length} itineraries · {result.meta.durationMs}ms
+          {showingPartial
+            ? `${itineraries.length} partial`
+            : result.itineraries.length}{' '}
+          itineraries · {result.meta.durationMs}ms
           {typeof result.meta.navigationsRun === 'number'
             ? ` · ${result.meta.navigationsRun} nav`
             : ''}
@@ -150,12 +159,25 @@ export default function TestScrapeResults({
       )}
 
       {result.errorMessage && (
-        <p className="text-rose-300">{result.errorMessage}</p>
+        <p className={result.status === 'Cancelled' ? 'text-slate-300' : 'text-rose-300'}>
+          {result.errorMessage}
+        </p>
       )}
 
-      {result.itineraries.length > 0 && (
+      {showingPartial && (
+        <div className="p-2.5 rounded-md bg-sky-950/30 border border-sky-800/60 text-sky-200 text-[11px] flex items-start gap-2">
+          <Info className="w-3.5 h-3.5 text-sky-400 flex-shrink-0 mt-0.5" />
+          <span>
+            Showing {itineraries.length}{' '}
+            {itineraries.length === 1 ? 'itinerary' : 'itineraries'} from the steps
+            that finished before the search stopped. Later steps did not finish.
+          </span>
+        </div>
+      )}
+
+      {itineraries.length > 0 && (
         <div className="max-h-72 overflow-y-auto divide-y divide-gunmetal-border/70 border border-gunmetal-border rounded-lg">
-          {result.itineraries.slice(0, 15).map((itin, idx) => {
+          {itineraries.slice(0, 15).map((itin, idx) => {
             const itinProvider = providerBadgeMeta(itin.provider);
             return (
               <div

@@ -10,6 +10,7 @@ describe('v0.7.6 Spec-Driven /api-docs Endpoint Derivation', () => {
     expect(endpoints.map((ep) => `${ep.method} ${ep.path}`)).toEqual([
       'GET /api/v1/health',
       'POST /api/v1/scrape',
+      'POST /api/v1/scrape/{scrapeId}/cancel',
       'GET /api/v1/openapi.json',
     ]);
 

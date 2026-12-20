@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
-import { executeOrchestratedScrape } from '@/scraper/scrapeOrchestrator';
 import { noStoreJson, requireAdminAuth } from '@/services/auth/apiGuard';
+import { respondToScrape } from '@/services/scrapeStream/respondToScrape';
+import { wantsScrapeStream } from '@/services/scrapeStream/scrapeStreamEvents';
 import { scrapeRequestSchema } from '@/utils/validation';
 
 export const dynamic = 'force-dynamic';
@@ -27,6 +28,11 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const { httpStatus, response } = await executeOrchestratedScrape(parsed.data, null);
-  return noStoreJson(response, { status: httpStatus });
+  // Live Test Scrape searches are owned by the admin (no API key)
+  return respondToScrape({
+    scrapeRequest: parsed.data,
+    owner: null,
+    stream: wantsScrapeStream(req.headers.get('accept')),
+    clientSignal: req.signal,
+  });
 }

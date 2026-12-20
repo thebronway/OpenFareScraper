@@ -65,6 +65,7 @@ export interface BackupScrapeLogEntry {
   currency: string | null;
   errorMessage: string | null;
   durationMs: number;
+  pageLoads?: number | null;
   queriedAt: string;
   [key: string]: unknown;
 }

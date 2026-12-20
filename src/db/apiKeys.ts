@@ -1,5 +1,6 @@
 import { db } from './index';
 import type { ApiKeyRecord, OverallApiKeyUsage } from '@/types';
+import { countedSearchSql } from './logCounting';
 
 export interface ActiveApiKeyRow {
   id: number;
@@ -61,11 +62,11 @@ export const apiKeysDb = {
            k.revokedAt,
            k.totalRequests,
            COALESCE(
-             SUM(CASE WHEN l.queriedAt >= ? AND l.status NOT IN ('RateLimited', 'Paused') THEN 1 ELSE 0 END),
+             SUM(CASE WHEN l.queriedAt >= ? AND ${countedSearchSql('l')} THEN 1 ELSE 0 END),
              0
            ) AS last1h,
            COALESCE(
-             SUM(CASE WHEN l.queriedAt >= ? AND l.status NOT IN ('RateLimited', 'Paused') THEN 1 ELSE 0 END),
+             SUM(CASE WHEN l.queriedAt >= ? AND ${countedSearchSql('l')} THEN 1 ELSE 0 END),
              0
            ) AS last24h
          FROM api_keys k
@@ -111,7 +112,7 @@ export const apiKeysDb = {
            COALESCE(SUM(CASE WHEN queriedAt >= ? THEN 1 ELSE 0 END), 0) AS last1h,
            COALESCE(SUM(CASE WHEN queriedAt >= ? THEN 1 ELSE 0 END), 0) AS last24h
          FROM scrape_logs
-         WHERE apiKeyId IS NOT NULL AND status NOT IN ('RateLimited', 'Paused')`
+         WHERE apiKeyId IS NOT NULL AND ${countedSearchSql()}`
       )
       .get(oneHourAgo, twentyFourHoursAgo) as { last1h: number; last24h: number };
 
