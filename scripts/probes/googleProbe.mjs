@@ -293,8 +293,8 @@ async function runSingleDateGoogleProbe(session, singleDateOpts) {
       singleDateOpts.outboundLegs.length > 0
         ? {
             ...singleDateOpts,
-            origin: singleDateOpts.destination,
-            destination: singleDateOpts.origin,
+            origin: singleDateOpts.returnOrigin,
+            destination: singleDateOpts.returnDestination,
             departureDate: singleDateOpts.returnDate,
           }
         : singleDateOpts;
@@ -333,8 +333,8 @@ async function runSingleDateGoogleProbe(session, singleDateOpts) {
         const step2Url = page.url();
         const returnItineraries = parseGooglePayloads(step2Payloads, {
           ...singleDateOpts,
-          origin: singleDateOpts.destination,
-          destination: singleDateOpts.origin,
+          origin: singleDateOpts.returnOrigin,
+          destination: singleDateOpts.returnDestination,
           departureDate: singleDateOpts.returnDate,
         });
 

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { buildGoogleFlightsUrl } from '@/scraper/google/googleUrlBuilder';
 import { addDaysToIsoDate, buildKayakUrl, diffCalendarDays } from '@/scraper/kayak/kayakUrlBuilder';
 import type { CabinClass, FareTier, ScrapeLogEntry, ScrapeRequest, ScrapeResponse, ScraperProvider, TripType } from '@/types';
+import { hasDifferentReturnAirports, resolveReturnAirports } from '@/utils/tripAirports';
 import type { ScrapeProgressState } from './ScrapeProgressToast';
 
 const IATA_CODE_REGEX = /^[A-Z]{3}$/;
@@ -102,11 +103,43 @@ export function parseAirportList(raw: string): {
   return { codes: unique, invalid };
 }
 
+function toAirportValue(codes: string[]): string | string[] {
+  return codes.length === 1 ? codes[0] : codes;
+}
+
+function getAirportListError(label: string, raw: string, example: string): string | null {
+  const { codes, invalid } = parseAirportList(raw);
+  if (codes.length === 0 || invalid.length > 0) {
+    return `${label} must be 1–8 comma-separated 3-letter IATA codes (e.g. ${example}).`;
+  }
+  if (codes.length > 8) {
+    return `${label} supports at most 8 unique IATA airport codes.`;
+  }
+  return null;
+}
+
+/** Optional return airports for a round-trip request; blank fields are left out. */
+export function buildReturnAirportFields(
+  returnOrigin: string,
+  returnDestination: string
+): Pick<ScrapeRequest, 'returnOrigin' | 'returnDestination'> {
+  const from = parseAirportList(returnOrigin).codes;
+  const to = parseAirportList(returnDestination).codes;
+  return {
+    ...(from.length > 0 ? { returnOrigin: toAirportValue(from) } : {}),
+    ...(to.length > 0 ? { returnDestination: toAirportValue(to) } : {}),
+  };
+}
+
 export function normalizeDepartureDates(dates: string[]): string[] {
   const valid = dates
     .map((d) => d.trim())
     .filter((d) => ISO_DATE_REGEX.test(d));
   return Array.from(new Set(valid)).sort().slice(0, 7);
+}
+
+function cleanFlightField(raw: string | undefined): string | undefined {
+  return (raw ?? '').trim().toUpperCase().replace(/\s+/g, '') || undefined;
 }
 
 export function buildVerificationUrls(params: {
@@ -115,6 +148,12 @@ export function buildVerificationUrls(params: {
   tripType?: TripType;
   departureDates: string[];
   returnDate?: string;
+  returnOrigin?: string;
+  returnDestination?: string;
+  airline?: string;
+  flightNumber?: string;
+  returnAirline?: string;
+  returnFlightNumber?: string;
   cabinClass: CabinClass;
   fareTier: FareTier;
   currency: string;
@@ -148,6 +187,12 @@ export function buildVerificationUrls(params: {
     if (cleanReturn < dates[0]) {
       return { googleFlightsUrl: null, kayakUrl: null };
     }
+    const hasInvalidReturnAirports = [params.returnOrigin, params.returnDestination].some(
+      (raw) => raw?.trim() && getAirportListError('', raw, '') !== null
+    );
+    if (hasInvalidReturnAirports) {
+      return { googleFlightsUrl: null, kayakUrl: null };
+    }
   } else if (
     dates.length > 1 &&
     diffCalendarDays(dates[0], dates[dates.length - 1]) > 6
@@ -160,7 +205,16 @@ export function buildVerificationUrls(params: {
     destination: parsedDest.codes.length === 1 ? parsedDest.codes[0] : parsedDest.codes,
     departureDate: dates[0],
     departureDates: dates,
-    ...(isRoundTrip ? { returnDate: cleanReturn } : {}),
+    ...(isRoundTrip
+      ? {
+          returnDate: cleanReturn,
+          ...buildReturnAirportFields(params.returnOrigin ?? '', params.returnDestination ?? ''),
+          airline: cleanFlightField(params.airline),
+          flightNumber: cleanFlightField(params.flightNumber),
+          returnAirline: cleanFlightField(params.returnAirline),
+          returnFlightNumber: cleanFlightField(params.returnFlightNumber),
+        }
+      : {}),
     cabinClass: params.cabinClass,
     fareTier: params.fareTier,
     currency: params.currency.trim().toUpperCase() || 'USD',
@@ -183,6 +237,8 @@ export interface LiveTestScrapePreset {
   departureDate: string;
   dateFlexibility: DateFlexibilityOption;
   returnDate: string;
+  returnOrigin: string;
+  returnDestination: string;
   cabinClass: CabinClass;
   fareTier: FareTier;
   currency: string;
@@ -253,9 +309,14 @@ function splitCarrierOrFlightToken(raw: string | undefined): {
 export function parseScrapeLogToFormPreset(
   log: ScrapeLogEntry
 ): LiveTestScrapePreset {
-  const routeParts = log.route.split(/\s*(?:<->|->|↔|→)\s*/);
+  // Trips with different return airports are logged as "LHR -> FLR / FLR -> LCY"
+  const [outboundRoute, returnRoute] = log.route.split(/\s+\/\s+/);
+  const routeParts = outboundRoute.split(/\s*(?:<->|->|↔|→)\s*/);
+  const returnParts = (returnRoute ?? '').split(/\s*(?:->|→)\s*/);
   const origin = (routeParts[0] ?? 'DCA').trim().toUpperCase();
   const destination = (routeParts[1] ?? 'LAX').trim().toUpperCase();
+  const loggedReturnOrigin = (returnParts[0] ?? '').trim().toUpperCase();
+  const loggedReturnDestination = (returnParts[1] ?? '').trim().toUpperCase();
   const tripType: TripType = log.returnDate ? 'round_trip' : 'one_way';
 
   const { departureDate, dateFlexibility } = inferDateAndFlexibility(
@@ -297,6 +358,8 @@ export function parseScrapeLogToFormPreset(
     departureDate,
     dateFlexibility,
     returnDate,
+    returnOrigin: loggedReturnOrigin === destination ? '' : loggedReturnOrigin,
+    returnDestination: loggedReturnDestination === origin ? '' : loggedReturnDestination,
     cabinClass,
     fareTier,
     currency,
@@ -326,6 +389,8 @@ export function useLiveTestScrape(
   const [returnDate, setReturnDate] = useState<string>(() =>
     defaultFutureDate(37)
   );
+  const [returnOrigin, setReturnOrigin] = useState('');
+  const [returnDestination, setReturnDestination] = useState('');
   const [cabinClass, setCabinClass] = useState<CabinClass>('economy');
   const [fareTier, setFareTier] = useState<FareTier>('Standard');
   const [currency, setCurrency] = useState('USD');
@@ -361,6 +426,8 @@ export function useLiveTestScrape(
     setDepartureDate(data.departureDate);
     setDateFlexibility(data.dateFlexibility);
     setReturnDate(data.returnDate);
+    setReturnOrigin(data.returnOrigin);
+    setReturnDestination(data.returnDestination);
     setCabinClass(data.cabinClass);
     setFareTier(data.fareTier);
     setCurrency(data.currency);
@@ -407,6 +474,12 @@ export function useLiveTestScrape(
         tripType,
         departureDates: resolvedDepartureDates,
         returnDate,
+        returnOrigin,
+        returnDestination,
+        airline,
+        flightNumber,
+        returnAirline,
+        returnFlightNumber,
         cabinClass,
         fareTier,
         currency,
@@ -421,6 +494,12 @@ export function useLiveTestScrape(
       tripType,
       resolvedDepartureDates,
       returnDate,
+      returnOrigin,
+      returnDestination,
+      airline,
+      flightNumber,
+      returnAirline,
+      returnFlightNumber,
       cabinClass,
       fareTier,
       currency,
@@ -476,16 +555,37 @@ export function useLiveTestScrape(
         );
         return;
       }
+      const returnAirportError =
+        (returnOrigin.trim() && getAirportListError('Return From', returnOrigin, 'FLR')) ||
+        (returnDestination.trim() && getAirportListError('Return To', returnDestination, 'LCY'));
+      if (returnAirportError) {
+        setError(returnAirportError);
+        return;
+      }
     }
 
     const arrow = tripType === 'round_trip' ? '↔' : '→';
-    const routeLabel = `${parsedOrigin.codes.join(',')} ${arrow} ${parsedDest.codes.join(',')}`;
+    const returnAirports =
+      tripType === 'round_trip'
+        ? buildReturnAirportFields(returnOrigin, returnDestination)
+        : {};
+    const trip = {
+      origin: toAirportValue(parsedOrigin.codes),
+      destination: toAirportValue(parsedDest.codes),
+      ...(tripType === 'round_trip' ? { returnDate: cleanReturnDate } : {}),
+      ...returnAirports,
+    };
+    const resolvedReturn = resolveReturnAirports(trip);
+    const routeLabel = hasDifferentReturnAirports(trip)
+      ? `${parsedOrigin.codes.join(',')} → ${parsedDest.codes.join(',')} / ${[resolvedReturn.returnOrigin].flat().join(',')} → ${[resolvedReturn.returnDestination].flat().join(',')}`
+      : `${parsedOrigin.codes.join(',')} ${arrow} ${parsedDest.codes.join(',')}`;
     const payload: Record<string, unknown> = {
       origin: parsedOrigin.codes.length === 1 ? parsedOrigin.codes[0] : parsedOrigin.codes,
       destination: parsedDest.codes.length === 1 ? parsedDest.codes[0] : parsedDest.codes,
       departureDate: normalizedDates[0],
       ...(normalizedDates.length > 1 ? { departureDates: normalizedDates } : {}),
       ...(tripType === 'round_trip' ? { returnDate: cleanReturnDate } : {}),
+      ...returnAirports,
       cabinClass,
       fareTier,
       currency: currency.trim().toUpperCase() || 'USD',
@@ -617,6 +717,10 @@ export function useLiveTestScrape(
     resolvedDepartureDates,
     returnDate,
     setReturnDate,
+    returnOrigin,
+    setReturnOrigin,
+    returnDestination,
+    setReturnDestination,
     cabinClass,
     setCabinClass,
     fareTier,

@@ -1,5 +1,6 @@
 import type { ReturnFlightSlice, RouteItinerary, ScrapeRequest } from '@/types';
 import { isValidOperatingCarrierCode } from '@/utils/airline';
+import { resolveReturnAirports } from '@/utils/tripAirports';
 
 const AIRPORT_CODE_REGEX = /^[A-Z]{3}$/;
 const FLIGHT_DESIGNATOR_REGEX = /^\d+[A-Z]?$/;
@@ -83,9 +84,10 @@ export function isValidItinerary(
     if (!isValidOperatingCarrierCode(ret.airline)) {
       return false;
     }
+    const { returnOrigin, returnDestination } = resolveReturnAirports(req);
     if (
-      !allowedDestinations.has(ret.origin) ||
-      !allowedOrigins.has(ret.destination)
+      !normalizeAirportSet(returnOrigin).has(ret.origin) ||
+      !normalizeAirportSet(returnDestination).has(ret.destination)
     ) {
       return false;
     }

@@ -456,6 +456,32 @@ export function buildOpenApiSpec(serverUrl: string = DEFAULT_SERVER_URL) {
                       description:
                         'Exact return date (>= departureDate) for round-trip queries. Flexible date windows are one-way only.',
                     },
+                    returnOrigin: {
+                      description:
+                        'Optional departure airport(s) of the return flight, when different from destination (requires returnDate). Same format as destination, which is the default.',
+                      oneOf: [
+                        { type: 'string', pattern: '^[A-Z]{3}$' },
+                        {
+                          type: 'array',
+                          minItems: 1,
+                          maxItems: 8,
+                          items: { type: 'string', pattern: '^[A-Z]{3}$' },
+                        },
+                      ],
+                    },
+                    returnDestination: {
+                      description:
+                        'Optional arrival airport(s) of the return flight, when different from origin (requires returnDate). Same format as origin, which is the default.',
+                      oneOf: [
+                        { type: 'string', pattern: '^[A-Z]{3}$' },
+                        {
+                          type: 'array',
+                          minItems: 1,
+                          maxItems: 8,
+                          items: { type: 'string', pattern: '^[A-Z]{3}$' },
+                        },
+                      ],
+                    },
                     cabinClass: {
                       type: 'string',
                       enum: ['economy', 'premium_economy', 'business', 'first'],
@@ -549,7 +575,7 @@ export function buildOpenApiSpec(serverUrl: string = DEFAULT_SERVER_URL) {
                       minItems: 2,
                       maxItems: 4,
                       description:
-                        'Optional array of 2–4 contiguous connecting return segments from destination -> origin (requires returnDate).',
+                        'Optional array of 2–4 contiguous connecting return segments from returnOrigin -> returnDestination, which default to destination -> origin (requires returnDate).',
                       items: { $ref: '#/components/schemas/ScrapeLegInput' },
                     },
                     includedAirlines: {

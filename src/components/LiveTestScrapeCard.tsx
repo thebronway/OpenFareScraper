@@ -55,6 +55,10 @@ export function LiveTestScrapeCard({
         resolvedDepartureDates={state.resolvedDepartureDates}
         returnDate={state.returnDate}
         onReturnDateChange={state.setReturnDate}
+        returnOrigin={state.returnOrigin}
+        onReturnOriginChange={state.setReturnOrigin}
+        returnDestination={state.returnDestination}
+        onReturnDestinationChange={state.setReturnDestination}
         cabinClass={state.cabinClass}
         onCabinClassChange={state.setCabinClass}
         fareTier={state.fareTier}

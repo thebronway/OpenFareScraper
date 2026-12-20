@@ -1,5 +1,6 @@
 import type { Page } from 'playwright';
 import type { ReturnFlightSlice, RouteItinerary, ScrapeRequest, ScraperSettings } from '@/types';
+import { resolveReturnAirports } from '@/utils/tripAirports';
 import { applyScrapeFilters } from '../itineraryFilter';
 import { inspectForGoogleUpstreamBlock } from '../rateLimiter';
 import { randomBetween } from '../scrapeHelpers';
@@ -101,6 +102,7 @@ export async function resolveGoogleReturnSlices(params: {
     settings,
   } = params;
 
+  const { returnOrigin, returnDestination } = resolveReturnAirports(req);
   const hasReturnSpecificFilter = Boolean(
     req.returnAirline ||
       req.returnFlightNumber ||
@@ -140,8 +142,8 @@ export async function resolveGoogleReturnSlices(params: {
     await new Promise((resolve) => setTimeout(resolve, step2WaitMs));
 
     const returnParseReq: ScrapeRequest = {
-      origin: req.destination,
-      destination: req.origin,
+      origin: returnOrigin,
+      destination: returnDestination,
       departureDate: returnDate,
       departureDates: [returnDate],
       cabinClass: req.cabinClass,

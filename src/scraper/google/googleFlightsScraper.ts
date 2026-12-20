@@ -3,8 +3,8 @@ import { logsDb } from '@/db/logs';
 import { isMigrationFailed } from '@/db/migration/state';
 import { settingsDb } from '@/db/settings';
 import type { RouteItinerary, ScrapeDegradedFilter, ScrapeExecutionResult, ScrapeRequest, ScrapeResponse } from '@/types';
-import { formatLocationDisplay } from '@/utils/coLocations';
 import { supportsGoogleBasicEconomyExclusion } from '@/utils/northAmericaAirports';
+import { formatRouteLabel, resolveReturnAirports } from '@/utils/tripAirports';
 import { forceRecycleBrowserContext, openIsolatedGooglePage, recordBrowserScrape } from '../browserManager';
 import { applyScrapeFilters } from '../itineraryFilter';
 import { markProviderCompleted } from '../queueManager';
@@ -26,9 +26,11 @@ export async function runGoogleFlightsScrape(
   const startedAt = Date.now();
   const returnDate = req.returnDate?.trim() || null;
   const tripType = returnDate ? 'round_trip' : 'one_way';
-  const arrow = returnDate ? '<->' : '->';
-  const routeLabel = `${formatLocationDisplay(req.origin)} ${arrow} ${formatLocationDisplay(req.destination)}`;
+  const routeLabel = formatRouteLabel(req);
   const flightLabel = formatFlightLogLabel(req);
+  const { returnOrigin, returnDestination } = resolveReturnAirports(req);
+  const tripOrigins = [req.origin, returnDestination].flat();
+  const tripDestinations = [req.destination, returnOrigin].flat();
   const requestedDates = resolveRequestedDates(req);
   const dateLogLabel = requestedDates.join(',');
   const passengers = Math.max(1, Math.min(9, Math.round(req.passengers ?? 1)));
@@ -330,7 +332,7 @@ export async function runGoogleFlightsScrape(
         dateItineraries.length === 0 &&
         req.cabinClass === 'economy' &&
         req.fareTier === 'Standard' &&
-        !supportsGoogleBasicEconomyExclusion(req.origin, req.destination)
+        !supportsGoogleBasicEconomyExclusion(tripOrigins, tripDestinations)
       ) {
         const fallbackUrl = buildGoogleFlightsUrl(dateReq, {
           excludeBasicEconomy: false,

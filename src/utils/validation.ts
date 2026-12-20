@@ -381,6 +381,8 @@ export const scrapeRequestSchema = z
       .union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)])
       .optional(),
     returnDate: calendarDateSchema.optional(),
+    returnOrigin: airportLocationSchema.optional(),
+    returnDestination: airportLocationSchema.optional(),
     cabinClass: z
       .enum(['economy', 'premium_economy', 'business', 'first'])
       .default('economy'),
@@ -513,6 +515,15 @@ export const scrapeRequestSchema = z
         }
       }
 
+      if (data.returnOrigin || data.returnDestination) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message:
+            'returnDate is required when returnOrigin or returnDestination is specified.',
+          path: ['returnDate'],
+        });
+      }
+
       if (
         data.returnAirline ||
         data.returnFlightNumber ||
@@ -551,13 +562,13 @@ export const scrapeRequestSchema = z
     if (data.returnLegs && data.returnLegs.length > 0) {
       validateLegChain(
         data.returnLegs,
-        destSet,
-        originSet,
+        new Set([data.returnOrigin ?? data.destination].flat()),
+        new Set([data.returnDestination ?? data.origin].flat()),
         data.maxStops,
         'returnLegs',
         'return',
-        'destination',
-        'origin',
+        data.returnOrigin ? 'returnOrigin' : 'destination',
+        data.returnDestination ? 'returnDestination' : 'origin',
         ctx
       );
     }

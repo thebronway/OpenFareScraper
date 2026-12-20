@@ -3,7 +3,7 @@ import { logsDb } from '@/db/logs';
 import { isMigrationFailed } from '@/db/migration/state';
 import { settingsDb } from '@/db/settings';
 import type { RouteItinerary, ScrapeDegradedFilter, ScrapeExecutionResult, ScrapeRequest, ScrapeResponse } from '@/types';
-import { formatLocationDisplay } from '@/utils/coLocations';
+import { formatRouteLabel } from '@/utils/tripAirports';
 import { openIsolatedKayakPage, recordBrowserScrape } from '../browserManager';
 import { applyScrapeFilters } from '../itineraryFilter';
 import { markProviderCompleted } from '../queueManager';
@@ -249,8 +249,7 @@ export async function runKayakScrape(
   const startedAt = Date.now();
   const returnDate = req.returnDate?.trim() || null;
   const tripType = returnDate ? 'round_trip' : 'one_way';
-  const arrow = returnDate ? '<->' : '->';
-  const routeLabel = `${formatLocationDisplay(req.origin)} ${arrow} ${formatLocationDisplay(req.destination)}`;
+  const routeLabel = formatRouteLabel(req);
   const flightLabel = formatFlightLogLabel(req);
   const requestedDates = resolveRequestedDates(req);
   const dateLogLabel = requestedDates.join(',');

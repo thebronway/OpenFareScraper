@@ -26,6 +26,8 @@ export interface ScrapeRequest {
   departureDates?: string[];
   departureFlexDays?: DepartureFlexDays;
   returnDate?: string;
+  returnOrigin?: string | string[];
+  returnDestination?: string | string[];
   cabinClass: CabinClass;
   fareTier: FareTier;
   currency: string;

@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { ChevronDown, ChevronRight, ExternalLink, Loader2, Play, SlidersHorizontal } from 'lucide-react';
 import SettingsSelect from '@/components/settings/shared/SettingsSelect';
 import type { CabinClass, FareTier, TripType } from '@/types';
+import ReturnAirportFields from './ReturnAirportFields';
 import type { DateFlexibilityOption, TestProviderOption } from './useLiveTestScrape';
 
 interface TestScrapeFormProps {
@@ -22,6 +23,10 @@ interface TestScrapeFormProps {
   resolvedDepartureDates: string[];
   returnDate: string;
   onReturnDateChange: (val: string) => void;
+  returnOrigin: string;
+  onReturnOriginChange: (val: string) => void;
+  returnDestination: string;
+  onReturnDestinationChange: (val: string) => void;
   cabinClass: CabinClass;
   onCabinClassChange: (val: CabinClass) => void;
   fareTier: FareTier;
@@ -69,6 +74,10 @@ export default function TestScrapeForm({
   resolvedDepartureDates,
   returnDate,
   onReturnDateChange,
+  returnOrigin,
+  onReturnOriginChange,
+  returnDestination,
+  onReturnDestinationChange,
   cabinClass,
   onCabinClassChange,
   fareTier,
@@ -245,6 +254,17 @@ export default function TestScrapeForm({
           </p>
         )}
       </div>
+
+      {tripType === 'round_trip' && (
+        <ReturnAirportFields
+          origin={origin}
+          destination={destination}
+          returnOrigin={returnOrigin}
+          onReturnOriginChange={onReturnOriginChange}
+          returnDestination={returnDestination}
+          onReturnDestinationChange={onReturnDestinationChange}
+        />
+      )}
 
       {/* Row 3: Cabin & Currency (3 columns) */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">

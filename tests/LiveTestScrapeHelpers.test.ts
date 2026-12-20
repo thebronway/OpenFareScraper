@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildVerificationUrls, expandDepartureDatesByFlexibility, normalizeDepartureDates, parseAirportList, parseScrapeLogToFormPreset } from '@/components/dashboard/useLiveTestScrape';
+import { buildReturnAirportFields, buildVerificationUrls, expandDepartureDatesByFlexibility, normalizeDepartureDates, parseAirportList, parseScrapeLogToFormPreset } from '@/components/dashboard/useLiveTestScrape';
 
 describe('v0.6.5 Live Test Scrape Helpers', () => {
   it('parses and deduplicates 1-8 IATA airport codes and flags invalid entries', () => {
@@ -231,6 +231,86 @@ describe('v0.6.5 Live Test Scrape Helpers', () => {
       provider: 'google',
       flightNumber: 'UA219,UA1283',
       returnFlightNumber: 'UA400',
+    });
+  });
+
+  it('sends return airports only when filled in and builds matching verification URLs', () => {
+    expect(buildReturnAirportFields('', ' ')).toEqual({});
+    expect(buildReturnAirportFields('flr, psa', 'LCY')).toEqual({
+      returnOrigin: ['FLR', 'PSA'],
+      returnDestination: 'LCY',
+    });
+
+    const trip = {
+      origin: 'LHR',
+      destination: 'FLR',
+      tripType: 'round_trip' as const,
+      departureDates: ['2027-03-10'],
+      returnDate: '2027-03-17',
+      returnDestination: 'lcy',
+      cabinClass: 'economy' as const,
+      fareTier: 'Standard' as const,
+      currency: 'USD',
+      passengers: 1,
+      carryOnBags: 0,
+      checkedBags: 0,
+      maxStops: '',
+    };
+    expect(buildVerificationUrls(trip).kayakUrl).toBe(
+      'https://www.kayak.com/flights/LHR-FLR/2027-03-10/FLR-LCY/2027-03-17/economy/1adults?sort=price_a'
+    );
+    expect(
+      buildVerificationUrls({ ...trip, airline: 'ba', flightNumber: '520', returnAirline: 'BA' }).kayakUrl
+    ).toBe(
+      'https://www.kayak.com/flights/LHR,LCY-FLR/2027-03-10/2027-03-17/economy/1adults?sort=price_a&fs=airlines%3DBA'
+    );
+    expect(buildVerificationUrls({ ...trip, returnDestination: 'LONDON' }).kayakUrl).toBeNull();
+    expect(buildVerificationUrls({ ...trip, tripType: 'one_way' }).kayakUrl).toBe(
+      'https://www.kayak.com/flights/LHR-FLR/2027-03-10/economy/1adults?sort=price_a'
+    );
+  });
+
+  it('restores return airports when a logged search is re-run', () => {
+    const log = {
+      id: 3,
+      apiKeyId: null,
+      provider: 'kayak' as const,
+      route: 'LHR,LGW -> FLR / FLR -> LCY',
+      flightNumber: 'BA520 <-> BA3280',
+      departureDate: '2027-03-10',
+      returnDate: '2027-03-17',
+      cabinClass: 'economy',
+      fareTier: 'Standard',
+      passengers: 1,
+      carryOnBags: 0,
+      checkedBags: 0,
+      status: 'Success' as const,
+      statusCode: 200,
+      itineraryCount: 1,
+      lowestPrice: 222,
+      currency: 'USD',
+      errorMessage: null,
+      durationMs: 4200,
+      queriedAt: '2026-12-20T16:00:00Z',
+    };
+    expect(parseScrapeLogToFormPreset(log)).toMatchObject({
+      tripType: 'round_trip',
+      origin: 'LHR,LGW',
+      destination: 'FLR',
+      returnOrigin: '',
+      returnDestination: 'LCY',
+      flightNumber: 'BA520',
+      returnFlightNumber: 'BA3280',
+    });
+    expect(parseScrapeLogToFormPreset({ ...log, route: 'LHR -> FLR / PSA -> LHR' })).toMatchObject({
+      returnOrigin: 'PSA',
+      returnDestination: '',
+    });
+    expect(parseScrapeLogToFormPreset({ ...log, route: 'LHR <-> FLR' })).toMatchObject({
+      origin: 'LHR',
+      destination: 'FLR',
+      returnOrigin: '',
+      returnDestination: '',
     });
   });
 });

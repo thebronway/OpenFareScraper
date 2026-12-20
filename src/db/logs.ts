@@ -1,26 +1,39 @@
 import { db } from './index';
 import type { ScrapeLogEntry, ScraperProvider } from '@/types';
 
-const MAX_RETAINED_LOGS = 500;
+const MAX_RETAINED_OLDER_LOGS = 500;
+const MAX_RETAINED_REFUSED_LOGS = 500;
+const USAGE_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 export const logsDb = {
+  /**
+   * Keeps every search that counts toward the rolling 24-hour usage limits.
+   * Refused requests (never counted) and entries older than 24 hours are each capped.
+   */
   prune(): void {
-    const cutoff = db
-      .prepare(
-        `SELECT queriedAt, id
-         FROM scrape_logs
-         ORDER BY queriedAt DESC, id DESC
-         LIMIT 1 OFFSET ?`
-      )
-      .get(MAX_RETAINED_LOGS) as { queriedAt: string; id: number } | undefined;
-
-    if (!cutoff) return;
+    const windowStart = new Date(Date.now() - USAGE_WINDOW_MS).toISOString();
 
     db.prepare(
       `DELETE FROM scrape_logs
-       WHERE queriedAt < ?
-          OR (queriedAt = ? AND id <= ?)`
-    ).run(cutoff.queriedAt, cutoff.queriedAt, cutoff.id);
+       WHERE id IN (
+         SELECT id
+         FROM scrape_logs
+         WHERE status IN ('RateLimited', 'Paused')
+         ORDER BY queriedAt DESC, id DESC
+         LIMIT -1 OFFSET ?
+       )`
+    ).run(MAX_RETAINED_REFUSED_LOGS);
+
+    db.prepare(
+      `DELETE FROM scrape_logs
+       WHERE id IN (
+         SELECT id
+         FROM scrape_logs
+         WHERE queriedAt < ?
+         ORDER BY queriedAt DESC, id DESC
+         LIMIT -1 OFFSET ?
+       )`
+    ).run(windowStart, MAX_RETAINED_OLDER_LOGS);
   },
 
   insert(entry: Omit<ScrapeLogEntry, 'id'>): number {
@@ -89,7 +102,7 @@ export const logsDb = {
         ).run(entry.apiKeyId);
       }
 
-      // Keep SQLite compact by retaining the most recent 500 entries
+      // Keep SQLite compact without dropping searches that count toward usage limits
       this.prune();
 
       return Number(result.lastInsertRowid);
@@ -116,7 +129,7 @@ export const logsDb = {
   } {
     const now = Date.now();
     const oneHourAgo = new Date(now - 60 * 60 * 1000).toISOString();
-    const twentyFourHoursAgo = new Date(now - 24 * 60 * 60 * 1000).toISOString();
+    const twentyFourHoursAgo = new Date(now - USAGE_WINDOW_MS).toISOString();
 
     const hourlyRow = db
       .prepare(

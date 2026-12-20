@@ -1,4 +1,6 @@
 import type { CabinClass, ScrapeRequest } from '@/types';
+import { hasDifferentReturnAirports, resolveReturnAirports } from '@/utils/tripAirports';
+import { resolveKayakCombinedRoundTrip } from './kayakReturnRoute';
 
 export interface KayakDatePlan {
   dateSegment: string;
@@ -134,8 +136,9 @@ export function buildKayakUrl(
   req: ScrapeRequest,
   options?: BuildKayakUrlOptions
 ): string {
-  const originPart = normalizeAirportCodes(req.origin).join(',');
-  const destPart = normalizeAirportCodes(req.destination).join(',');
+  const combined = resolveKayakCombinedRoundTrip(req);
+  const originPart = (combined?.origins ?? normalizeAirportCodes(req.origin)).join(',');
+  const destPart = (combined?.destinations ?? normalizeAirportCodes(req.destination)).join(',');
   const cabinSeg = mapKayakCabinSegment(req.cabinClass);
   const adults = Math.max(1, Math.min(9, Math.round(req.passengers ?? 1)));
   const adultSeg = `${adults}adults`;
@@ -150,7 +153,12 @@ export function buildKayakUrl(
     dateSeg = plans[0]?.dateSegment ?? req.departureDate;
   }
   const cleanReturnDate = req.returnDate?.trim();
-  const datePath = cleanReturnDate ? `${dateSeg}/${cleanReturnDate}` : dateSeg;
+  let returnPath = cleanReturnDate;
+  if (cleanReturnDate && !combined && hasDifferentReturnAirports(req)) {
+    const { returnOrigin, returnDestination } = resolveReturnAirports(req);
+    returnPath = `${normalizeAirportCodes(returnOrigin).join(',')}-${normalizeAirportCodes(returnDestination).join(',')}/${cleanReturnDate}`;
+  }
+  const datePath = returnPath ? `${dateSeg}/${returnPath}` : dateSeg;
 
   const carryOnBags = Math.max(0, Math.min(1, Math.round(req.carryOnBags ?? 0)));
   const checkedBags = Math.max(0, Math.min(2, Math.round(req.checkedBags ?? 0)));
@@ -168,6 +176,9 @@ export function buildKayakUrl(
     fsTokens.push('stops=~0,1');
   } else if (req.maxStops === 2) {
     fsTokens.push('stops=~0,1,2');
+  }
+  if (combined) {
+    fsTokens.push(`airlines=${combined.airline}`);
   }
 
   const url = new URL(

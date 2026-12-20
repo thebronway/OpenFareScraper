@@ -61,7 +61,7 @@ function printItineraryTable(label, currency, adults, itineraries) {
     };
 
     if (it.returnFlightDesignator) {
-      row.Return = `${it.returnFlightDesignator} ${it.returnDepartureTime} (${it.returnStops === 0 ? 'Nonstop' : `${it.returnStops}s`})`;
+      row.Return = `${it.returnFlightDesignator} ${it.returnOrigin}-${it.returnDestination} ${it.returnDepartureTime} (${it.returnStops === 0 ? 'Nonstop' : `${it.returnStops}s`})`;
     }
 
     return row;
@@ -100,6 +100,10 @@ async function main() {
     route: `${opts.origin.join(',')} -> ${opts.destination.join(',')}`,
     departureDates: opts.departureDates.join(', '),
     returnDate: opts.returnDate ?? 'one-way',
+    returnRoute: opts.returnDate
+      ? `${opts.returnOrigin.join(',')} -> ${opts.returnDestination.join(',')}`
+      : 'n/a',
+    googleTripType: opts.googleTripType,
     googleSelectOutbound: opts.googleSelectOutbound ?? 'none',
     kayakDateMode: opts.kayakDateMode,
     cabinClass: opts.cabinClass,

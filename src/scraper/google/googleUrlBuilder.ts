@@ -1,4 +1,5 @@
 import type { CabinClass, ScrapeRequest } from '@/types';
+import { hasDifferentReturnAirports, resolveReturnAirports } from '@/utils/tripAirports';
 
 function normalizeAirportCodes(input: string | string[]): string[] {
   const rawList = Array.isArray(input) ? input : [input];
@@ -119,7 +120,14 @@ export function buildGoogleFlightsUrl(
       ? options.returnDateOverride?.trim() || null
       : req.returnDate?.trim() || null;
   const isRoundTrip = Boolean(resolvedReturnDate);
-  const tripTypeEnum = isRoundTrip ? 1 : 2; // 1 = Round-trip, 2 = One-way
+  const returnAirports = resolveReturnAirports(req);
+  // Google ignores different return airports on round-trip searches, so those use multi-city
+  const isMultiCity = hasDifferentReturnAirports({
+    ...req,
+    returnDate: resolvedReturnDate ?? undefined,
+  });
+  // 1 = Round-trip, 2 = One-way, 3 = Multi-city
+  const tripTypeEnum = isMultiCity ? 3 : isRoundTrip ? 1 : 2;
 
   const excludeBasic =
     options?.excludeBasicEconomy ??
@@ -177,14 +185,14 @@ export function buildGoogleFlightsUrl(
 
   if (isRoundTrip && resolvedReturnDate) {
     const returnSliceParts: Uint8Array[] = [fieldString(2, resolvedReturnDate)];
-    for (const destCode of destAirports) {
+    for (const originCode of normalizeAirportCodes(returnAirports.returnOrigin)) {
       returnSliceParts.push(
-        fieldBytes(13, concatBytes([fieldVarint(1, 1), fieldString(2, destCode)]))
+        fieldBytes(13, concatBytes([fieldVarint(1, 1), fieldString(2, originCode)]))
       );
     }
-    for (const originCode of originAirports) {
+    for (const destCode of normalizeAirportCodes(returnAirports.returnDestination)) {
       returnSliceParts.push(
-        fieldBytes(14, concatBytes([fieldVarint(1, 1), fieldString(2, originCode)]))
+        fieldBytes(14, concatBytes([fieldVarint(1, 1), fieldString(2, destCode)]))
       );
     }
     rootParts.push(fieldBytes(3, concatBytes(returnSliceParts)));

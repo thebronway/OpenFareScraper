@@ -1,9 +1,17 @@
 # OpenFareScraper Changelog
 
-*Last updated: 2026-12-19*  
-*Current Version: v0.7.8*
+*Last updated: 2026-12-20*  
+*Current Version: v0.7.9*
 
 ## Changelog
+
+### Release v0.7.9
+- Added optional `returnOrigin` and `returnDestination` to `POST /api/v1/scrape` for round trips that return from or to a different airport (for example `LHR → FLR`, then `FLR → LCY`). Each accepts 1–8 airports and requires `returnDate`. Requests without them work as before.
+- Google Flights searches these trips as multi-city (`googleUrlBuilder.ts`). KAYAK searches them as a combined round trip when the same single airline is named for both flights, and as multi-city otherwise (`kayakReturnRoute.ts`, `kayakUrlBuilder.ts`). Multi-city results can leave out prices sold by the airline itself.
+- Added **Return From** and **Return To** to Live Test Scrape (`ReturnAirportFields.tsx`). **Load into Test Scrape** restores them from the log.
+- Fixed daily limits above 500 never being reached. `src/db/logs.ts` now keeps every counted search from the last 24 hours, and limits only refused requests and older entries to 500 each.
+- Added return airport, trip type, and KAYAK airline options to the live probes in `scripts/probes/`.
+- Added unit tests in `tests/ReturnAirports.test.ts`, `tests/LogRetention.test.ts`, and `tests/LiveTestScrapeHelpers.test.ts`.
 
 ### Release v0.7.8
 - Added a development instance that runs beside production with its own container, image, port (`4011`), database, API keys, and Chromium profile in `data-dev/` (`docker-compose.dev.yml`). `./scripts/build-dev.sh` tests, rebuilds, and health-checks it without touching production.

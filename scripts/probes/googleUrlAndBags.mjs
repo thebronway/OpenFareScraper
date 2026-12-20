@@ -75,7 +75,8 @@ function encodeCabinEnum(cabin) {
 export function buildResearchGoogleUrl(opts) {
   const excludeBasic = opts.cabinClass === 'economy' && opts.fareTier === 'Standard';
   const isRoundTrip = Boolean(opts.returnDate);
-  const tripTypeEnum = isRoundTrip ? 1 : 2; // 1 = Round-trip, 2 = One-way
+  // 1 = Round-trip, 2 = One-way, 3 = Multi-city
+  const tripTypeEnum = isRoundTrip ? (opts.googleTripType === 'multi-city' ? 3 : 1) : 2;
 
   const outboundSliceParts = [fieldString(2, opts.departureDate)];
   if (Array.isArray(opts.outboundLegs) && opts.outboundLegs.length > 0) {
@@ -113,12 +114,12 @@ export function buildResearchGoogleUrl(opts) {
 
   if (isRoundTrip) {
     const returnSliceParts = [fieldString(2, opts.returnDate)];
-    for (const code of opts.destination) {
+    for (const code of opts.returnOrigin) {
       returnSliceParts.push(
         fieldBytes(13, concatBytes([fieldVarint(1, 1), fieldString(2, code)]))
       );
     }
-    for (const code of opts.origin) {
+    for (const code of opts.returnDestination) {
       returnSliceParts.push(
         fieldBytes(14, concatBytes([fieldVarint(1, 1), fieldString(2, code)]))
       );

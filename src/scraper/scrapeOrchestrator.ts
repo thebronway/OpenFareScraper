@@ -2,8 +2,8 @@ import { logsDb } from '@/db/logs';
 import { isMigrationFailed } from '@/db/migration/state';
 import { settingsDb } from '@/db/settings';
 import type { ScrapeDegradedFilter, ScrapeExecutionResult, ScrapeRequest, ScrapeResponse, ScraperProvider, ScraperSettings } from '@/types';
-import { formatLocationDisplay } from '@/utils/coLocations';
 import { supportsGoogleBasicEconomyExclusion } from '@/utils/northAmericaAirports';
+import { formatRouteLabel, resolveReturnAirports } from '@/utils/tripAirports';
 import { runGoogleFlightsScrape } from './google/googleFlightsScraper';
 import { mergeCrossProviderItineraries } from './itineraryMerger';
 import { runKayakScrape } from './kayak/kayakScraper';
@@ -70,9 +70,10 @@ export function resolveRoutingDecision(
       return { primary: 'google', runBoth: true, allowFailback: false };
     case 'us_ca_google_else_kayak':
     default: {
+      const { returnOrigin, returnDestination } = resolveReturnAirports(req);
       const isNorthAmericaSupported = supportsGoogleBasicEconomyExclusion(
-        req.origin,
-        req.destination
+        [req.origin, returnDestination].flat(),
+        [req.destination, returnOrigin].flat()
       );
       if (isNorthAmericaSupported) {
         return {
@@ -97,12 +98,11 @@ function buildBlockedResult(
   const httpStatus = isPaused ? 503 : 429;
   const returnDate = req.returnDate?.trim() || null;
   const tripType = returnDate ? 'round_trip' : 'one_way';
-  const arrow = returnDate ? '<->' : '->';
   const requestedDates = resolveRequestedDates(req);
   const passengers = Math.max(1, Math.min(9, Math.round(req.passengers ?? 1)));
   const carryOnBags = Math.max(0, Math.min(1, Math.round(req.carryOnBags ?? 0)));
   const checkedBags = Math.max(0, Math.min(2, Math.round(req.checkedBags ?? 0)));
-  const routeLabel = `${formatLocationDisplay(req.origin)} ${arrow} ${formatLocationDisplay(req.destination)}`;
+  const routeLabel = formatRouteLabel(req);
   const flightLabel = formatFlightLogLabel(req);
 
   const response: ScrapeResponse = {

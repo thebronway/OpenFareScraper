@@ -1,6 +1,7 @@
 import type { Page } from 'playwright';
 import type { KayakProviderTier, RouteItinerary, ScrapeRequest } from '@/types';
 import { resolveAirlineCodeFromName, resolveAirlineName } from '@/utils/airline';
+import { hasDifferentReturnAirports } from '@/utils/tripAirports';
 import { filterValidItineraries } from '../itineraryValidator';
 import { classifyKayakProvider, KAYAK_TIER_PRIORITY } from './kayakProviderClassifier';
 import { addDaysToIsoDate } from './kayakUrlBuilder';
@@ -237,6 +238,9 @@ export async function parseKayakItinerariesFromDom(
 
     let returnSlice = undefined;
     if (req.returnDate) {
+      // Without a visible airport pair there is no proof the return uses the requested airports
+      if (!airportPairs[1] && hasDifferentReturnAirports(req)) continue;
+
       const retStopLine = stopLines[1] ?? 'nonstop';
       const retStops = /nonstop/i.test(retStopLine)
         ? 0

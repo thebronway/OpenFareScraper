@@ -310,7 +310,7 @@ function parseKayakPollPayloads(pollObjects, opts, allowedDatesSet = null) {
 
     let returnSlice = null;
     if (opts.returnDate) {
-      returnSlice = resolveLegSlice(1, opts.destination[0], opts.origin[0]);
+      returnSlice = resolveLegSlice(1, opts.returnOrigin[0], opts.returnDestination[0]);
       if (!returnSlice) continue;
       if (opts.maxStops !== undefined && returnSlice.stops > opts.maxStops) continue;
       if (returnSlice.departureDate !== opts.returnDate) continue;

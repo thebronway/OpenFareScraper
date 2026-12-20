@@ -1,4 +1,5 @@
 import type { CabinClass, KayakProviderTier, RouteItinerary, ScrapeRequest } from '@/types';
+import { resolveReturnAirports } from '@/utils/tripAirports';
 import { filterValidItineraries } from '../itineraryValidator';
 import { resolveKayakLegSlice, type ResolvedKayakLegSlice } from './kayakLegResolver';
 import { classifyKayakProvider, KAYAK_TIER_PRIORITY } from './kayakProviderClassifier';
@@ -221,6 +222,8 @@ export function parseKayakPollPayloads(
     ? req.destination[0]
     : req.destination;
 
+  const { returnOrigin, returnDestination } = resolveReturnAirports(req);
+
   const parsedItems: ParsedKayakItem[] = [];
 
   for (const res of resultsById.values()) {
@@ -370,8 +373,8 @@ export function parseKayakPollPayloads(
         legsById,
         segmentsById,
         airlinesMap,
-        fallbackOrigin: fallbackDestination,
-        fallbackDestination: fallbackOrigin,
+        fallbackOrigin: [returnOrigin].flat()[0],
+        fallbackDestination: [returnDestination].flat()[0],
       });
 
       if (

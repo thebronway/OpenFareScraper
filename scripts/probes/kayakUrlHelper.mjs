@@ -126,7 +126,13 @@ export function buildResearchKayakUrl(opts, dateSegmentOverride = null) {
   const cabinSeg = mapKayakCabinSegment(opts.cabinClass);
   const adultSeg = `${opts.adults}adults`;
   const dateSeg = dateSegmentOverride || opts.departureDate;
-  const datePath = opts.returnDate ? `${dateSeg}/${opts.returnDate}` : dateSeg;
+  const returnOriginPart = opts.returnOrigin.join(',');
+  const returnDestPart = opts.returnDestination.join(',');
+  const isOpenJaw = returnOriginPart !== destPart || returnDestPart !== originPart;
+  const returnPath = isOpenJaw
+    ? `${returnOriginPart}-${returnDestPart}/${opts.returnDate}`
+    : opts.returnDate;
+  const datePath = opts.returnDate ? `${dateSeg}/${returnPath}` : dateSeg;
 
   const fsTokens = [];
   if (opts.carryOnBags > 0) {
@@ -141,6 +147,9 @@ export function buildResearchKayakUrl(opts, dateSegmentOverride = null) {
     fsTokens.push('stops=~0,1');
   } else if (opts.maxStops === 2) {
     fsTokens.push('stops=~0,1,2');
+  }
+  if (opts.kayakAirlines.length > 0) {
+    fsTokens.push(`airlines=${opts.kayakAirlines.join(',')}`);
   }
 
   const url = new URL(

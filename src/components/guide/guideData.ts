@@ -102,7 +102,7 @@ export const GUIDE_SECTIONS: WorkflowSection[] = [
       {
         title: 'Choose Your Dates',
         detail:
-          'For a round trip, send departureDate and returnDate. For a one-way trip, you can compare up to 7 dates, as far as 3 days either side of your date.',
+          'For a round trip, send departureDate and returnDate. If you return from or to a different airport, add returnOrigin or returnDestination. For a one-way trip, you can compare up to 7 dates, as far as 3 days either side of your date.',
       },
       {
         title: 'Add Travelers and Bags',

@@ -1,25 +1,20 @@
 # OpenFareScraper Roadmap
 
-*Last updated: 2026-12-19*  
-*Current Version: v0.7.8*
+*Last updated: 2026-12-20*  
+*Current Version: v0.7.9*
 
 ## Overview
 Tracks planned features, improvements, and technical debt for OpenFareScraper.
 
-### Release v0.7.9: Round Trips With a Different Return Airport
-- **Return to or From a Nearby Airport (for example `LHR → FLR`, then `FLR → LCY`)**
-  - *Problem:* A round-trip request has no way to set different airports for the return flight. FlightSentry v1.1.16 needs this to track these trips.
+### Release v0.7.10: KAYAK Different-Airport Round Trips for Any Airline
+- **Airline Prices Can Be Missing When No Airline Is Named**
+  - *Problem:* When the return flight uses different airports, KAYAK is searched one of two ways. If the same single airline is named for both flights, the search finds that airline's own prices. Otherwise it is searched as a multi-city trip, which can leave out prices sold by the airline itself.
   - *Proposed Solution:*
-    1. Add optional return airports to `POST /api/v1/scrape`. Requests without them work as they do now.
-    2. Search and filter the outbound and return flights by their own airports on both Google Flights and KAYAK.
-    3. Update the API spec and tests, then refresh FlightSentry's copy of the spec after the release is pushed.
-- **Daily Limits Above 500 Are Never Reached**
-  - *Problem:* Daily usage is counted from the search log, which keeps only the latest 500 entries across Google Flights and KAYAK. Settings allow a daily limit of up to 5,000, but a limit above 500 is never enforced. Heavy use of one site, or many refused requests, can also push the other site's searches out of the count.
-  - *Proposed Solution:*
-    1. Keep every log entry from the last 24 hours, and apply the 500-entry limit only to older ones.
-    2. Add tests for limits above 500 and for both sites sharing the log.
+    1. When no single airline is named for both flights, search KAYAK both ways and merge the results.
+    2. Count both page loads toward the KAYAK limits and pacing.
+    3. Document that a trip can still be missed, because KAYAK returns only the first 50 results of a round-trip search.
 
-### Release v0.7.10: Setup Wizard Background Flashing
+### Release v0.7.11: Setup Wizard Background Flashing
 - **Dashboard Flashes Behind the Setup Wizard**
   - *Problem:* The page behind the setup wizard visibly flashes while the wizard is open. The likely cause is the blurred backdrop in `ModalShell.tsx`, which the browser has to redraw each time the dashboard behind it updates. Saving a step updates the dashboard's settings and the page address. The dashboard can also appear briefly before the wizard opens.
   - *Proposed Solution:*

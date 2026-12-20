@@ -122,6 +122,9 @@ Options:
   --date <YYYY-MM-DD,...>         1-7 one-way dates within a 7-day (±3d) span, or 1 exact date on round-trip
   --flex-days <0-3>               Expand single --date by ±N days (one-way only, default: 0)
   --return-date <YYYY-MM-DD>      Optional exact return date to run a round-trip probe
+  --return-origin <IATA,...>      Optional return departure airports (default: same as --dest)
+  --return-dest <IATA,...>        Optional return arrival airports (default: same as --origin)
+  --google-trip-type <mode>       round-trip | multi-city encoding for trips with a return (default: round-trip)
   --google-select-outbound <0-9>  Optional 0-based outbound card index to click on Google round-trip Step 2
   --outbound-legs <spec>          Optional selected outbound legs for direct Step 2 tfs test (e.g. AA3283:DCA-LAX or WN4418:DCA-BNA,WN4651:BNA-LAX)
   --kayak-date-mode <mode>        auto | flexible | after | sequential (default: auto)
@@ -132,6 +135,7 @@ Options:
   --checked <0-2>                 Checked bags per passenger (default: 0)
   --currency <ISO>                3-letter ISO currency code (default: USD)
   --max-stops <0-3>               Optional maximum stops filter (0 = nonstop)
+  --kayak-airlines <list>         Optional KAYAK airline filter, e.g. BA or BA,IB
   --kayak-tiers <list>            Comma list: airlines,major_otas,other_otas (default: airlines,major_otas)
   --settle-ms <ms>                Extra settle wait in ms (default: 3500)
   --proxy <url>                   Optional outbound proxy URL
@@ -150,6 +154,9 @@ export function parseCliArgs(argv) {
     departureDates: [initialDate],
     flexDays: 0,
     returnDate: null,
+    returnOrigin: null,
+    returnDestination: null,
+    googleTripType: 'round-trip',
     googleSelectOutbound: undefined,
     outboundLegs: null,
     kayakDateMode: 'auto',
@@ -160,6 +167,7 @@ export function parseCliArgs(argv) {
     checkedBags: 0,
     currency: 'USD',
     maxStops: undefined,
+    kayakAirlines: [],
     kayakTiers: new Set(['airlines', 'major_otas']),
     settleMs: 3500,
     proxyUrl: null,
@@ -214,6 +222,18 @@ export function parseCliArgs(argv) {
         opts.returnDate = dates[0];
         break;
       }
+      case '--return-origin':
+        opts.returnOrigin = parseAirportCodes(next, '--return-origin');
+        break;
+      case '--return-dest':
+        opts.returnDestination = parseAirportCodes(next, '--return-dest');
+        break;
+      case '--google-trip-type':
+        if (next !== 'round-trip' && next !== 'multi-city') {
+          throw new Error('--google-trip-type must be round-trip or multi-city.');
+        }
+        opts.googleTripType = next;
+        break;
       case '--google-select-outbound':
         opts.googleSelectOutbound = parseBoundedInt(next, '--google-select-outbound', 0, 9);
         break;
@@ -270,6 +290,14 @@ export function parseCliArgs(argv) {
       case '--max-stops':
         opts.maxStops = parseBoundedInt(next, '--max-stops', 0, 3);
         break;
+      case '--kayak-airlines': {
+        const codes = next.split(',').map((c) => c.trim().toUpperCase());
+        if (codes.some((c) => !/^[A-Z0-9]{2}$/.test(c))) {
+          throw new Error('--kayak-airlines requires 2-character airline codes.');
+        }
+        opts.kayakAirlines = codes;
+        break;
+      }
       case '--kayak-tiers': {
         const tiers = next
           .split(',')
@@ -296,6 +324,12 @@ export function parseCliArgs(argv) {
         throw new Error(`Unknown CLI flag "${arg}". Use --help for options.`);
     }
   }
+
+  if (!opts.returnDate && (opts.returnOrigin || opts.returnDestination)) {
+    throw new Error('--return-origin and --return-dest require --return-date.');
+  }
+  opts.returnOrigin = opts.returnOrigin ?? opts.destination;
+  opts.returnDestination = opts.returnDestination ?? opts.origin;
 
   if (opts.flexDays > 0) {
     if (opts.departureDates.length > 1) {

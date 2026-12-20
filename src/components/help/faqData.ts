@@ -153,9 +153,10 @@ export const FAQ_ITEMS: FaqItem[] = [
     details: [
       'One-way searches can cover up to 7 dates, as far as 3 days either side of your date.',
       'Round trips need an exact departure and return date.',
+      'If the return flight uses different airports, set returnOrigin or returnDestination. Leave them out to fly the same route back.',
       'You can search for 1 to 9 adults, each with up to 1 carry-on and 2 checked bags.',
     ],
-    keywords: ['round-trip', 'returnDate', 'returnSlice', 'multi-date', 'departureDates', 'passengers', 'bags', 'carryOnBags', 'checkedBags', 'totalPrice', 'per person', 'jitter'],
+    keywords: ['round-trip', 'returnDate', 'returnOrigin', 'returnDestination', 'returnSlice', 'multi-date', 'departureDates', 'passengers', 'bags', 'carryOnBags', 'checkedBags', 'totalPrice', 'per person', 'jitter'],
     action: { label: 'Try Round-Trip in Live Test Scrape', href: '/dashboard' },
   },
   {
