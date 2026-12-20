@@ -34,6 +34,7 @@ const SCRAPE_RESPONSE_FIELDS = [
   { field: 'meta.failbackUsed', type: 'boolean', nullable: 'No', desc: 'true when the orchestrator automatically failed back from Google Flights to KAYAK.' },
   { field: 'meta.failbackReasons', type: 'string[]', nullable: 'No', desc: 'Diagnostic capability or cooldown reasons that triggered failback (empty when none).' },
   { field: 'meta.degradedFilters', type: 'string[]', nullable: 'No', desc: 'Machine-readable unapplied filters: "exclude_basic_economy", "carry_on_bags", or "checked_bags" (empty when all requested filters were natively enforced).' },
+  { field: 'meta.warnings', type: 'string[]', nullable: 'No', desc: 'Machine-readable notices about the results (empty when none apply). "airline_prices_may_be_missing" means KAYAK searched a trip with different return airports as multi-city, which can leave out prices sold by the airline itself.' },
   { field: 'meta.jitterMs', type: 'integer', nullable: 'No', desc: 'Actual inter-navigation / failback jitter wait time in milliseconds.' },
   { field: 'meta.navigationsRun', type: 'integer', nullable: 'No', desc: 'Total browser navigations executed across multi-date windows or failback.' },
   { field: 'meta.passengers', type: 'integer', nullable: 'No', desc: 'Adult passenger count applied to the scrape (1–9).' },

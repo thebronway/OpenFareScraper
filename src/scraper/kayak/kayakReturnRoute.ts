@@ -1,4 +1,4 @@
-import type { ScrapeLegInput, ScrapeRequest } from '@/types';
+import type { ScrapeLegInput, ScrapeRequest, ScrapeWarning } from '@/types';
 import { hasDifferentReturnAirports, resolveReturnAirports } from '@/utils/tripAirports';
 
 const MAX_AIRPORTS_PER_SIDE = 8;
@@ -81,4 +81,13 @@ export function resolveKayakCombinedRoundTrip(
   }
 
   return { origins, destinations, airline };
+}
+
+/** True when KAYAK is searched as a multi-city trip instead of a round trip. */
+export function isKayakMultiCitySearch(req: ScrapeRequest): boolean {
+  return hasDifferentReturnAirports(req) && !resolveKayakCombinedRoundTrip(req);
+}
+
+export function resolveKayakWarnings(req: ScrapeRequest): ScrapeWarning[] {
+  return isKayakMultiCitySearch(req) ? ['airline_prices_may_be_missing'] : [];
 }

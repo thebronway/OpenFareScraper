@@ -123,6 +123,7 @@ function buildBlockedResult(
       failbackUsed: false,
       failbackReasons: [],
       degradedFilters: [],
+      warnings: [],
       jitterMs: 0,
       navigationsRun: 0,
       passengers,
@@ -283,6 +284,12 @@ export async function executeOrchestratedScrape(
         }
       }
       const mergedDegradedFilters = Array.from(mergedDegradedSet);
+      const mergedWarnings = Array.from(
+        new Set([
+          ...(includeGoogleDegraded ? gRes.response.meta.warnings : []),
+          ...(includeKayakDegraded ? kRes.response.meta.warnings : []),
+        ])
+      );
 
       const totalJitterMs =
         (gRes.response.meta.jitterMs ?? 0) +
@@ -321,6 +328,7 @@ export async function executeOrchestratedScrape(
               failbackUsed: false,
               failbackReasons: [],
               degradedFilters: mergedDegradedFilters,
+              warnings: mergedWarnings,
               jitterMs: totalJitterMs,
               navigationsRun: totalNavigations,
               passengers,
@@ -366,6 +374,7 @@ export async function executeOrchestratedScrape(
             failbackUsed: false,
             failbackReasons: [],
             degradedFilters: mergedDegradedFilters,
+            warnings: mergedWarnings,
             jitterMs: totalJitterMs,
             navigationsRun: totalNavigations,
             passengers,

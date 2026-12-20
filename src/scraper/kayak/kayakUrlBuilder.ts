@@ -1,6 +1,6 @@
 import type { CabinClass, ScrapeRequest } from '@/types';
-import { hasDifferentReturnAirports, resolveReturnAirports } from '@/utils/tripAirports';
-import { resolveKayakCombinedRoundTrip } from './kayakReturnRoute';
+import { resolveReturnAirports } from '@/utils/tripAirports';
+import { isKayakMultiCitySearch, resolveKayakCombinedRoundTrip } from './kayakReturnRoute';
 
 export interface KayakDatePlan {
   dateSegment: string;
@@ -154,7 +154,7 @@ export function buildKayakUrl(
   }
   const cleanReturnDate = req.returnDate?.trim();
   let returnPath = cleanReturnDate;
-  if (cleanReturnDate && !combined && hasDifferentReturnAirports(req)) {
+  if (cleanReturnDate && isKayakMultiCitySearch(req)) {
     const { returnOrigin, returnDestination } = resolveReturnAirports(req);
     returnPath = `${normalizeAirportCodes(returnOrigin).join(',')}-${normalizeAirportCodes(returnDestination).join(',')}/${cleanReturnDate}`;
   }

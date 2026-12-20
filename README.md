@@ -1,7 +1,7 @@
 # OpenFareScraper
 
 ![License](https://img.shields.io/badge/license-MIT-blue.svg)
-![Version](https://img.shields.io/badge/version-v0.7.9-green.svg)
+![Version](https://img.shields.io/badge/version-v0.7.10-green.svg)
 ![Docker](https://img.shields.io/docker/pulls/thebronway/openfarescraper?logo=docker)
 
 ### A self-hosted headless Chromium dual-engine (Google Flights & KAYAK) scraper microservice with a REST API. Built for [FlightSentry](https://github.com/thebronway/FlightSentry), compatible flight trackers, and custom API integrations.
@@ -20,7 +20,7 @@ Originally built to power [FlightSentry](https://github.com/thebronway/FlightSen
 ## Features
 - **Dual-Engine Routing & Unified Failback:** Supports `us_ca_google_else_kayak` *(default: Google Flights on US/US-territory/Canada routes, KAYAK internationally)*, `google_only`, `kayak_only`, and `both` (sequential execution + merged deduplicated results), plus automatic Google-to-KAYAK failback when Exclude-Basic, baggage filters, or Google's circuit breaker cannot satisfy a request.
 - **Native Fare, Baggage & Multi-Passenger Support:** Encodes Google Flights' `Economy (exclude Basic)` protobuf parameter (`field 25 = 1` + `tfu=EgYIABAAGAA`), supports `1–9` adult passengers, `0–1` carry-on bags, and `0–2` checked bags per person (native `cfc`/`bfc` on KAYAK; protobuf + UI stepper on Google), normalizes `price` per person (`totalPrice` also exposed), and reports any unapplied filters in `meta.degradedFilters`.
-- **One-Way Flexible Windows & Exact Round-Trips:** Compares `1–7` one-way departure dates within a `±3` day span (`departureDates[]` or `departureFlexDays`) in a single KAYAK navigation or sequential Google queries, and extracts paired round-trip `returnSlice` itineraries (`returnDate`, `returnFlightNumber`, `returnLegs[]`), including returns from or to a different airport (`returnOrigin`, `returnDestination`).
+- **One-Way Flexible Windows & Exact Round-Trips:** Compares `1–7` one-way departure dates within a `±3` day span (`departureDates[]` or `departureFlexDays`) in a single KAYAK navigation or sequential Google queries, and extracts paired round-trip `returnSlice` itineraries (`returnDate`, `returnFlightNumber`, `returnLegs[]`), including returns from or to a different airport (`returnOrigin`, `returnDestination`), with a `meta.warnings` notice when KAYAK may leave out airlines' own prices.
 - **KAYAK Provider Tiers & 2-Layer Deduplication:** Locks **Airlines Direct** ON while making **Major OTAs** and **All Other OTAs / Hacker Fares** opt-in. Layer 1 selects the lowest fare among enabled tiers (breaking ties `airlines > major_otas > other_otas`); Layer 2 collapses identical physical flights across codeshares/OTAs while preserving `codeshares[]`.
 - **Multi-Airport & Multi-Stop Extraction:** Queries 1–8 IATA airport codes per side across all cabin classes (`economy`, `premium_economy`, `business`, `first`), extracting 1-stop to 3-stop itineraries (up to 4 legs) with layover airports, max layover minutes, and per-segment `legs[]`.
 - **Independent Dual-Engine Guardrails:** Shared serial FIFO queue (`concurrency = 1`) with separate Google Flights vs. KAYAK jitter ranges (0ms cross-engine wait), rolling hourly/daily quotas, independent circuit breakers with per-engine cooldown resets, global pause (`HTTP 503`), and automatic Chromium profile recycling.

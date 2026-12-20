@@ -105,6 +105,11 @@ export const GUIDE_SECTIONS: WorkflowSection[] = [
           'For a round trip, send departureDate and returnDate. If you return from or to a different airport, add returnOrigin or returnDestination. For a one-way trip, you can compare up to 7 dates, as far as 3 days either side of your date.',
       },
       {
+        title: 'Return from a Different Airport',
+        detail:
+          "KAYAK can leave out airlines' own prices on these trips. When that may have happened, meta.warnings contains airline_prices_may_be_missing. To find one airline's own prices, name that airline for both flights.",
+      },
+      {
         title: 'Add Travelers and Bags',
         detail:
           'Search for 1 to 9 adults, each with up to 1 carry-on and 2 checked bags. The price field is always per person, and totalPrice covers the group.',

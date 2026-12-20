@@ -160,6 +160,21 @@ export const FAQ_ITEMS: FaqItem[] = [
     action: { label: 'Try Round-Trip in Live Test Scrape', href: '/dashboard' },
   },
   {
+    id: 'missing-airline-prices',
+    category: 'scraper-fare-filtering',
+    question: "Why might an airline's own price be missing?",
+    answer:
+      "If the return flight uses different airports and you do not name one airline for both flights, KAYAK is searched as a multi-city trip. That can leave out prices sold by the airline itself.",
+    details: [
+      'When this may have happened, meta.warnings in the response contains airline_prices_may_be_missing, and Live Test Scrape shows a notice.',
+      "To find one airline's own prices, name that airline for both flights, or send only that airline in includedAirlines. KAYAK is then searched as a round trip.",
+      'A round-trip search covers up to 8 airports on each side, counting both flights. With more than that, KAYAK is searched as multi-city even if you name an airline.',
+      'KAYAK returns only the first 50 results of a round-trip search, so some flights may not be listed.',
+    ],
+    keywords: ['warnings', 'airline_prices_may_be_missing', 'multi-city', 'returnOrigin', 'returnDestination', 'includedAirlines', 'airlines direct', 'missing price', 'kayak'],
+    action: { label: 'View Scrape Schema', href: '/api-docs' },
+  },
+  {
     id: 'soldout-vs-error',
     category: 'scraper-fare-filtering',
     question: 'What is the difference between SoldOut and Error?',

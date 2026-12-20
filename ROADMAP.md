@@ -1,19 +1,10 @@
 # OpenFareScraper Roadmap
 
 *Last updated: 2026-12-20*  
-*Current Version: v0.7.9*
+*Current Version: v0.7.10*
 
 ## Overview
 Tracks planned features, improvements, and technical debt for OpenFareScraper.
-
-### Release v0.7.10: Missing Price Warning for Any-Airline Trips
-- **Airline Prices Can Be Missing When No Airline Is Named**
-  - *Problem:* When the return flight uses different airports and no single airline is named for both flights, KAYAK is searched as a multi-city trip, which can leave out prices sold by the airline itself. Apps using the API are not told. Adding a round-trip search would not reliably help: in testing, KAYAK found 839 trips, returned only the first 50, and none used the requested airports.
-  - *Proposed Solution:*
-    1. Add a warning to the API response when a trip is searched this way, so FlightSentry and other apps can tell the user that some airlines' own prices may be missing and suggest searching for one airline by name.
-    2. Show the warning in Live Test Scrape.
-    3. Document that naming one airline for both flights finds that airline's own prices, and that KAYAK returns only the first 50 results of a round-trip search.
-    4. Keep the current searches and the number of KAYAK page loads unchanged.
 
 ### Release v0.7.11: Screen Flashing Across the App
 - **Dashboard Flashes Behind the Setup Wizard**

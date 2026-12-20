@@ -1,9 +1,16 @@
 # OpenFareScraper Changelog
 
 *Last updated: 2026-12-20*  
-*Current Version: v0.7.9*
+*Current Version: v0.7.10*
 
 ## Changelog
+
+### Release v0.7.10
+- Added `meta.warnings` to `POST /api/v1/scrape` responses. It contains `airline_prices_may_be_missing` when KAYAK searches a trip with different return airports as multi-city, which can leave out prices sold by the airline itself, and is otherwise empty. Searches and the number of KAYAK page loads are unchanged.
+- The warning and the KAYAK address use the same check (`isKayakMultiCitySearch()` in `kayakReturnRoute.ts`). Failback results keep the warning. Merged Google and KAYAK results include it when KAYAK contributed flights or neither engine found any.
+- Added a notice to Live Test Scrape results when the warning is returned (`TestScrapeResults.tsx`).
+- Documented the warning, naming one airline for both flights, the 8-airport limit, and KAYAK's limit of 50 round-trip results in the Guide, Help & FAQ, and API reference.
+- Added unit tests in `tests/KayakPriceWarning.test.ts` and `tests/TestScrapeWarnings.test.ts`, and set the JSX mode in `vitest.config.ts` so tests can render components.
 
 ### Release v0.7.9
 - Added optional `returnOrigin` and `returnDestination` to `POST /api/v1/scrape` for round trips that return from or to a different airport (for example `LHR → FLR`, then `FLR → LCY`). Each accepts 1–8 airports and requires `returnDate`. Requests without them work as before.

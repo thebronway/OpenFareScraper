@@ -12,6 +12,7 @@ import { formatFlightLogLabel, randomBetween, resolveRequestedDates, truncateRaw
 import { inspectKayakDomBagStatus, parseKayakItinerariesFromDom, type KayakDomBagStatus } from './kayakDomParser';
 import { parseKayakPollPayloads } from './kayakPollParser';
 import { getEnabledKayakTiers } from './kayakProviderClassifier';
+import { resolveKayakWarnings } from './kayakReturnRoute';
 import { extractKayakSsrPollPayload } from './kayakSsrExtractor';
 import { buildKayakDatePlans, buildKayakUrl, type KayakDatePlan } from './kayakUrlBuilder';
 
@@ -282,6 +283,7 @@ export async function runKayakScrape(
         failbackUsed: false,
         failbackReasons: [],
         degradedFilters: [],
+        warnings: [],
         jitterMs: 0,
         navigationsRun: 0,
         passengers,
@@ -331,6 +333,7 @@ export async function runKayakScrape(
     req.cabinClass === 'economy' && req.fareTier === 'Standard'
       ? ['exclude_basic_economy']
       : [];
+  const kayakWarnings = resolveKayakWarnings(req);
 
   const allItineraries: RouteItinerary[] = [];
   const rawChunks: string[] = [];
@@ -390,6 +393,7 @@ export async function runKayakScrape(
             failbackUsed: false,
             failbackReasons: [],
             degradedFilters: [],
+            warnings: [],
             jitterMs: totalJitterMs,
             navigationsRun,
             passengers,
@@ -458,6 +462,7 @@ export async function runKayakScrape(
           failbackUsed: false,
           failbackReasons: [],
           degradedFilters: kayakDegradedFilters,
+          warnings: kayakWarnings,
           jitterMs: totalJitterMs,
           navigationsRun,
           passengers,
@@ -515,6 +520,7 @@ export async function runKayakScrape(
         failbackUsed: false,
         failbackReasons: [],
         degradedFilters: kayakDegradedFilters,
+        warnings: kayakWarnings,
         jitterMs: totalJitterMs,
         navigationsRun,
         passengers,
@@ -573,6 +579,7 @@ export async function runKayakScrape(
         failbackUsed: false,
         failbackReasons: [],
         degradedFilters: [],
+        warnings: [],
         jitterMs: totalJitterMs,
         navigationsRun,
         passengers,

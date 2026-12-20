@@ -104,6 +104,8 @@ export type ScrapeDegradedFilter =
   | 'carry_on_bags'
   | 'checked_bags';
 
+export type ScrapeWarning = 'airline_prices_may_be_missing';
+
 export interface GoogleBaggageCapabilities {
   basicExclusionRequested: boolean;
   basicExclusionActive: boolean;
@@ -127,6 +129,7 @@ export interface ScrapeMeta {
   failbackUsed: boolean;
   failbackReasons: string[];
   degradedFilters: ScrapeDegradedFilter[];
+  warnings: ScrapeWarning[];
   jitterMs: number;
   navigationsRun: number;
   passengers: number;

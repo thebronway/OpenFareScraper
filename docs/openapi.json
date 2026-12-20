@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "OpenFareScraper REST API",
-    "version": "0.7.9",
+    "version": "0.7.10",
     "description": "Authenticated headless Chromium dual-engine (Google Flights & KAYAK) scraper microservice REST API with serial FIFO queue execution, routing modes, automatic capability/cooldown failback, one-way ±3d flexible windows, exact round-trip pairing, per-person pricing, and 2-layer codeshare deduplication."
   },
   "servers": [
@@ -583,6 +583,7 @@
           "failbackUsed",
           "failbackReasons",
           "degradedFilters",
+          "warnings",
           "jitterMs",
           "navigationsRun",
           "passengers",
@@ -642,6 +643,16 @@
                 "exclude_basic_economy",
                 "carry_on_bags",
                 "checked_bags"
+              ]
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "description": "Machine-readable notices about the results (empty when none apply). \"airline_prices_may_be_missing\": KAYAK searched a trip with different return airports as multi-city, which can leave out prices sold by the airline itself. To find one airline's own prices, name that airline for both flights. If one is already named, use fewer airports. KAYAK returns only the first 50 results of a round-trip search.",
+            "items": {
+              "type": "string",
+              "enum": [
+                "airline_prices_may_be_missing"
               ]
             }
           },
@@ -785,7 +796,7 @@
           "Scraper"
         ],
         "summary": "Execute a one-way or round-trip multi-engine flight scrape query (Google Flights & KAYAK)",
-        "description": "Routes one-way and round-trip requests across Google Flights and KAYAK using the configured routing mode (or explicit provider override) inside the serial FIFO Chromium queue. Supports 1–8 origin/destination airports, one-way flexible date windows up to ±3 days or exact round-trip pairs, 1–9 passengers, carry-on/checked bag filters, automatic Google-to-KAYAK failback, meta.degradedFilters reporting, and per-person price normalization.",
+        "description": "Routes one-way and round-trip requests across Google Flights and KAYAK using the configured routing mode (or explicit provider override) inside the serial FIFO Chromium queue. Supports 1–8 origin/destination airports, one-way flexible date windows up to ±3 days or exact round-trip pairs, 1–9 passengers, carry-on/checked bag filters, automatic Google-to-KAYAK failback, meta.degradedFilters and meta.warnings reporting, and per-person price normalization.",
         "requestBody": {
           "required": true,
           "content": {
