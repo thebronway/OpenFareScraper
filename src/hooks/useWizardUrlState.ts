@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { normalizeOnboardingStep, type OnboardingStepId } from '@/components/onboarding/types';
 
 export const WIZARD_QUERY_PARAM = 'wizard';
@@ -30,7 +31,12 @@ export function buildWizardUrl(
 }
 
 export function useWizardUrlState() {
-  const [wizardStep, setWizardStepState] = useState<OnboardingStepId | null>(null);
+  const searchParams = useSearchParams();
+  // Read the step on the first render, so a page opened with ?wizard= shows
+  // the wizard straight away instead of the page first.
+  const [wizardStep, setWizardStepState] = useState<OnboardingStepId | null>(() =>
+    parseWizardStepFromSearch(searchParams?.toString() ?? '')
+  );
 
   useEffect(() => {
     const syncFromLocation = () => {

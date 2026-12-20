@@ -1,8 +1,12 @@
 'use client';
 
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { useHydrated } from '@/hooks/useHydrated';
 import { acquireModalLock, releaseModalLock } from './modalState';
+
+const useIsomorphicLayoutEffect =
+  typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
 export type ModalTier = 'tier1' | 'tier2' | 'tier3';
 
@@ -44,7 +48,9 @@ export default function ModalShell({
   panelClassName = '',
   children,
 }: ModalShellProps) {
-  useEffect(() => {
+  const isHydrated = useHydrated();
+
+  useIsomorphicLayoutEffect(() => {
     if (!isOpen) return;
     acquireModalLock();
     return () => {
@@ -63,27 +69,40 @@ export default function ModalShell({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, onClose, disableEscape]);
 
-  if (!isOpen || typeof document === 'undefined') return null;
+  if (!isOpen) return null;
+
+  const isNestedModal = zIndexClass !== 'z-50';
+  const scrimClass = isNestedModal
+    ? `fixed inset-0 ${zIndexClass} bg-black/70 pointer-events-none [contain:strict]`
+    : `fixed inset-0 ${zIndexClass} bg-black/80 pointer-events-none [contain:strict]`;
+
+  // Before hydration a portal is not possible, so render the scrim in place.
+  // A window opened by the URL then covers the page from the first paint.
+  if (!isHydrated) {
+    return <div aria-hidden="true" className={scrimClass} />;
+  }
 
   const tierStyle = TIER_CLASSES[tier];
 
   return createPortal(
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby={ariaLabelledBy}
-      className={`fixed inset-0 ${zIndexClass} flex items-center justify-center ${tierStyle.backdrop}`}
-    >
+    <>
       <div
         aria-hidden="true"
-        className="fixed inset-0 bg-black/75 backdrop-blur-sm pointer-events-none"
+        className={scrimClass}
       />
       <div
-        className={`relative z-10 bg-gunmetal-card shadow-2xl flex flex-col overflow-hidden isolate ${tierStyle.panel} ${panelClassName}`.trim()}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={ariaLabelledBy}
+        className={`fixed inset-0 ${zIndexClass} flex items-center justify-center ${tierStyle.backdrop}`}
       >
-        {children}
+        <div
+          className={`relative bg-gunmetal-card shadow-2xl flex flex-col overflow-hidden isolate [contain:paint] ${tierStyle.panel} ${panelClassName}`.trim()}
+        >
+          {children}
+        </div>
       </div>
-    </div>,
+    </>,
     document.body
   );
 }

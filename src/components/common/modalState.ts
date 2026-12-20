@@ -16,8 +16,26 @@ export function acquireModalLock(): void {
 
   if (wasClosed) {
     if (typeof document !== 'undefined') {
+      // With `scrollbar-gutter: stable` (set in globals.css) the gutter stays
+      // when scrolling is locked, so adding padding would shift the page.
+      let hasStableScrollbarGutter = false;
+      if (
+        typeof window !== 'undefined' &&
+        typeof window.getComputedStyle === 'function' &&
+        document.documentElement
+      ) {
+        const rootStyle = window.getComputedStyle(document.documentElement) as CSSStyleDeclaration & {
+          scrollbarGutter?: string;
+        };
+        const gutterValue =
+          typeof rootStyle?.getPropertyValue === 'function'
+            ? rootStyle.getPropertyValue('scrollbar-gutter') || rootStyle.scrollbarGutter || ''
+            : rootStyle?.scrollbarGutter || '';
+        hasStableScrollbarGutter = /\bstable\b/i.test(gutterValue);
+      }
+
       const scrollbarWidth =
-        typeof window !== 'undefined' && document.documentElement
+        !hasStableScrollbarGutter && typeof window !== 'undefined' && document.documentElement
           ? Math.max(0, window.innerWidth - document.documentElement.clientWidth)
           : 0;
       previousBodyOverflow = document.body.style.overflow;

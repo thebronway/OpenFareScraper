@@ -7,6 +7,7 @@ import { settingsDb } from '@/db/settings';
 import { getBrowserSessionStats } from '@/scraper/browserManager';
 import { getUsageStats } from '@/scraper/rateLimiter';
 import { requireServerAuth } from '@/services/auth/serverSession';
+import { getConfiguredTimezone } from '@/utils/configuredTimezone';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,8 +24,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
   };
   const keys = apiKeysDb.list();
   const passkeys = authDb.listPasskeys();
-  const timezone =
-    process.env.TZ || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  const timezone = getConfiguredTimezone();
 
   return (
     <>

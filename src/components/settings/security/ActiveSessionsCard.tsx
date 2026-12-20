@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { Clock, Laptop, LogOut } from 'lucide-react';
+import { useFormatDateTime, type DateTimeFormatter } from '@/components/common/DateTimeProvider';
 import type { AdminSessionRecord, PublicScraperSettings } from '@/types';
 import SettingsCard from '../shared/SettingsCard';
 import SettingsSelect from '../shared/SettingsSelect';
@@ -22,15 +23,8 @@ const SESSION_LIFETIME_OPTIONS = [
   { value: 90, label: '90 Days' },
 ];
 
-function formatDateTime(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return 'Unknown';
-  return d.toLocaleString(undefined, {
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+function formatDateTime(format: DateTimeFormatter, iso: string): string {
+  return format(iso, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }, 'Unknown');
 }
 
 export default function ActiveSessionsCard({
@@ -40,6 +34,7 @@ export default function ActiveSessionsCard({
   onSettingsUpdated,
   onNotify,
 }: Props) {
+  const format = useFormatDateTime();
   const [updatingTtl, setUpdatingTtl] = useState(false);
   const [revokingId, setRevokingId] = useState<number | null>(null);
   const [revokingOthers, setRevokingOthers] = useState(false);
@@ -210,9 +205,9 @@ export default function ActiveSessionsCard({
                 <span>·</span>
                 <span>IP: {session.ipAddress}</span>
                 <span>·</span>
-                <span>Last active {formatDateTime(session.lastActiveAt)}</span>
+                <span>Last active {formatDateTime(format, session.lastActiveAt)}</span>
                 <span>·</span>
-                <span>Expires {formatDateTime(session.expiresAt)}</span>
+                <span>Expires {formatDateTime(format, session.expiresAt)}</span>
               </div>
             </div>
 

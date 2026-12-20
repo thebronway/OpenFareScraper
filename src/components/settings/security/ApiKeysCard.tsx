@@ -3,6 +3,7 @@
 import { useCallback, useState } from 'react';
 import Link from 'next/link';
 import { Ban, BookOpen, KeyRound, Plus, ShieldCheck, Trash2 } from 'lucide-react';
+import { useFormatDateTime, type DateTimeFormatter } from '@/components/common/DateTimeProvider';
 import Tooltip from '@/components/common/Tooltip';
 import type { ApiKeyRecord } from '@/types';
 import SettingsCard from '../shared/SettingsCard';
@@ -14,18 +15,13 @@ interface Props {
   onNotify: (message: string, type?: 'success' | 'error') => void;
 }
 
-function formatDate(iso?: string | null): string {
+function formatDate(format: DateTimeFormatter, iso?: string | null): string {
   if (!iso) return 'Never';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return 'Unknown';
-  return d.toLocaleDateString(undefined, {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  });
+  return format(iso, { month: 'short', day: 'numeric', year: 'numeric' }, 'Unknown');
 }
 
 export default function ApiKeysCard({ keys, onRefresh, onNotify }: Props) {
+  const format = useFormatDateTime();
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [revokingId, setRevokingId] = useState<number | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
@@ -171,8 +167,8 @@ export default function ApiKeysCard({ keys, onRefresh, onNotify }: Props) {
                   </div>
 
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-gunmetal-muted">
-                    <span>Created {formatDate(item.createdAt)}</span>
-                    <span>Last used {formatDate(item.lastUsedAt)}</span>
+                    <span>Created {formatDate(format, item.createdAt)}</span>
+                    <span>Last used {formatDate(format, item.lastUsedAt)}</span>
                     <Tooltip
                       content={`Last 1h: ${usage.last1h} · Last 24h: ${usage.last24h} · All-time total: ${usage.total}`}
                       position="top"

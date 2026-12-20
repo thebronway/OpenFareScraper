@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { Archive, Download, Loader2, RefreshCw, Trash2 } from 'lucide-react';
+import { useFormatDateTime, type DateTimeFormatter } from '@/components/common/DateTimeProvider';
 import { parseContentDispositionFilename } from '@/utils/httpHeaders';
 import SettingsCard from '../shared/SettingsCard';
 
@@ -22,16 +23,12 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-function formatTimestamp(iso: string): string {
-  const parsed = new Date(iso);
-  if (Number.isNaN(parsed.getTime())) return iso;
-  return parsed.toLocaleString(undefined, {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+function formatTimestamp(format: DateTimeFormatter, iso: string): string {
+  return format(
+    iso,
+    { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' },
+    iso
+  );
 }
 
 function extractVersionTag(filename: string): string | null {
@@ -40,6 +37,7 @@ function extractVersionTag(filename: string): string | null {
 }
 
 export default function PreMigrationSnapshotsCard({ onNotify }: Props) {
+  const format = useFormatDateTime();
   const [snapshots, setSnapshots] = useState<PreMigrationSnapshotItem[]>([]);
   const [maxRetained, setMaxRetained] = useState(5);
   const [loading, setLoading] = useState(true);
@@ -245,7 +243,7 @@ export default function PreMigrationSnapshotsCard({ onNotify }: Props) {
                     )}
                   </div>
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-gunmetal-muted">
-                    <span>Created {formatTimestamp(item.createdAt)}</span>
+                    <span>Created {formatTimestamp(format, item.createdAt)}</span>
                     <span>·</span>
                     <span className="font-mono">{formatBytes(item.sizeBytes)}</span>
                   </div>

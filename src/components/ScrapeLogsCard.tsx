@@ -2,8 +2,10 @@
 
 import { useState } from 'react';
 import { RefreshCw, Terminal } from 'lucide-react';
+import { useFormatDateTime } from '@/components/common/DateTimeProvider';
 import ScrapeLogDetailModal from '@/components/dashboard/ScrapeLogDetailModal';
 import type { ScrapeLogEntry, ScrapeStatus, TimeFormat } from '@/types';
+import { TIME_FIELDS } from '@/utils/formatDateTime';
 
 interface ScrapeLogsCardProps {
   logs: ScrapeLogEntry[];
@@ -33,6 +35,7 @@ export function ScrapeLogsCard({
   onRefresh,
   onLoadIntoTestScrape,
 }: ScrapeLogsCardProps) {
+  const formatDate = useFormatDateTime();
   const [selectedLog, setSelectedLog] = useState<ScrapeLogEntry | null>(null);
 
   return (
@@ -116,9 +119,7 @@ export function ScrapeLogsCard({
                     className="hover:bg-gunmetal-canvas/60 focus-visible:bg-gunmetal-canvas/80 focus-visible:outline-none cursor-pointer transition-colors"
                   >
                     <td className="py-2 px-2.5 text-gunmetal-muted whitespace-nowrap">
-                      {new Date(log.queriedAt).toLocaleTimeString(undefined, {
-                        hour12: timeFormat !== '24h',
-                      })}
+                      {formatDate(log.queriedAt, { ...TIME_FIELDS, timeFormat })}
                     </td>
                     <td className="py-2 px-2.5 whitespace-nowrap">
                       <span

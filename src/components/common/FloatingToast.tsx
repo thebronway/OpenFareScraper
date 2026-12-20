@@ -33,10 +33,10 @@ export default function FloatingToast({
       className={`fixed bottom-4 left-4 right-4 sm:left-auto sm:bottom-5 sm:right-5 ${zIndexClass}`}
     >
       <div
-        className={`flex items-start gap-3 px-4 py-3 rounded-xl border shadow-2xl shadow-black/80 backdrop-blur-md text-sm font-semibold max-w-full sm:max-w-md ${
+        className={`flex items-start gap-3 px-4 py-3 rounded-xl border shadow-2xl shadow-black/80 text-sm font-semibold max-w-full sm:max-w-md ${
           toast.type === 'success'
-            ? 'bg-gunmetal-card/95 border-emerald-500/80 text-slate-100 ring-1 ring-emerald-500/40'
-            : 'bg-gunmetal-card/95 border-rose-500/80 text-slate-100 ring-1 ring-rose-500/40'
+            ? 'bg-gunmetal-card border-emerald-500/80 text-slate-100 ring-1 ring-emerald-500/40'
+            : 'bg-gunmetal-card border-rose-500/80 text-slate-100 ring-1 ring-rose-500/40'
         }`}
       >
         {toast.type === 'success' ? (

@@ -2,6 +2,7 @@
 
 import { AlertCircle, Check, Copy, RotateCcw, Terminal, X } from 'lucide-react';
 import { useState } from 'react';
+import { useFormatDateTime } from '@/components/common/DateTimeProvider';
 import ModalShell from '@/components/common/ModalShell';
 import type { ScrapeLogEntry, ScrapeStatus, TimeFormat } from '@/types';
 
@@ -32,6 +33,7 @@ export default function ScrapeLogDetailModal({
   onClose,
   onLoadIntoTestScrape,
 }: ScrapeLogDetailModalProps) {
+  const formatDate = useFormatDateTime();
   const [copiedError, setCopiedError] = useState(false);
 
   if (!log) return null;
@@ -91,9 +93,7 @@ export default function ScrapeLogDetailModal({
             </div>
             <p className="text-xs text-gunmetal-muted">
               Scrape Log #{log.id} ·{' '}
-              {new Date(log.queriedAt).toLocaleString(undefined, {
-                hour12: timeFormat !== '24h',
-              })}
+              {formatDate(log.queriedAt, { timeFormat })}
             </p>
           </div>
         </div>

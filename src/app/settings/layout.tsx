@@ -4,6 +4,7 @@ import { apiKeysDb } from '@/db/apiKeys';
 import { authDb } from '@/db/auth';
 import { settingsDb } from '@/db/settings';
 import { requireServerAuth } from '@/services/auth/serverSession';
+import { getConfiguredTimezone } from '@/utils/configuredTimezone';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,8 +13,7 @@ function preloadSettingsData(sessionId: number) {
   const keys = apiKeysDb.list();
   const sessions = authDb.listSessions(sessionId);
   const passkeys = authDb.listPasskeys();
-  const timezone =
-    process.env.TZ || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  const timezone = getConfiguredTimezone();
 
   return { settings, keys, sessions, passkeys, timezone };
 }

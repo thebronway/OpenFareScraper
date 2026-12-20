@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { BookOpen, Coffee, Container, ExternalLink, FileJson, Github, Globe, HelpCircle, Loader2, RefreshCw } from 'lucide-react';
+import { useFormatDateTime } from '@/components/common/DateTimeProvider';
 import VersionPill from '@/components/common/VersionPill';
 import { UPDATES_CHANGED_EVENT } from '@/components/SystemBanners';
 import type { PublicScraperSettings } from '@/types';
@@ -21,6 +22,7 @@ export default function AppVersionSupportCard({
   onSettingsUpdated,
   onNotify,
 }: Props) {
+  const formatDate = useFormatDateTime();
   const [toggling, setToggling] = useState(false);
   const [checking, setChecking] = useState(false);
 
@@ -159,7 +161,7 @@ export default function AppVersionSupportCard({
             </span>
             <span className="text-gunmetal-muted block mt-0.5">
               {settings.lastUpdateCheckAt
-                ? `Last checked: ${new Date(settings.lastUpdateCheckAt).toLocaleString()}`
+                ? `Last checked: ${formatDate(settings.lastUpdateCheckAt)}`
                 : 'Not checked yet'}
               {settings.latestVersion ? ` · Latest on GitHub: v${settings.latestVersion}` : ''}
             </span>

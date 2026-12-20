@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { Activity, AlertTriangle, Pause, PauseCircle, Play, RotateCcw, Route } from 'lucide-react';
+import { useFormatDateTime } from '@/components/common/DateTimeProvider';
 import type { DualEngineUsageStats, PublicScraperSettings, ScraperProvider, ScraperRoutingMode, UsageQuotaStats } from '@/types';
 
 interface EngineStatusCardProps {
@@ -153,6 +154,7 @@ export function EngineStatusCard({
   browserStats,
   onSettingsUpdated,
 }: EngineStatusCardProps) {
+  const formatDate = useFormatDateTime();
   const [resettingProvider, setResettingProvider] = useState<ScraperProvider | null>(null);
   const [togglingPause, setTogglingPause] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -271,7 +273,7 @@ export function EngineStatusCard({
                   {' '}
                   Paused since{' '}
                   <span className="underline">
-                    {new Date(settings.globalPausedAt).toLocaleString()}
+                    {formatDate(settings.globalPausedAt)}
                   </span>
                   .
                 </>
@@ -296,7 +298,7 @@ export function EngineStatusCard({
                     {' '}
                     Resumes at{' '}
                     <span className="underline">
-                      {new Date(settings.googleCircuitBreakerUntil).toLocaleString()}
+                      {formatDate(settings.googleCircuitBreakerUntil)}
                     </span>
                     .
                   </>
@@ -334,7 +336,7 @@ export function EngineStatusCard({
                     {' '}
                     Resumes at{' '}
                     <span className="underline">
-                      {new Date(settings.kayakCircuitBreakerUntil).toLocaleString()}
+                      {formatDate(settings.kayakCircuitBreakerUntil)}
                     </span>
                     .
                   </>

@@ -1,9 +1,18 @@
 # OpenFareScraper Changelog
 
 *Last updated: 2026-12-20*  
-*Current Version: v0.7.10*
+*Current Version: v0.7.11*
 
 ## Changelog
+
+### Release v0.7.11
+- Fixed the page behind the setup wizard flashing. `ModalShell.tsx` now uses a solid backdrop instead of a blurred one, locks scrolling before the window first appears, and shows the backdrop on the first page load when the wizard is opened by its address.
+- The wizard now reads `?wizard=` on the first render (`useWizardUrlState.ts`), so the dashboard no longer appears before it opens.
+- While the wizard is open, the dashboard and Settings keep the settings they had when it opened, and the Navbar and banner refreshes wait (`useHeldWhileOpen.ts`, `heldEvents.ts`). The page updates once when the wizard closes.
+- Fixed the page shifting sideways when a window opens. `modalState.ts` no longer adds scrollbar padding when `scrollbar-gutter: stable` is set.
+- Removed the blur from toasts and tooltips.
+- All dates and times now use the instance's configured timezone and the 12/24-hour setting, so the server and browser show the same text (`formatDateTime.ts`, `DateTimeProvider.tsx`). The Security and Data cards now follow the 12/24-hour setting.
+- Added unit tests in `tests/ModalFlashPrevention.test.ts`.
 
 ### Release v0.7.10
 - Added `meta.warnings` to `POST /api/v1/scrape` responses. It contains `airline_prices_may_be_missing` when KAYAK searches a trip with different return airports as multi-city, which can leave out prices sold by the airline itself, and is otherwise empty. Searches and the number of KAYAK page loads are unchanged.

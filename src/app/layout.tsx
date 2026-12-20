@@ -1,10 +1,12 @@
 import type { Metadata } from 'next';
+import { DateTimeProvider } from '@/components/common/DateTimeProvider';
 import { Footer } from '@/components/Footer';
 import { Navbar } from '@/components/Navbar';
 import SystemBanners from '@/components/SystemBanners';
 import { settingsDb } from '@/db/settings';
 import { getUsageStats } from '@/scraper/rateLimiter';
 import { getServerAdminSession } from '@/services/auth/serverSession';
+import { getConfiguredTimezone } from '@/utils/configuredTimezone';
 import { buildUpdateBannerStatus } from '@/utils/updateChecker';
 import './globals.css';
 
@@ -43,6 +45,10 @@ export default function RootLayout({
   return (
     <html lang="en" className="dark">
       <body className="bg-gunmetal-canvas text-gunmetal-muted antialiased min-h-screen flex flex-col font-sans">
+        <DateTimeProvider
+          timezone={getConfiguredTimezone()}
+          initialTimeFormat={initialSettings?.timeFormat}
+        >
         <Navbar
           initialAuthenticated={initialAuthenticated}
           initialSettings={initialSettings}
@@ -53,6 +59,7 @@ export default function RootLayout({
           {children}
         </main>
         <Footer initialLatestVersion={initialUpdateStatus?.latestVersion ?? null} />
+        </DateTimeProvider>
       </body>
     </html>
   );

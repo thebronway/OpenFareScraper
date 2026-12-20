@@ -2,9 +2,11 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
+import { useSyncTimeFormat } from '@/components/common/DateTimeProvider';
 import FloatingToast from '@/components/common/FloatingToast';
 import { SETTINGS_UPDATED_EVENT } from '@/components/Navbar';
 import OnboardingModal from '@/components/onboarding/OnboardingModal';
+import { useHeldEvents, useHeldValue } from '@/hooks/useHeldWhileOpen';
 import { useToast } from '@/hooks/useToast';
 import { useWizardUrlState } from '@/hooks/useWizardUrlState';
 import type { AdminPasskeyRecord, AdminSessionRecord, ApiKeyRecord, PublicScraperSettings } from '@/types';
@@ -54,6 +56,11 @@ export default function SettingsForm({
     pauseToastTimer,
     resumeToastTimer,
   } = useToast();
+  // While the wizard is open, the tabs behind it keep the settings from before
+  // and the Navbar refresh waits, so the page behind does not redraw.
+  const tabSettings = useHeldValue(settings, showSetupWizard);
+  const dispatchHeldEvent = useHeldEvents(showSetupWizard);
+  useSyncTimeFormat(tabSettings.timeFormat);
 
   useEffect(() => {
     setActiveTab(resolvedTab);
@@ -82,9 +89,9 @@ export default function SettingsForm({
   const handleSettingsUpdated = useCallback(
     (nextSettings: PublicScraperSettings) => {
       setSettings(nextSettings);
-      window.dispatchEvent(new Event(SETTINGS_UPDATED_EVENT));
+      dispatchHeldEvent(SETTINGS_UPDATED_EVENT);
     },
-    []
+    [dispatchHeldEvent]
   );
 
   const refreshKeys = useCallback(async () => {
@@ -158,7 +165,7 @@ export default function SettingsForm({
 
         {activeTab === 'general' && (
           <GeneralTab
-            settings={settings}
+            settings={tabSettings}
             timezone={timezone}
             onSettingsUpdated={handleSettingsUpdated}
             onLaunchSetupWizard={() => openWizard('welcome')}
@@ -168,7 +175,7 @@ export default function SettingsForm({
 
         {activeTab === 'scrapers' && (
           <ScrapersTab
-            settings={settings}
+            settings={tabSettings}
             onSettingsUpdated={handleSettingsUpdated}
             onNotify={showToast}
           />
@@ -176,7 +183,7 @@ export default function SettingsForm({
 
         {activeTab === 'guardrails' && (
           <GuardrailsTab
-            settings={settings}
+            settings={tabSettings}
             onSettingsUpdated={handleSettingsUpdated}
             onNotify={showToast}
           />
@@ -184,7 +191,7 @@ export default function SettingsForm({
 
         {activeTab === 'security' && (
           <SecurityTab
-            settings={settings}
+            settings={tabSettings}
             keys={keys}
             sessions={sessions}
             passkeys={passkeys}
@@ -199,7 +206,7 @@ export default function SettingsForm({
 
         {activeTab === 'data' && (
           <DataTab
-            settings={settings}
+            settings={tabSettings}
             onImported={(updatedSettings) => {
               handleSettingsUpdated(updatedSettings);
               void refreshKeys();

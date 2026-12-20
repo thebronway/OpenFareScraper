@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { ApiUsageCard } from '@/components/ApiUsageCard';
+import { useSyncTimeFormat } from '@/components/common/DateTimeProvider';
 import { isAnyModalOpen } from '@/components/common/modalState';
 import { EngineStatusCard } from '@/components/EngineStatusCard';
 import { LiveTestScrapeCard } from '@/components/LiveTestScrapeCard';
@@ -11,6 +12,7 @@ import { SETTINGS_UPDATED_EVENT } from '@/components/Navbar';
 import OnboardingModal from '@/components/onboarding/OnboardingModal';
 import { UPDATES_CHANGED_EVENT } from '@/components/SystemBanners';
 import { ScrapeLogsCard } from '@/components/ScrapeLogsCard';
+import { useHeldEvents, useHeldValue } from '@/hooks/useHeldWhileOpen';
 import { useWizardUrlState } from '@/hooks/useWizardUrlState';
 import type { AdminPasskeyRecord, ApiKeyRecord, DualEngineUsageStats, OverallApiKeyUsage, PublicScraperSettings, ScrapeLogEntry } from '@/types';
 import { areApiKeyListsEqual, areBrowserStatsEqual, areDualEngineUsageEqual, areOverallUsageEqual, arePublicSettingsEqual, areScrapeLogsEqual } from '@/utils/telemetryDiff';
@@ -58,6 +60,11 @@ export default function DashboardClient({
   const [keys, setKeys] = useState<ApiKeyRecord[]>(initialKeys);
   const [passkeys, setPasskeys] = useState<AdminPasskeyRecord[]>(initialPasskeys);
   const [refreshing, setRefreshing] = useState(false);
+  // While the wizard is open, the cards behind it keep the settings from before
+  // and the Navbar and banner refreshes wait, so the page behind does not redraw.
+  const dashboardSettings = useHeldValue(settings, onboardingOpen);
+  const dispatchHeldEvent = useHeldEvents(onboardingOpen);
+  useSyncTimeFormat(dashboardSettings.timeFormat);
   const testScrapeRef = useRef<HTMLElement>(null);
   const [testScrapePreset, setTestScrapePreset] = useState<{
     id: number;
@@ -149,7 +156,7 @@ export default function DashboardClient({
       }
 
       if (!silent || telemetryChanged) {
-        window.dispatchEvent(new Event(UPDATES_CHANGED_EVENT));
+        dispatchHeldEvent(UPDATES_CHANGED_EVENT);
       }
     } catch {
       // Ignore transient background poll errors
@@ -158,7 +165,7 @@ export default function DashboardClient({
         setRefreshing(false);
       }
     }
-  }, []);
+  }, [dispatchHeldEvent]);
 
   useEffect(() => {
     const syncIfActive = () => {
@@ -185,9 +192,9 @@ export default function DashboardClient({
   const handleSettingsUpdated = useCallback((nextSettings: PublicScraperSettings) => {
     settingsRef.current = nextSettings;
     setSettings(nextSettings);
-    window.dispatchEvent(new Event(SETTINGS_UPDATED_EVENT));
-    window.dispatchEvent(new Event(UPDATES_CHANGED_EVENT));
-  }, []);
+    dispatchHeldEvent(SETTINGS_UPDATED_EVENT);
+    dispatchHeldEvent(UPDATES_CHANGED_EVENT);
+  }, [dispatchHeldEvent]);
 
   const refreshKeys = useCallback(async () => {
     try {
@@ -243,17 +250,17 @@ export default function DashboardClient({
       </div>
 
       <EngineStatusCard
-        settings={settings}
+        settings={dashboardSettings}
         engineUsage={{
           google: {
             ...engineUsage.google,
-            hourlyLimit: settings.googleMaxRequestsPerHour,
-            dailyLimit: settings.googleMaxRequestsPerDay,
+            hourlyLimit: dashboardSettings.googleMaxRequestsPerHour,
+            dailyLimit: dashboardSettings.googleMaxRequestsPerDay,
           },
           kayak: {
             ...engineUsage.kayak,
-            hourlyLimit: settings.kayakMaxRequestsPerHour,
-            dailyLimit: settings.kayakMaxRequestsPerDay,
+            hourlyLimit: dashboardSettings.kayakMaxRequestsPerHour,
+            dailyLimit: dashboardSettings.kayakMaxRequestsPerDay,
           },
         }}
         browserStats={browserStats}
@@ -263,7 +270,7 @@ export default function DashboardClient({
       <ApiUsageCard usage={overallUsage} />
 
       <LiveTestScrapeCard
-        globalPaused={settings.globalPaused}
+        globalPaused={dashboardSettings.globalPaused}
         onScrapeCompleted={refreshDashboardData}
         preset={testScrapePreset}
         sectionRef={testScrapeRef}
@@ -271,7 +278,7 @@ export default function DashboardClient({
 
       <ScrapeLogsCard
         logs={logs}
-        timeFormat={settings.timeFormat}
+        timeFormat={dashboardSettings.timeFormat}
         onRefresh={refreshDashboardData}
         onLoadIntoTestScrape={handleLoadLogIntoTestScrape}
       />

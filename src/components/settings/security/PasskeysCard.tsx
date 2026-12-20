@@ -3,6 +3,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { startRegistration } from '@simplewebauthn/browser';
 import { AlertTriangle, Check, Cloud, Fingerprint, Loader2, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { useFormatDateTime, type DateTimeFormatter } from '@/components/common/DateTimeProvider';
 import type { AdminPasskeyRecord } from '@/types';
 import SettingsCard from '../shared/SettingsCard';
 
@@ -14,15 +15,9 @@ interface Props {
 
 const IPV4_REGEX = /^\d{1,3}(?:\.\d{1,3}){3}$/;
 
-function formatDate(iso?: string | null): string {
+function formatDate(format: DateTimeFormatter, iso?: string | null): string {
   if (!iso) return 'Never';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return 'Unknown';
-  return d.toLocaleDateString(undefined, {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  });
+  return format(iso, { month: 'short', day: 'numeric', year: 'numeric' }, 'Unknown');
 }
 
 export default function PasskeysCard({
@@ -30,6 +25,7 @@ export default function PasskeysCard({
   onPasskeysUpdated,
   onNotify,
 }: Props) {
+  const format = useFormatDateTime();
   const [deviceName, setDeviceName] = useState('');
   const [registering, setRegistering] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
@@ -282,8 +278,8 @@ export default function PasskeysCard({
                   )}
 
                   <div className="text-[11px] text-gunmetal-muted">
-                    Added {formatDate(item.createdAt)} · Last used{' '}
-                    {formatDate(item.lastUsedAt)}
+                    Added {formatDate(format, item.createdAt)} · Last used{' '}
+                    {formatDate(format, item.lastUsedAt)}
                   </div>
                 </div>
 

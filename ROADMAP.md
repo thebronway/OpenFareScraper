@@ -1,24 +1,10 @@
 # OpenFareScraper Roadmap
 
 *Last updated: 2026-12-20*  
-*Current Version: v0.7.10*
+*Current Version: v0.7.11*
 
 ## Overview
 Tracks planned features, improvements, and technical debt for OpenFareScraper.
-
-### Release v0.7.11: Screen Flashing Across the App
-- **Dashboard Flashes Behind the Setup Wizard**
-  - *Problem:* The page behind the setup wizard visibly flashes while the wizard is open. The likely cause is the blurred backdrop in `ModalShell.tsx`, which the browser has to redraw each time the dashboard behind it updates. Saving a step updates the dashboard's settings and the page address. The dashboard can also appear briefly before the wizard opens.
-  - *Proposed Solution:*
-    1. Reproduce the flashing on the development instance and confirm the cause.
-    2. Replace the blurred backdrop with a solid dark one, as FlightSentry's `ModalShell.tsx` already does.
-    3. Stop the dashboard re-rendering while the wizard is open, and open the wizard without showing the dashboard first.
-    4. Check the wizard from both the dashboard and Settings, and the other windows that use `ModalShell`, on desktop and mobile.
-- **Check the Rest of the App for Flashing**
-  - *Problem:* Other parts of the app may flash or jump for similar reasons. Toasts and tooltips also use blur, windows lock page scrolling slightly after they appear, and dates and times may be formatted differently by the server and the browser.
-  - *Proposed Solution:*
-    1. Check every page, window, toast and tooltip on desktop and mobile, including first load, background refreshes and saving settings.
-    2. Fix each confirmed cause, including the scroll lock timing that FlightSentry's `ModalShell.tsx` already handles.
 
 ### Release v0.7.12: Live Search Progress & Cancelling
 - **Apps Cannot See What a Search Is Doing**

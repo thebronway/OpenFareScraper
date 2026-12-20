@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Activity, AlertTriangle, ArrowUpCircle, BookOpen, Clock, Container, Database, ExternalLink, Info, KeyRound, X } from 'lucide-react';
+import { useFormatDateTime } from '@/components/common/DateTimeProvider';
 import { isAnyModalOpen } from '@/components/common/modalState';
 import type { UpdateBannerStatus } from '@/types';
 import { getVersionUpdateSeverity } from '@/utils/semver';
@@ -74,6 +75,7 @@ interface SystemBannersProps {
 }
 
 export default function SystemBanners({ initialStatus = null }: SystemBannersProps) {
+  const formatDate = useFormatDateTime();
   const pathname = usePathname();
   const isLoginPage = pathname === '/login';
   const [status, setStatus] = useState<UpdateBannerStatus | null>(initialStatus);
@@ -300,9 +302,7 @@ export default function SystemBanners({ initialStatus = null }: SystemBannersPro
                 {item.circuitBreakerActive && item.retryAfter && (
                   <p className="text-[11px] font-mono text-amber-200/90 break-words">
                     Cooldown active until{' '}
-                    <span suppressHydrationWarning>
-                      {new Date(item.retryAfter).toLocaleString()}
-                    </span>
+                    <span>{formatDate(item.retryAfter)}</span>
                     .
                   </p>
                 )}

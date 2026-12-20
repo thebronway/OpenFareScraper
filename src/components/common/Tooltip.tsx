@@ -100,7 +100,7 @@ export default function Tooltip({
             className="w-1.5 h-1.5 bg-gunmetal-card border-l border-t border-slate-600 -mb-1 flex-shrink-0"
           />
         )}
-        <div className="w-max max-w-[240px] sm:max-w-[270px] bg-gunmetal-card/95 text-slate-100 text-[11px] font-sans font-semibold leading-snug text-center px-2.5 py-1.5 rounded shadow-2xl border border-slate-600 whitespace-normal break-words backdrop-blur-sm">
+        <div className="w-max max-w-[240px] sm:max-w-[270px] bg-gunmetal-card text-slate-100 text-[11px] font-sans font-semibold leading-snug text-center px-2.5 py-1.5 rounded shadow-2xl border border-slate-600 whitespace-normal break-words">
           {content}
         </div>
         {effectivePosition === 'top' && (

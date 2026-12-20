@@ -35,7 +35,7 @@ export default function ScrapeProgressToast({
       className="fixed bottom-4 left-4 right-4 sm:left-auto sm:bottom-5 sm:right-5 z-[70]"
     >
       <div
-        className={`flex items-start gap-3 px-4 py-3 rounded-xl border shadow-2xl shadow-black/80 backdrop-blur-md bg-gunmetal-card/95 text-slate-100 max-w-full sm:max-w-md ${borderStyle}`}
+        className={`flex items-start gap-3 px-4 py-3 rounded-xl border shadow-2xl shadow-black/80 bg-gunmetal-card text-slate-100 max-w-full sm:max-w-md ${borderStyle}`}
       >
         {state.phase === 'running' ? (
           <Loader2 className="w-5 h-5 text-sky-400 animate-spin flex-shrink-0 mt-0.5" />
