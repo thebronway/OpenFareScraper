@@ -1,8 +1,10 @@
 import { db } from './index';
 import { authDb } from './auth';
+import { connectionCooldownsDb } from './connectionCooldowns';
+import { connectionsDb } from './connections';
+import { buildConnectionsStatus } from '@/services/connections/connectionStatus';
 import { releaseSyncDb } from './releaseSync';
-import { decryptIfEncrypted, encryptIfPlaintext, resetEncryptionKeyMismatchFlag } from '@/services/crypto';
-import type { PublicScraperSettings, ScraperRoutingMode, ScraperSettings, TimeFormat } from '@/types';
+import type { ConnectionMode, PublicScraperSettings, ScraperRoutingMode, ScraperSettings, TimeFormat } from '@/types';
 
 export interface UpdateGuardrailsInput {
   googleMinJitterMs: number;
@@ -22,19 +24,6 @@ export interface UpdateGuardrailsInput {
   kayakMaxRequestsPerHour?: number;
   kayakMaxRequestsPerDay?: number;
   kayakCooldownMinutes?: number;
-  proxyUrl?: string | null;
-}
-
-function maskProxyUrl(raw: string | null): string | null {
-  if (!raw) return null;
-  try {
-    const parsed = new URL(raw);
-    const authPart = parsed.username ? '****:****@' : '';
-    const portPart = parsed.port ? `:${parsed.port}` : '';
-    return `${parsed.protocol}//${authPart}${parsed.hostname}${portPart}`;
-  } catch {
-    return '****';
-  }
 }
 
 export const settingsDb = {
@@ -43,7 +32,6 @@ export const settingsDb = {
       .prepare('SELECT * FROM settings WHERE id = 1')
       .get() as ScraperSettings;
 
-    const decryptedProxyUrl = decryptIfEncrypted(row.proxyUrl);
     let googleCircuitBreakerUntil = row.googleCircuitBreakerUntil;
     let googleCircuitBreakerReason = row.googleCircuitBreakerReason;
     let kayakCircuitBreakerUntil = row.kayakCircuitBreakerUntil;
@@ -69,7 +57,8 @@ export const settingsDb = {
 
     return {
       ...row,
-      proxyUrl: decryptedProxyUrl,
+      connectionMode:
+        row.connectionMode === 'always_proxy' ? 'always_proxy' : 'proxy_when_blocked',
       googleCircuitBreakerUntil,
       googleCircuitBreakerReason,
       kayakCircuitBreakerUntil,
@@ -127,8 +116,13 @@ export const settingsDb = {
         : null,
       globalPaused: Boolean(s.globalPaused),
       globalPausedAt: s.globalPaused ? s.globalPausedAt : null,
-      hasProxy: Boolean(s.proxyUrl),
-      maskedProxyUrl: maskProxyUrl(s.proxyUrl),
+      connectionMode: s.connectionMode,
+      connections: connectionsDb.listPublic(),
+      connectionStatus: buildConnectionsStatus(
+        s.connectionMode,
+        connectionsDb.list(),
+        connectionCooldownsDb.listActive()
+      ),
       updateCheckEnabled: Boolean(s.githubSyncEnabled),
       onboardingCompleted: Boolean(s.onboardingCompleted),
       timeFormat: s.timeFormat === '24h' ? '24h' : '12h',
@@ -140,14 +134,6 @@ export const settingsDb = {
 
   updateGuardrails(input: UpdateGuardrailsInput): ScraperSettings {
     const current = this.get();
-    const nextProxy =
-      input.proxyUrl === undefined
-        ? current.proxyUrl
-        : input.proxyUrl === ''
-          ? null
-          : input.proxyUrl;
-    const encryptedProxy = encryptIfPlaintext(nextProxy);
-
     const now = new Date().toISOString();
     db.prepare(
       `UPDATE settings
@@ -168,7 +154,6 @@ export const settingsDb = {
            kayakMaxRequestsPerHour = ?,
            kayakMaxRequestsPerDay = ?,
            kayakCooldownMinutes = ?,
-           proxyUrl = ?,
            updatedAt = ?
        WHERE id = 1`
     ).run(
@@ -201,13 +186,8 @@ export const settingsDb = {
       input.kayakMaxRequestsPerHour ?? current.kayakMaxRequestsPerHour,
       input.kayakMaxRequestsPerDay ?? current.kayakMaxRequestsPerDay,
       input.kayakCooldownMinutes ?? current.kayakCooldownMinutes,
-      encryptedProxy,
       now
     );
-
-    if (input.proxyUrl !== undefined) {
-      resetEncryptionKeyMismatchFlag();
-    }
 
     return this.get();
   },
@@ -311,6 +291,17 @@ export const settingsDb = {
        SET onboardingCompleted = ?, updatedAt = ?
        WHERE id = 1`
     ).run(completed ? 1 : 0, now);
+
+    return this.getPublic();
+  },
+
+  setConnectionMode(connectionMode: ConnectionMode): PublicScraperSettings {
+    const now = new Date().toISOString();
+    db.prepare(
+      `UPDATE settings
+       SET connectionMode = ?, updatedAt = ?
+       WHERE id = 1`
+    ).run(connectionMode, now);
 
     return this.getPublic();
   },

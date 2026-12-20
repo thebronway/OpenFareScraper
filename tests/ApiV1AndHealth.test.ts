@@ -10,6 +10,7 @@ import packageInfo from '../package.json';
 import { db } from '@/db';
 import { apiKeysDb } from '@/db/apiKeys';
 import { authDb } from '@/db/auth';
+import { connectionsDb } from '@/db/connections';
 import { logsDb } from '@/db/logs';
 import { settingsDb } from '@/db/settings';
 import { resetEncryptionKeyMismatchFlag } from '@/services/crypto';
@@ -382,36 +383,32 @@ describe('v0.7.3 Admin Banner Engine Degradation Notice', () => {
 
 describe('v0.7.5 Admin Banner Encryption Key Mismatch Notice', () => {
   afterEach(() => {
-    db.prepare('UPDATE settings SET proxyUrl = NULL WHERE id = 1').run();
+    db.prepare('DELETE FROM connections').run();
     resetEncryptionKeyMismatchFlag();
   });
 
-  it('surfaces encryptionKeyMismatch when stored proxyUrl fails decryption and clears after proxy recovery', () => {
+  it('surfaces encryptionKeyMismatch when a saved proxy fails decryption and clears after the proxy is removed', () => {
     resetEncryptionKeyMismatchFlag();
     expect(buildUpdateBannerStatus().encryptionKeyMismatch).toBe(false);
 
     // Store a valid-format AES-256-GCM ciphertext encrypted with a different key
     const mismatchedCiphertext =
       'v1:0123456789abcdef01234567:0123456789abcdef0123456789abcdef:deadbeefcafebabe';
-    db.prepare('UPDATE settings SET proxyUrl = ? WHERE id = 1').run(
-      mismatchedCiphertext
-    );
+    const now = new Date().toISOString();
+    const inserted = db
+      .prepare(
+        `INSERT INTO connections (kind, name, proxyUrl, enabled, position, createdAt, updatedAt)
+         VALUES ('proxy', 'Proxy 1', ?, 1, 0, ?, ?)`
+      )
+      .run(mismatchedCiphertext, now, now);
 
+    // Reading the list tries to decrypt the address, which flags the mismatch
+    const [listed] = settingsDb.getPublic().connections;
+    expect(listed.unreadable).toBe(true);
     expect(buildUpdateBannerStatus().encryptionKeyMismatch).toBe(true);
 
-    // Clearing or replacing proxyUrl via settingsDb.updateGuardrails resets the mismatch flag
-    const current = settingsDb.get();
-    settingsDb.updateGuardrails({
-      googleMinJitterMs: current.googleMinJitterMs,
-      googleMaxJitterMs: current.googleMaxJitterMs,
-      googleSettleDelayMs: current.googleSettleDelayMs,
-      googleMaxRequestsPerHour: current.googleMaxRequestsPerHour,
-      googleMaxRequestsPerDay: current.googleMaxRequestsPerDay,
-      googleCooldownMinutes: current.googleCooldownMinutes,
-      browserRecycleScrapes: current.browserRecycleScrapes,
-      proxyUrl: '',
-    });
-
+    // Removing (or replacing) the proxy resets the mismatch flag
+    connectionsDb.remove(Number(inserted.lastInsertRowid));
     expect(buildUpdateBannerStatus().encryptionKeyMismatch).toBe(false);
   });
 });

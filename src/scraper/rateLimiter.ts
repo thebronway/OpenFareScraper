@@ -1,7 +1,11 @@
 import type { Page } from 'playwright';
 import { logsDb } from '@/db/logs';
+import { connectionCooldownsDb } from '@/db/connectionCooldowns';
+import { connectionsDb } from '@/db/connections';
 import { getMigrationFailure } from '@/db/migration/state';
 import { settingsDb } from '@/db/settings';
+import { reportConnectionBlocked } from '@/services/connections/connectionRests';
+import { selectConnectionForEngine } from '@/services/connections/connectionSelection';
 import type { ScraperProvider, UsageQuotaStats } from '@/types';
 
 export const ENGINE_DEGRADATION_ERROR_THRESHOLD = 3;
@@ -88,6 +92,23 @@ export function checkPreScrapeAllowance(
     }
   }
 
+  const selection = selectConnectionForEngine(
+    settings.connectionMode,
+    connectionsDb.list(),
+    provider,
+    connectionCooldownsDb.listActive()
+  );
+  if (!selection.ok) {
+    // No proxy to use in Always mode stops searches; every connection resting is a cooldown
+    return {
+      allowed: false,
+      paused: selection.kind === 'no_proxy',
+      reason: selection.reason,
+      retryAfter: selection.retryAfter,
+      usage,
+    };
+  }
+
   if (usage.hourlyUsed >= usage.hourlyLimit) {
     const retryAfter = new Date(Date.now() + 15 * 60 * 1000).toISOString();
     return {
@@ -126,20 +147,20 @@ export async function inspectForGoogleUpstreamBlock(
 ): Promise<{ blocked: boolean; reason: string | null; retryAfter: string | null }> {
   if (httpStatus === 429 || httpStatus === 403) {
     const reason = `Google Flights returned HTTP ${httpStatus}.`;
-    const retryAfter = settingsDb.tripGoogleCircuitBreaker(reason);
+    const retryAfter = reportConnectionBlocked('google', reason);
     return { blocked: true, reason, retryAfter };
   }
 
   const currentUrl = page.url().toLowerCase();
   if (currentUrl.includes('/sorry/index')) {
     const reason = 'Google automated traffic sorry page (/sorry/index) triggered.';
-    const retryAfter = settingsDb.tripGoogleCircuitBreaker(reason);
+    const retryAfter = reportConnectionBlocked('google', reason);
     return { blocked: true, reason, retryAfter };
   }
 
   if (currentUrl.includes('consent.google.com')) {
     const reason = 'Navigation remained blocked on consent.google.com interstitial.';
-    const retryAfter = settingsDb.tripGoogleCircuitBreaker(reason);
+    const retryAfter = reportConnectionBlocked('google', reason);
     return { blocked: true, reason, retryAfter };
   }
 
@@ -152,7 +173,7 @@ export async function inspectForGoogleUpstreamBlock(
       lowerHtml.includes('systems have detected unusual traffic')
     ) {
       const reason = 'Google detected unusual traffic from this egress IP.';
-      const retryAfter = settingsDb.tripGoogleCircuitBreaker(reason);
+      const retryAfter = reportConnectionBlocked('google', reason);
       return { blocked: true, reason, retryAfter };
     }
 
@@ -163,7 +184,7 @@ export async function inspectForGoogleUpstreamBlock(
 
     if (hasRecaptcha > 0) {
       const reason = 'Google served a reCAPTCHA challenge with no flight payload.';
-      const retryAfter = settingsDb.tripGoogleCircuitBreaker(reason);
+      const retryAfter = reportConnectionBlocked('google', reason);
       return { blocked: true, reason, retryAfter };
     }
   }
@@ -178,7 +199,7 @@ export async function inspectForKayakUpstreamBlock(
 ): Promise<{ blocked: boolean; reason: string | null; retryAfter: string | null }> {
   if (httpStatus === 429 || httpStatus === 403) {
     const reason = `KAYAK returned HTTP ${httpStatus}.`;
-    const retryAfter = settingsDb.tripKayakCircuitBreaker(reason);
+    const retryAfter = reportConnectionBlocked('kayak', reason);
     return { blocked: true, reason, retryAfter };
   }
 
@@ -193,7 +214,7 @@ export async function inspectForKayakUpstreamBlock(
     title.includes('security check')
   ) {
     const reason = `KAYAK anti-bot challenge triggered (${currentUrl || title}).`;
-    const retryAfter = settingsDb.tripKayakCircuitBreaker(reason);
+    const retryAfter = reportConnectionBlocked('kayak', reason);
     return { blocked: true, reason, retryAfter };
   }
 
@@ -211,7 +232,7 @@ export async function inspectForKayakUpstreamBlock(
       bodySnippet.includes('px-captcha')
     ) {
       const reason = 'KAYAK Akamai/PerimeterX human verification challenge triggered.';
-      const retryAfter = settingsDb.tripKayakCircuitBreaker(reason);
+      const retryAfter = reportConnectionBlocked('kayak', reason);
       return { blocked: true, reason, retryAfter };
     }
   }

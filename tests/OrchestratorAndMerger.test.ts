@@ -30,7 +30,7 @@ function makeSettings(overrides: Partial<ScraperSettings> = {}): ScraperSettings
     kayakCircuitBreakerReason: null,
     globalPaused: 0,
     globalPausedAt: null,
-    proxyUrl: null,
+    connectionMode: 'proxy_when_blocked',
     githubSyncEnabled: 1,
     onboardingCompleted: 1,
     timeFormat: '12h',
@@ -256,6 +256,44 @@ describe('v0.6.4 Multi-Provider Orchestrator (Failback & Both Mode)', () => {
     reason: null,
     retryAfter: null,
     usage: { hourlyUsed: 0, hourlyLimit: 20, dailyUsed: 0, dailyLimit: 150 },
+  });
+
+  it('v0.7.13 reports in meta.connections the connection each engine used, including a switch', async () => {
+    const googleBlocked = makeExecResult('google', [], {
+      status: 'RateLimited',
+      errorMessage: 'Google Flights returned HTTP 429.',
+    }, 429);
+    googleBlocked.response.meta.connections = [
+      { engine: 'google', connection: 'Proxy 1', switchedFrom: 'Direct', switchReason: 'Google Flights returned HTTP 429.' },
+    ];
+    const kayakOk = makeExecResult('kayak', [makeItinerary({ provider: 'kayak', price: 240 })]);
+    kayakOk.response.meta.connections = [
+      { engine: 'kayak', connection: 'Direct', switchedFrom: null, switchReason: null },
+    ];
+
+    const res = await executeOrchestratedScrape(baseReq, null, {
+      getSettings: () => makeSettings(),
+      checkAllowance: () => healthyAllowance(),
+      runGoogle: vi.fn().mockResolvedValue(googleBlocked),
+      runKayak: vi.fn().mockResolvedValue(kayakOk),
+      enqueue: async (task) => task(),
+      sleep: async () => {},
+    });
+
+    expect(res.response.meta.provider).toBe('kayak');
+    expect(res.response.meta.connections).toEqual([
+      { engine: 'google', connection: 'Proxy 1', switchedFrom: 'Direct', switchReason: 'Google Flights returned HTTP 429.' },
+      { engine: 'kayak', connection: 'Direct', switchedFrom: null, switchReason: null },
+    ]);
+
+    // No engine ran: the list is empty
+    const blocked = await executeOrchestratedScrape(baseReq, null, {
+      getSettings: () => makeSettings(),
+      checkAllowance: () => ({ ...healthyAllowance(), allowed: false, paused: true, reason: 'Paused' }),
+      enqueue: async (task) => task(),
+      sleep: async () => {},
+    });
+    expect(blocked.response.meta.connections).toEqual([]);
   });
 
   it('fails back to KAYAK immediately when Google is in circuit-breaker cooldown', async () => {

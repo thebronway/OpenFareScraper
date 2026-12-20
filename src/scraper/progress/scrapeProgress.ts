@@ -9,8 +9,11 @@ export type ScrapeWaitReason = 'pacing' | 'between_dates' | 'retry' | 'return_se
 export type ScrapeProgressEvent =
   /** Waiting in the serial queue. position 1 = next to run. */
   | { type: 'queued'; position: number }
-  /** An engine started. totalSteps = days for Google, date plans (page loads) for KAYAK. */
-  | { type: 'engine_started'; engine: ScraperProvider; totalSteps: number }
+  /**
+   * An engine started. totalSteps = days for Google, date plans (page loads) for KAYAK.
+   * connection names the connection in use, e.g. "Direct" or a proxy name.
+   */
+  | { type: 'engine_started'; engine: ScraperProvider; totalSteps: number; connection?: string }
   /** A step started: one day for Google, or one KAYAK page covering several days. */
   | { type: 'step'; engine: ScraperProvider; step: number; totalSteps: number; dates: string[] }
   /** A wait between searches. */
@@ -25,7 +28,15 @@ export type ScrapeProgressEvent =
       itineraries: RouteItinerary[];
     }
   /** Google could not be used, so the search continues on KAYAK. */
-  | { type: 'engine_switch'; from: ScraperProvider; to: ScraperProvider; reasons: string[] };
+  | { type: 'engine_switch'; from: ScraperProvider; to: ScraperProvider; reasons: string[] }
+  /** The connection was blocked or offline, so the engine retries once on the next connection. */
+  | {
+      type: 'connection_switch';
+      engine: ScraperProvider;
+      fromConnection: string;
+      toConnection: string;
+      detail: string;
+    };
 
 export type ScrapeProgressListener = (event: ScrapeProgressEvent) => void;
 

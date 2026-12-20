@@ -24,11 +24,32 @@ CREATE TABLE IF NOT EXISTS settings (
     kayakCircuitBreakerReason TEXT,
     globalPaused INTEGER NOT NULL DEFAULT 0 CHECK (globalPaused IN (0, 1)),
     globalPausedAt TEXT,
-    proxyUrl TEXT,
+    connectionMode TEXT NOT NULL DEFAULT 'proxy_when_blocked' CHECK (connectionMode IN ('always_proxy', 'proxy_when_blocked')),
     githubSyncEnabled INTEGER NOT NULL DEFAULT 1 CHECK (githubSyncEnabled IN (0, 1)),
     onboardingCompleted INTEGER NOT NULL DEFAULT 0 CHECK (onboardingCompleted IN (0, 1)),
     timeFormat TEXT NOT NULL DEFAULT '12h' CHECK (timeFormat IN ('12h', '24h')),
     updatedAt TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS connections (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT NOT NULL DEFAULT 'proxy' CHECK (kind IN ('proxy')),
+    name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 40),
+    proxyUrl TEXT NOT NULL,
+    enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+    position INTEGER NOT NULL CHECK (position >= 0),
+    createdAt TEXT NOT NULL,
+    updatedAt TEXT NOT NULL
+);
+
+-- Rests after a block (scope = engine) or an offline connection (scope = offline). connectionId 0 is Direct.
+CREATE TABLE IF NOT EXISTS connection_cooldowns (
+    connectionId INTEGER NOT NULL CHECK (connectionId >= 0),
+    scope TEXT NOT NULL CHECK (scope IN ('google', 'kayak', 'offline')),
+    until TEXT NOT NULL,
+    reason TEXT,
+    createdAt TEXT NOT NULL,
+    PRIMARY KEY (connectionId, scope)
 );
 
 CREATE TABLE IF NOT EXISTS auth_config (
@@ -123,10 +144,12 @@ CREATE TABLE IF NOT EXISTS scrape_logs (
     errorMessage TEXT,
     durationMs INTEGER NOT NULL CHECK (durationMs >= 0),
     pageLoads INTEGER CHECK (pageLoads IS NULL OR pageLoads >= 0),
+    connectionName TEXT,
     queriedAt TEXT NOT NULL,
     FOREIGN KEY (apiKeyId) REFERENCES api_keys(id) ON DELETE SET NULL
 );
 
+CREATE INDEX IF NOT EXISTS idx_connections_position ON connections(position, id);
 CREATE INDEX IF NOT EXISTS idx_scrape_logs_queried_id ON scrape_logs(queriedAt DESC, id DESC);
 CREATE INDEX IF NOT EXISTS idx_scrape_logs_api_key_queried_at ON scrape_logs(apiKeyId, queriedAt DESC);
 CREATE INDEX IF NOT EXISTS idx_scrape_logs_provider_queried ON scrape_logs(provider, queriedAt DESC);

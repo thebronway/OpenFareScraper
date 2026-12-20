@@ -137,13 +137,13 @@ export default function OnboardingStepperHeader({
             style={
               {
                 '--bar-fallback': `${((stepIndex + 1) / ONBOARDING_STEPS.length) * 100}%`,
-                '--bar-grid': `calc(((100% - 1.875rem) / 6) * ${stepIndex + 1} + ${stepIndex * 0.375}rem)`,
+                '--bar-grid': `calc(((100% - ${(ONBOARDING_STEPS.length - 1) * 0.375}rem) / ${ONBOARDING_STEPS.length}) * ${stepIndex + 1} + ${stepIndex * 0.375}rem)`,
               } as CSSProperties
             }
           />
         </div>
 
-        <div className="flex flex-nowrap overflow-x-auto lg:grid lg:grid-cols-6 lg:overflow-visible gap-1.5 pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <div className="flex flex-nowrap overflow-x-auto lg:grid lg:grid-cols-7 lg:overflow-visible gap-1.5 pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {ONBOARDING_STEPS.map((s, idx) => {
             const isActive = idx === stepIndex;
             const isVisited = idx < stepIndex;

@@ -1,7 +1,6 @@
 'use client';
 
 import { RefreshCw } from 'lucide-react';
-import OutboundProxyCard from '@/components/settings/general/OutboundProxyCard';
 import SystemTimezoneCard from '@/components/settings/general/SystemTimezoneCard';
 import SettingsCard from '@/components/settings/shared/SettingsCard';
 import type { PublicScraperSettings } from '@/types';
@@ -10,16 +9,12 @@ interface Props {
   settings: PublicScraperSettings;
   timezone: string;
   onChange: (updated: PublicScraperSettings) => void;
-  onSettingsSynced: (updated: PublicScraperSettings) => void;
-  onNotify: (message: string, type?: 'success' | 'error') => void;
 }
 
 export default function GeneralStep({
   settings,
   timezone,
   onChange,
-  onSettingsSynced,
-  onNotify,
 }: Props) {
   return (
     <div className="space-y-5">
@@ -70,12 +65,6 @@ export default function GeneralStep({
           </span>
         </label>
       </SettingsCard>
-
-      <OutboundProxyCard
-        settings={settings}
-        onSettingsUpdated={onSettingsSynced}
-        onNotify={onNotify}
-      />
     </div>
   );
 }

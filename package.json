@@ -1,6 +1,6 @@
 {
   "name": "openfarescraper",
-  "version": "0.7.12",
+  "version": "0.7.13",
   "private": true,
   "scripts": {
     "dev": "next dev -p 4001",
@@ -20,6 +20,7 @@
     "lucide-react": "^0.454.0",
     "next": "^14.2.25",
     "playwright": "^1.65.0",
+    "proxy-chain": "^3.0.4",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "zod": "^3.23.8"

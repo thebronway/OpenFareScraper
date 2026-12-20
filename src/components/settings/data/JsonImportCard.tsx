@@ -52,8 +52,8 @@ function getOverwriteImpactLabels(
     }
   }
 
-  if (preview.hasSecrets && currentSettings.hasProxy) {
-    impacted.push('configured outbound proxy');
+  if (preview.hasSecrets && currentSettings.connections.length > 0) {
+    impacted.push('saved proxy connections');
   }
 
   return impacted;

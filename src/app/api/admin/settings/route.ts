@@ -1,8 +1,10 @@
 import { NextRequest } from 'next/server';
 import { authDb } from '@/db/auth';
+import { connectionsDb } from '@/db/connections';
 import { settingsDb } from '@/db/settings';
 import { getBrowserSessionStats } from '@/scraper/browserManager';
 import { noStoreJson, requireAdminAuth } from '@/services/auth/apiGuard';
+import { checkAlwaysModeRule } from '@/services/connections/connectionSelection';
 import { checkLoginRateLimit, clearLoginFailures, getClientIp, hashPassword, recordFailedLogin, verifyPassword } from '@/utils/auth';
 import { updateSettingsSchema } from '@/utils/validation';
 
@@ -100,6 +102,14 @@ export async function PUT(req: NextRequest) {
     settingsDb.setTimeFormat(data.timeFormat);
   }
 
+  if (data.connectionMode !== undefined) {
+    const ruleError = checkAlwaysModeRule(data.connectionMode, connectionsDb.list());
+    if (ruleError) {
+      return noStoreJson({ error: ruleError }, { status: 400 });
+    }
+    settingsDb.setConnectionMode(data.connectionMode);
+  }
+
   const resolvedGoogleMinJitter =
     data.googleMinJitterMs ?? current.googleMinJitterMs;
   const resolvedGoogleMaxJitter =
@@ -175,7 +185,6 @@ export async function PUT(req: NextRequest) {
     kayakMaxRequestsPerDay: resolvedKayakDaily,
     kayakCooldownMinutes:
       data.kayakCooldownMinutes ?? current.kayakCooldownMinutes,
-    proxyUrl: data.proxyUrl,
   });
 
   return noStoreJson({

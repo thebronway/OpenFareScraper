@@ -4,7 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { Activity, AlertTriangle, Pause, PauseCircle, Play, RotateCcw, Route } from 'lucide-react';
 import { useFormatDateTime } from '@/components/common/DateTimeProvider';
-import type { DualEngineUsageStats, PublicScraperSettings, ScraperProvider, ScraperRoutingMode, UsageQuotaStats } from '@/types';
+import type { DualEngineUsageStats, EngineConnectionStatus, PublicScraperSettings, ScraperProvider, ScraperRoutingMode, UsageQuotaStats } from '@/types';
 
 interface EngineStatusCardProps {
   settings: PublicScraperSettings;
@@ -39,15 +39,21 @@ function EngineQuotaPanel({
   label,
   badgeClass,
   paused,
-  circuitActive,
+  circuitActive: engineCircuitActive,
   usage,
+  connection,
 }: {
   label: string;
   badgeClass: string;
   paused: boolean;
   circuitActive: boolean;
   usage: UsageQuotaStats;
+  connection: EngineConnectionStatus;
 }) {
+  const formatDate = useFormatDateTime();
+  // Every connection resting is shown as a cooldown, and no usable proxy as paused
+  const circuitActive = engineCircuitActive || connection.state === 'all_resting';
+  paused = paused || connection.state === 'no_proxy';
   const hourlyPct = Math.min(
     100,
     Math.round((usage.hourlyUsed / Math.max(1, usage.hourlyLimit)) * 100)
@@ -111,6 +117,14 @@ function EngineQuotaPanel({
         </span>
       </div>
 
+      {connection.reason && (connection.usingBackup || connection.state !== 'ready') && (
+        <p className="text-xs text-gunmetal-muted leading-relaxed">
+          {connection.usingBackup && <>Using backup {connection.connection}. </>}
+          {connection.reason}
+          {connection.retryAfter && <> Ready again at {formatDate(connection.retryAfter)}.</>}
+        </p>
+      )}
+
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div>
           <div className="flex items-center justify-between text-xs">
@@ -145,6 +159,40 @@ function EngineQuotaPanel({
         </div>
       </div>
     </div>
+  );
+}
+
+function connectionLabel(status: EngineConnectionStatus): string {
+  if (!status.connection) return 'None available';
+  return status.usingBackup ? `${status.connection} (backup)` : status.connection;
+}
+
+/** The connection each engine's next search uses, linking to Settings → Connections. */
+function ConnectionBadge({
+  google,
+  kayak,
+}: {
+  google: EngineConnectionStatus;
+  kayak: EngineConnectionStatus;
+}) {
+  const googleLabel = connectionLabel(google);
+  const kayakLabel = connectionLabel(kayak);
+  const problem = google.state !== 'ready' || kayak.state !== 'ready';
+  const backup = google.usingBackup || kayak.usingBackup;
+  return (
+    <Link
+      href="/settings/connections"
+      title="Manage connections in Settings → Connections"
+      className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium border transition-colors hover:text-white ${
+        problem || backup
+          ? 'bg-amber-500/10 border-amber-500/30 text-amber-300'
+          : 'bg-sky-500/10 border-sky-500/30 text-sky-300'
+      }`}
+    >
+      {googleLabel === kayakLabel
+        ? `Connection: ${googleLabel}`
+        : `Google: ${googleLabel} · KAYAK: ${kayakLabel}`}
+    </Link>
   );
 }
 
@@ -385,11 +433,10 @@ export function EngineStatusCard({
           </span>
         </div>
 
-        {settings.hasProxy && (
-          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-sky-500/10 border border-sky-500/30 text-sky-300">
-            Proxy On
-          </span>
-        )}
+        <ConnectionBadge
+          google={settings.connectionStatus.google}
+          kayak={settings.connectionStatus.kayak}
+        />
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -399,6 +446,7 @@ export function EngineStatusCard({
           paused={settings.globalPaused}
           circuitActive={settings.googleCircuitBreakerActive}
           usage={engineUsage.google}
+          connection={settings.connectionStatus.google}
         />
 
         <EngineQuotaPanel
@@ -407,6 +455,7 @@ export function EngineStatusCard({
           paused={settings.globalPaused}
           circuitActive={kayakCircuitActive}
           usage={engineUsage.kayak}
+          connection={settings.connectionStatus.kayak}
         />
       </div>
     </section>

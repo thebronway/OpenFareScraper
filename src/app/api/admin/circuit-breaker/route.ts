@@ -1,5 +1,6 @@
 import { NextRequest } from 'next/server';
 import { z } from 'zod';
+import { connectionCooldownsDb } from '@/db/connectionCooldowns';
 import { settingsDb } from '@/db/settings';
 import { noStoreJson, requireAdminAuth } from '@/services/auth/apiGuard';
 
@@ -37,11 +38,14 @@ export async function POST(req: NextRequest) {
     target = parsed.data.provider;
   }
 
+  // Ending a cooldown early also ends the engine's block rests on every connection
   if (target === 'google' || target === 'all') {
     settingsDb.resetGoogleCircuitBreaker();
+    connectionCooldownsDb.clearEngine('google');
   }
   if (target === 'kayak' || target === 'all') {
     settingsDb.resetKayakCircuitBreaker();
+    connectionCooldownsDb.clearEngine('kayak');
   }
 
   return noStoreJson({

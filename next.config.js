@@ -7,6 +7,8 @@ const nextConfig = {
   },
   experimental: {
     instrumentationHook: true,
+    // Always fetch fresh page data on navigation, so saved settings show up when returning to a page
+    staleTimes: { dynamic: 0 },
     serverComponentsExternalPackages: ['better-sqlite3', 'playwright'],
   },
   async headers() {

@@ -57,7 +57,7 @@ export default function WelcomeStep() {
       </div>
 
       <div className="p-3.5 rounded-lg bg-gunmetal-canvas/40 border border-gunmetal-border text-xs text-slate-300 leading-relaxed">
-        Click <strong className="text-slate-100">Start Guided Setup</strong> below to restore an existing backup or walk through timezone, proxy, guardrails, and FlightSentry API key setup.
+        Click <strong className="text-slate-100">Start Guided Setup</strong> below to restore an existing backup or walk through timezone, connections, guardrails, and FlightSentry API key setup.
       </div>
     </div>
   );

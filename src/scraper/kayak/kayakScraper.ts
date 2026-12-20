@@ -4,6 +4,7 @@ import { isMigrationFailed } from '@/db/migration/state';
 import { settingsDb } from '@/db/settings';
 import type { RouteItinerary, ScrapeDegradedFilter, ScrapeExecutionResult, ScrapeRequest, ScrapeResponse } from '@/types';
 import { formatRouteLabel } from '@/utils/tripAirports';
+import { currentConnection } from '@/services/connections/connectionContext';
 import { openIsolatedKayakPage, recordBrowserScrape } from '../browserManager';
 import { buildCancelledResult } from '../cancellation/cancelledResult';
 import { abortableSleep, isScrapeCancelled, type ScrapeRunControl, throwIfCancelled } from '../cancellation/scrapeAbort';
@@ -350,7 +351,12 @@ export async function runKayakScrape(
   try {
     // One KAYAK page covers every day in a date plan, so steps are page loads, not days
     const totalSteps = datePlans.length;
-    emitProgress(onProgress, { type: 'engine_started', engine: 'kayak', totalSteps });
+    emitProgress(onProgress, {
+      type: 'engine_started',
+      engine: 'kayak',
+      totalSteps,
+      connection: currentConnection()?.name,
+    });
 
     for (let i = 0; i < datePlans.length; i++) {
       // Safe stopping point: no page is loading between date plans

@@ -1,10 +1,11 @@
 import { logsDb } from '@/db/logs';
 import { isMigrationFailed } from '@/db/migration/state';
 import { settingsDb } from '@/db/settings';
-import type { ScrapeDegradedFilter, ScrapeExecutionResult, ScrapeRequest, ScrapeResponse, ScraperProvider, ScraperSettings } from '@/types';
+import type { ScrapeConnectionUse, ScrapeDegradedFilter, ScrapeExecutionResult, ScrapeRequest, ScrapeResponse, ScraperProvider, ScraperSettings } from '@/types';
 import { supportsGoogleBasicEconomyExclusion } from '@/utils/northAmericaAirports';
 import { formatRouteLabel, resolveReturnAirports } from '@/utils/tripAirports';
 import { buildCancelledResult } from './cancellation/cancelledResult';
+import { withConnectionFailover } from './connectionFailover';
 import { abortableSleep, isScrapeCancelled, type ScrapeRunControl, throwIfCancelled } from './cancellation/scrapeAbort';
 import { runGoogleFlightsScrape } from './google/googleFlightsScraper';
 import { mergeCrossProviderItineraries } from './itineraryMerger';
@@ -44,8 +45,8 @@ export interface OrchestratorDeps {
 const defaultDeps: OrchestratorDeps = {
   getSettings: () => settingsDb.get(),
   checkAllowance: checkPreScrapeAllowance,
-  runGoogle: runGoogleFlightsScrape,
-  runKayak: runKayakScrape,
+  runGoogle: withConnectionFailover('google', runGoogleFlightsScrape),
+  runKayak: withConnectionFailover('kayak', runKayakScrape),
   enqueue: enqueueScrape,
   sleep: abortableSleep,
 };
@@ -193,9 +194,31 @@ function combineRawPayloads(a: string | null, b: string | null): string | null {
   return a ?? b ?? null;
 }
 
+/**
+ * Runs a search through the queue and engines, and reports in meta.connections which
+ * connection each engine that ran used.
+ */
 export async function executeOrchestratedScrape(
   req: ScrapeRequest,
   apiKeyId: number | null,
+  overrides?: Partial<OrchestratorDeps>,
+  control?: ScrapeRunControl
+): Promise<ScrapeExecutionResult> {
+  const connectionsUsed: ScrapeConnectionUse[] = [];
+  const result = await runOrchestratedScrape(req, apiKeyId, connectionsUsed, overrides, control);
+  return {
+    ...result,
+    response: {
+      ...result.response,
+      meta: { ...result.response.meta, connections: connectionsUsed },
+    },
+  };
+}
+
+async function runOrchestratedScrape(
+  req: ScrapeRequest,
+  apiKeyId: number | null,
+  connectionsUsed: ScrapeConnectionUse[],
   overrides?: Partial<OrchestratorDeps>,
   control?: ScrapeRunControl
 ): Promise<ScrapeExecutionResult> {
@@ -240,6 +263,7 @@ export async function executeOrchestratedScrape(
       provider === 'google'
         ? await deps.runGoogle(req, apiKeyId, engineControl)
         : await deps.runKayak(req, apiKeyId, engineControl);
+    connectionsUsed.push(...(result.response.meta.connections ?? []));
     completedEngine = result;
     return result;
   };

@@ -74,7 +74,7 @@ export function applyLiveScrapeEvent(
           `${ENGINE_LABELS[event.engine]} · starting (${plural(
             event.totalSteps,
             event.engine === 'kayak' ? 'page load' : 'day'
-          )})`,
+          )})${event.connection ? ` via ${event.connection}` : ''}`,
           prev.partialItineraries
         ),
       };
@@ -114,6 +114,13 @@ export function applyLiveScrapeEvent(
         ),
       };
     }
+    case 'connection_switch':
+      // The retry searches every day again, so results from the failed attempt are dropped
+      return {
+        ...prev,
+        partialItineraries: [],
+        detail: `${ENGINE_LABELS[event.engine]}: ${event.fromConnection} unavailable, retrying via ${event.toConnection}. ${event.detail}`,
+      };
     case 'engine_switch':
       return {
         ...prev,

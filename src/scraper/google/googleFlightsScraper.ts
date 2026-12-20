@@ -5,6 +5,7 @@ import { settingsDb } from '@/db/settings';
 import type { RouteItinerary, ScrapeDegradedFilter, ScrapeExecutionResult, ScrapeRequest, ScrapeResponse } from '@/types';
 import { supportsGoogleBasicEconomyExclusion } from '@/utils/northAmericaAirports';
 import { formatRouteLabel, resolveReturnAirports } from '@/utils/tripAirports';
+import { currentConnection } from '@/services/connections/connectionContext';
 import { forceRecycleBrowserContext, openIsolatedGooglePage, recordBrowserScrape } from '../browserManager';
 import { buildCancelledResult } from '../cancellation/cancelledResult';
 import { abortableSleep, isScrapeCancelled, type ScrapeRunControl, throwIfCancelled } from '../cancellation/scrapeAbort';
@@ -194,7 +195,12 @@ export async function runGoogleFlightsScrape(
     let domStandardConfirmed = false;
     let attemptsRun = 0;
     const totalSteps = requestedDates.length;
-    emitProgress(onProgress, { type: 'engine_started', engine: 'google', totalSteps });
+    emitProgress(onProgress, {
+      type: 'engine_started',
+      engine: 'google',
+      totalSteps,
+      connection: currentConnection()?.name,
+    });
 
     for (let dateIdx = 0; dateIdx < requestedDates.length; dateIdx++) {
       const targetDate = requestedDates[dateIdx];

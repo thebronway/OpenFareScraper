@@ -1,8 +1,27 @@
-import type { ApiKeyRecord, DualEngineUsageStats, OverallApiKeyUsage, PublicScraperSettings, ScrapeLogEntry, UsageQuotaStats } from '@/types';
+import type { ApiKeyRecord, DualEngineUsageStats, OverallApiKeyUsage, PublicConnection, PublicScraperSettings, ScrapeLogEntry, UsageQuotaStats } from '@/types';
 
 export interface BrowserSessionStats {
   active: boolean;
   scrapesSinceLaunch: number;
+}
+
+export function areConnectionListsEqual(
+  a: PublicConnection[],
+  b: PublicConnection[]
+): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  return a.every((c, i) => {
+    const d = b[i];
+    return (
+      c.id === d.id &&
+      c.name === d.name &&
+      c.maskedUrl === d.maskedUrl &&
+      c.enabled === d.enabled &&
+      c.position === d.position &&
+      c.unreadable === d.unreadable
+    );
+  });
 }
 
 export function arePublicSettingsEqual(
@@ -41,8 +60,9 @@ export function arePublicSettingsEqual(
     a.kayakCircuitBreakerReason === b.kayakCircuitBreakerReason &&
     a.globalPaused === b.globalPaused &&
     a.globalPausedAt === b.globalPausedAt &&
-    a.hasProxy === b.hasProxy &&
-    a.maskedProxyUrl === b.maskedProxyUrl &&
+    a.connectionMode === b.connectionMode &&
+    areConnectionListsEqual(a.connections, b.connections) &&
+    JSON.stringify(a.connectionStatus) === JSON.stringify(b.connectionStatus) &&
     a.updateCheckEnabled === b.updateCheckEnabled &&
     a.onboardingCompleted === b.onboardingCompleted &&
     a.timeFormat === b.timeFormat &&

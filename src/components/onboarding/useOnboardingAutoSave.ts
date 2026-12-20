@@ -130,8 +130,8 @@ export function useOnboardingAutoSave({
           lastServerSettingsRef.current = savedServer;
           lastPersistedSettingsRef.current = {
             ...updated,
-            hasProxy: savedServer.hasProxy,
-            maskedProxyUrl: savedServer.maskedProxyUrl,
+            connectionMode: savedServer.connectionMode,
+            connections: savedServer.connections,
             updatedAt: savedServer.updatedAt,
           };
 

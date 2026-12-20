@@ -105,6 +105,53 @@ export const togglePauseSchema = z.object({
   paused: z.boolean(),
 });
 
+const proxyUrlSchema = z
+  .string()
+  .trim()
+  .min(1, 'Enter a proxy URL.')
+  .max(512, 'Proxy URL must be 512 characters or fewer.')
+  .refine((val) => isValidProxyUrl(val), {
+    message:
+      'Proxy URL must use http://, https://, or socks5:// and cannot target loopback or metadata hosts.',
+  });
+
+const connectionNameSchema = z
+  .string()
+  .trim()
+  .min(1, 'Enter a name for the proxy.')
+  .max(40, 'Proxy name must be 40 characters or fewer.');
+
+export const testConnectionSchema = z.discriminatedUnion('target', [
+  z.object({ target: z.literal('direct') }),
+  z.object({ target: z.literal('connection'), id: z.number().int().positive() }),
+  z.object({ target: z.literal('url'), proxyUrl: proxyUrlSchema }),
+]);
+
+export const createConnectionSchema = z
+  .object({
+    name: connectionNameSchema,
+    proxyUrl: proxyUrlSchema,
+    enabled: z.boolean().optional(),
+  })
+  .strict();
+
+export const updateConnectionSchema = z
+  .object({
+    name: connectionNameSchema.optional(),
+    proxyUrl: proxyUrlSchema.optional(),
+    enabled: z.boolean().optional(),
+  })
+  .strict()
+  .refine((val) => Object.keys(val).length > 0, {
+    message: 'Nothing to update.',
+  });
+
+export const reorderConnectionsSchema = z
+  .object({
+    ids: z.array(z.number().int().positive()).min(1).max(10),
+  })
+  .strict();
+
 export const dismissUpdateSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('update'),
@@ -138,16 +185,7 @@ export const updateSettingsSchema = z
     kayakMaxRequestsPerHour: z.number().int().min(1).max(500).optional(),
     kayakMaxRequestsPerDay: z.number().int().min(1).max(5000).optional(),
     kayakCooldownMinutes: z.number().int().min(1).max(1440).optional(),
-    proxyUrl: z
-      .string()
-      .trim()
-      .max(512)
-      .refine((val) => val === '' || isValidProxyUrl(val), {
-        message:
-          'Proxy URL must use http://, https://, or socks5:// and cannot target loopback or metadata hosts.',
-      })
-      .nullable()
-      .optional(),
+    connectionMode: z.enum(['always_proxy', 'proxy_when_blocked']).optional(),
     adminUsername: adminUsernameSchema.optional(),
     sessionTtlDays: z
       .number()

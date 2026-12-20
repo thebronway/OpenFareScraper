@@ -154,6 +154,15 @@ export default function ScrapeLogDetailModal({
             </span>
           </div>
 
+          {log.connectionName && (
+            <div className="p-3 rounded-lg bg-gunmetal-canvas border border-gunmetal-border space-y-0.5">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-gunmetal-muted block">
+                Connection
+              </span>
+              <span className="text-sm font-semibold text-slate-100 block">{log.connectionName}</span>
+            </div>
+          )}
+
           <div className="p-3 rounded-lg bg-gunmetal-canvas border border-gunmetal-border space-y-0.5">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-gunmetal-muted block">
               Outcome Summary

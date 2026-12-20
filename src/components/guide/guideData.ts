@@ -170,6 +170,53 @@ export const GUIDE_SECTIONS: WorkflowSection[] = [
     ],
   },
   {
+    id: 'connections',
+    jumpLabel: 'Connections',
+    badge: 'NETWORK',
+    accent: 'emerald',
+    title: 'Use Backup Connections',
+    summary:
+      'Search through this server\'s own connection, through proxies, or both, and switch to the next one when a site blocks you.',
+    highlights: [
+      {
+        title: 'Choose a Mode',
+        detail:
+          'Use a proxy only when blocked: searches use Direct, this server\'s own connection, and proxies are backups. Always use a proxy: searches never use Direct, so if no proxy is turned on, searches stop.',
+      },
+      {
+        title: 'What Counts as Blocked',
+        detail:
+          'Checked separately for each site. Google Flights: HTTP 429 or 403, its "unusual traffic" (/sorry/) page, being stuck on the cookie consent page, or an "unusual traffic" message or reCAPTCHA with no flights. KAYAK: HTTP 429 or 403, a captcha or security check page, or a human-verification challenge with no flights.',
+      },
+      {
+        title: 'What Counts as Offline',
+        detail:
+          'For both sites at once: the proxy refuses the connection, does not answer in time, rejects the username or password, or its hostname cannot be found. For Direct, this server has no internet connection.',
+      },
+      {
+        title: 'How Switching Works',
+        detail:
+          'A blocked connection rests for that site only, for the cooldown set in Guardrails (60 minutes for Google Flights and 90 for KAYAK by default). An offline connection rests for every site for 5 minutes. The search is retried once on the next connection in the list, so a search tries at most two. When the rest ends, searches go back to the earlier connection.',
+      },
+      {
+        title: 'When Every Connection Is Resting',
+        detail:
+          'That site is in cooldown. For Google Flights, the fallback to KAYAK in Settings → Scrapers still applies. Otherwise the search is refused with the time it can be tried again.',
+      },
+      {
+        title: 'What Does Not Cause a Switch',
+        detail:
+          'Your own hourly and daily limits, because they count searches on all connections together. Sold-out routes or no flights. Page errors that are not blocks, such as a page that fails to load; three in a row still pause that site for 15 minutes.',
+      },
+    ],
+    proTip:
+      'The retry on the next connection counts toward the hourly and daily limits like any other search. A blocked attempt does not count. Use Test on each proxy to check it works and to see the public IP address the sites will see.',
+    actions: [
+      { label: 'Open Connections', href: '/settings/connections' },
+      { label: 'Connections FAQs', href: '/help#connections' },
+    ],
+  },
+  {
     id: 'proxies-docker-shm',
     jumpLabel: 'Proxies & Docker',
     badge: 'INFRASTRUCTURE',
@@ -186,7 +233,7 @@ export const GUIDE_SECTIONS: WorkflowSection[] = [
       {
         title: 'Use a Proxy If Needed',
         detail:
-          'You can send searches through an HTTP, HTTPS or SOCKS5 proxy in Settings → General. Your proxy login is encrypted.',
+          'You can send searches through HTTP, HTTPS or SOCKS5 proxies in Settings → Connections. Proxy logins are encrypted.',
       },
       {
         title: 'Back Up Before You Move',
@@ -197,7 +244,7 @@ export const GUIDE_SECTIONS: WorkflowSection[] = [
     proTip:
       'Saved proxy details are locked with a key in your data folder, so move the whole folder. If you set ENCRYPTION_SECRET, keep it the same, or you will have to enter the proxy again.',
     actions: [
-      { label: 'General & Proxy Settings', href: '/settings/general' },
+      { label: 'Connections', href: '/settings/connections' },
       { label: 'Backup & Data', href: '/settings/data' },
       { label: 'Security & Networking FAQs', href: '/help#security-networking' },
     ],

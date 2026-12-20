@@ -4,7 +4,6 @@ import { useState } from 'react';
 import { Sparkles } from 'lucide-react';
 import type { PublicScraperSettings, TimeFormat } from '@/types';
 import AppVersionSupportCard from './general/AppVersionSupportCard';
-import OutboundProxyCard from './general/OutboundProxyCard';
 import SystemTimezoneCard from './general/SystemTimezoneCard';
 import SettingsCard from './shared/SettingsCard';
 import SettingsIntroBanner from './shared/SettingsIntroBanner';
@@ -59,8 +58,8 @@ export default function GeneralTab({
   return (
     <div className="space-y-6 pt-2">
       <SettingsIntroBanner
-        title="Instance Preferences & Network Routing"
-        description="View application build metadata, monitor the configured container timezone, and configure an optional outbound proxy for Chromium scrapes."
+        title="Instance Preferences"
+        description="View application build metadata and monitor the configured container timezone. Proxies are set up in the Connections tab."
       />
 
       <AppVersionSupportCard
@@ -74,12 +73,6 @@ export default function GeneralTab({
         timeFormat={settings.timeFormat}
         timeFormatDisabled={savingTimeFormat}
         onTimeFormatChange={(next) => void handleTimeFormatChange(next)}
-      />
-
-      <OutboundProxyCard
-        settings={settings}
-        onSettingsUpdated={onSettingsUpdated}
-        onNotify={onNotify}
       />
 
       <SettingsCard className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">

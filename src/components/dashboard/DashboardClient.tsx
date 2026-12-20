@@ -181,6 +181,8 @@ export default function DashboardClient({
     window.addEventListener('focus', syncIfActive);
     document.addEventListener('visibilitychange', syncIfActive);
     const timer = setInterval(syncIfActive, 15000);
+    // Back and Forward restore this page with the data from the earlier visit
+    syncIfActive();
 
     return () => {
       window.removeEventListener('focus', syncIfActive);

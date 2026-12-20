@@ -1,10 +1,32 @@
 import fs from 'fs';
 import path from 'path';
 import { chromium, type BrowserContext, type Page } from 'playwright';
+import { connectionsDb } from '@/db/connections';
 import { settingsDb } from '@/db/settings';
+import { currentConnection } from '@/services/connections/connectionContext';
+import { selectConnection, type ActiveConnection } from '@/services/connections/connectionSelection';
+import { startProxyForwarder } from '@/services/connections/proxyForwarder';
 import { resolveChromiumIdentity } from './browserIdentity';
 
 const PROFILE_DIR = process.env.CHROME_PROFILE_PATH || '/app/data/chrome-profile';
+// Each proxy gets its own profile, so cookies from one IP address are never sent from another
+const PROXY_PROFILES_DIR = path.join(path.dirname(PROFILE_DIR), 'chrome-profiles');
+
+/** Direct keeps the original profile, so its cookies survive the upgrade to v0.7.13. */
+export function profileDirForConnection(connection: ActiveConnection): string {
+  return connection.kind === 'direct'
+    ? PROFILE_DIR
+    : path.join(PROXY_PROFILES_DIR, `proxy-${connection.id}`);
+}
+
+/** Deletes a removed proxy's browser profile. Best effort. */
+export function removeConnectionProfile(connectionId: number): void {
+  try {
+    fs.rmSync(path.join(PROXY_PROFILES_DIR, `proxy-${connectionId}`), { recursive: true, force: true });
+  } catch {
+    // Ignore a profile that is missing or still locked
+  }
+}
 const MAX_CACHE_BYTES = 250 * 1024 * 1024; // 250 MB HTTP disk cache ceiling
 
 const BLOCKED_KAYAK_TRACKER_DOMAINS = [
@@ -45,12 +67,12 @@ function getDirectorySizeBytes(targetDir: string): number {
   return total;
 }
 
-export function pruneChromeDiskCache(): void {
+export function pruneChromeDiskCache(profileDir: string = PROFILE_DIR): void {
   const cacheDirs = [
-    path.join(PROFILE_DIR, 'Default', 'Cache'),
-    path.join(PROFILE_DIR, 'Default', 'Code Cache'),
-    path.join(PROFILE_DIR, 'Default', 'GPUCache'),
-    path.join(PROFILE_DIR, 'ShaderCache'),
+    path.join(profileDir, 'Default', 'Cache'),
+    path.join(profileDir, 'Default', 'Code Cache'),
+    path.join(profileDir, 'Default', 'GPUCache'),
+    path.join(profileDir, 'ShaderCache'),
   ];
 
   let combinedBytes = 0;
@@ -151,38 +173,48 @@ export function clearStaleChromiumProfileLocks(
 }
 
 async function launchPersistentBrowser(
-  proxyUrl: string | null
+  connection: ActiveConnection,
+  signature: string
 ): Promise<BrowserContext> {
-  if (!fs.existsSync(PROFILE_DIR)) {
-    fs.mkdirSync(PROFILE_DIR, { recursive: true });
+  const profileDir = profileDirForConnection(connection);
+  const proxyUrl = connection.proxyUrl;
+  if (!fs.existsSync(profileDir)) {
+    fs.mkdirSync(profileDir, { recursive: true });
   }
 
-  clearStaleChromiumProfileLocks(PROFILE_DIR);
-  pruneChromeDiskCache();
+  clearStaleChromiumProfileLocks(profileDir);
+  pruneChromeDiskCache(profileDir);
 
   const fallbackIdentity = resolveChromiumIdentity();
-  const context = await chromium.launchPersistentContext(PROFILE_DIR, {
-    channel: 'chromium',
-    headless: true,
-    viewport: { width: 1366, height: 768 },
-    locale: 'en-US',
-    timezoneId: process.env.TZ || 'America/New_York',
-    userAgent: fallbackIdentity.userAgent,
-    proxy: proxyUrl ? { server: proxyUrl } : undefined,
-    args: [
-      '--no-sandbox',
-      '--disable-setuid-sandbox',
-      '--disable-dev-shm-usage',
-      '--disable-blink-features=AutomationControlled',
-      '--disable-gpu',
-      '--no-first-run',
-      '--no-default-browser-check',
-    ],
-  });
-
-  await seedGoogleConsentCookies(context);
+  // Chromium connects to a local forwarder that signs in to the upstream proxy for it
+  const forwarder = proxyUrl ? await startProxyForwarder(proxyUrl) : null;
+  let context: BrowserContext;
+  try {
+    context = await chromium.launchPersistentContext(profileDir, {
+      channel: 'chromium',
+      headless: true,
+      viewport: { width: 1366, height: 768 },
+      locale: 'en-US',
+      timezoneId: process.env.TZ || 'America/New_York',
+      userAgent: fallbackIdentity.userAgent,
+      proxy: forwarder ? { server: forwarder.url } : undefined,
+      args: [
+        '--no-sandbox',
+        '--disable-setuid-sandbox',
+        '--disable-dev-shm-usage',
+        '--disable-blink-features=AutomationControlled',
+        '--disable-gpu',
+        '--no-first-run',
+        '--no-default-browser-check',
+      ],
+    });
+  } catch (err) {
+    await forwarder?.close();
+    throw err;
+  }
 
   context.on('close', () => {
+    void forwarder?.close();
     if (sharedContext === context) {
       sharedContext = null;
       activeProxySignature = null;
@@ -190,8 +222,10 @@ async function launchPersistentBrowser(
     }
   });
 
+  await seedGoogleConsentCookies(context);
+
   sharedContext = context;
-  activeProxySignature = proxyUrl ?? '';
+  activeProxySignature = signature;
   scrapesSinceLaunch = 0;
   return context;
 }
@@ -239,18 +273,46 @@ export async function forceRecycleBrowserContext(): Promise<void> {
   await closeBrowserContext();
 }
 
+/** Identifies a launched browser: which connection, with which address. */
+function connectionSignature(connection: ActiveConnection): string {
+  return connection.kind === 'direct' ? 'direct' : `proxy:${connection.id}:${connection.proxyUrl}`;
+}
+
+/** The connection set for the current search attempt, or the first one the mode allows. */
+function resolveBrowserConnection(): ActiveConnection {
+  const fromAttempt = currentConnection();
+  if (fromAttempt) return fromAttempt;
+  const settings = settingsDb.get();
+  const selection = selectConnection(settings.connectionMode, connectionsDb.list());
+  if (!selection.ok) {
+    // Always use a proxy never falls back to the direct connection
+    throw new Error(selection.reason);
+  }
+  return selection.connection;
+}
+
 export async function getBrowserContext(): Promise<BrowserContext> {
   const settings = settingsDb.get();
-  const desiredProxy = settings.proxyUrl ?? '';
+  const connection = resolveBrowserConnection();
+  const desiredSignature = connectionSignature(connection);
   const maxScrapesBeforeRecycle = Math.max(
     1,
     settings.browserRecycleScrapes || 100
   );
 
-  // Recycle the persistent context cleanly if proxy configuration changed or scrape ceiling was reached
+  // Let a launch that is already running finish before deciding whether to reuse it
+  if (launchPromise) {
+    try {
+      await launchPromise;
+    } catch {
+      // A failed launch is retried below
+    }
+  }
+
+  // Recycle the persistent context cleanly if the connection changed or the scrape ceiling was reached
   if (
     sharedContext &&
-    (activeProxySignature !== desiredProxy ||
+    (activeProxySignature !== desiredSignature ||
       scrapesSinceLaunch >= maxScrapesBeforeRecycle)
   ) {
     const oldContext = sharedContext;
@@ -269,7 +331,7 @@ export async function getBrowserContext(): Promise<BrowserContext> {
   }
 
   if (!launchPromise) {
-    launchPromise = launchPersistentBrowser(settings.proxyUrl).finally(() => {
+    launchPromise = launchPersistentBrowser(connection, desiredSignature).finally(() => {
       launchPromise = null;
     });
   }

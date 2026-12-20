@@ -1,6 +1,7 @@
 import { db } from './index';
 import type { ScrapeLogEntry, ScraperProvider } from '@/types';
 import { countedSearchSql, isCountedSearch } from './logCounting';
+import { currentConnection } from '@/services/connections/connectionContext';
 
 const MAX_RETAINED_OLDER_LOGS = 500;
 const MAX_RETAINED_REFUSED_LOGS = 500;
@@ -68,8 +69,9 @@ export const logsDb = {
             errorMessage,
             durationMs,
             pageLoads,
+            connectionName,
             queriedAt
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .run(
           entry.apiKeyId,
@@ -91,6 +93,8 @@ export const logsDb = {
           entry.errorMessage,
           entry.durationMs,
           entry.pageLoads,
+          // The connection of the attempt this search ran on, when one is set
+          entry.connectionName ?? currentConnection()?.name ?? null,
           entry.queriedAt
         );
 

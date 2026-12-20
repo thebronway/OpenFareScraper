@@ -4,6 +4,7 @@ export type OnboardingStepId =
   | 'welcome'
   | 'restore'
   | 'general'
+  | 'connections'
   | 'guardrails'
   | 'security'
   | 'summary';
@@ -41,15 +42,25 @@ export const ONBOARDING_STEPS: OnboardingStepDefinition[] = [
     id: 'general',
     stepNumber: 3,
     shortTitle: 'General',
-    title: 'Environment, Updates & Outbound Proxy',
+    title: 'Environment & Updates',
     subtitle:
-      'Verify your container timezone, configure automatic 24-hour GitHub release checks, and optionally route Chromium traffic through an outbound proxy.',
+      'Verify your container timezone and configure automatic 24-hour GitHub release checks.',
     settingsTab: 'general',
     settingsTabLabel: 'General Settings',
   },
   {
-    id: 'guardrails',
+    id: 'connections',
     stepNumber: 4,
+    shortTitle: 'Connections',
+    title: 'Connections & Backup Proxies (Optional)',
+    subtitle:
+      'Add proxies to use when Google Flights or KAYAK blocks this server, or to use for every search.',
+    settingsTab: 'connections',
+    settingsTabLabel: 'Connections',
+  },
+  {
+    id: 'guardrails',
+    stepNumber: 5,
     shortTitle: 'Guardrails',
     title: 'Anti-Bot Pacing, Quotas & Lifecycle',
     subtitle:
@@ -59,7 +70,7 @@ export const ONBOARDING_STEPS: OnboardingStepDefinition[] = [
   },
   {
     id: 'security',
-    stepNumber: 5,
+    stepNumber: 6,
     shortTitle: 'Security',
     title: 'Passkeys & FlightSentry API Key',
     subtitle:
@@ -69,7 +80,7 @@ export const ONBOARDING_STEPS: OnboardingStepDefinition[] = [
   },
   {
     id: 'summary',
-    stepNumber: 6,
+    stepNumber: 7,
     shortTitle: 'Summary',
     title: 'Setup Summary & Ready to Scrape',
     subtitle:

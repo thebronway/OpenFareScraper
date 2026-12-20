@@ -4,7 +4,7 @@ import { getMigrationFailure } from '@/db/migration/state';
 import { settingsDb } from '@/db/settings';
 import { getQueueDepth } from '@/scraper/queueManager';
 import { checkPreScrapeAllowance, ENGINE_DEGRADATION_ERROR_THRESHOLD, type RateCheckResult } from '@/scraper/rateLimiter';
-import type { EngineHealthTelemetry, HealthResponse } from '@/types';
+import type { EngineConnectionStatus, EngineHealthTelemetry, HealthResponse } from '@/types';
 import { authenticateApiKey } from '@/utils/apiKeyAuth';
 import { getHealthUpdateSummary, syncUpdatesFromGitHub } from '@/utils/updateChecker';
 import packageInfo from '../../../../../package.json';
@@ -17,8 +17,25 @@ function buildEngineHealth(
   circuitUntil: string | null,
   circuitReason: string | null,
   allowance: RateCheckResult,
-  consecutiveErrors: number
+  consecutiveErrors: number,
+  connection: EngineConnectionStatus
 ): EngineHealthTelemetry {
+  // Every connection resting after a block is a cooldown; no usable proxy in Always mode stops the engine
+  const connectionsResting = !isPaused && !circuitActive && connection.state === 'all_resting';
+  const noProxy = !isPaused && !circuitActive && connection.state === 'no_proxy';
+  if (connectionsResting || noProxy) {
+    return {
+      state: noProxy ? 'paused' : 'cooldown',
+      circuitBreakerActive: false,
+      rateLimited: false,
+      consecutiveErrors,
+      degraded: consecutiveErrors >= ENGINE_DEGRADATION_ERROR_THRESHOLD,
+      statusReason: connection.reason,
+      retryAfter: connection.retryAfter,
+      usage: allowance.usage,
+    };
+  }
+
   const isCooldown = !isPaused && circuitActive;
   const isRateLimited = !isPaused && !isCooldown && !allowance.allowed;
   const degraded = consecutiveErrors >= ENGINE_DEGRADATION_ERROR_THRESHOLD;
@@ -95,6 +112,7 @@ export async function GET(req: NextRequest) {
         google: { minJitterMs: 4000, maxJitterMs: 9000, settleDelayMs: 2500 },
         kayak: { minJitterMs: 5000, maxJitterMs: 12000, settleDelayMs: 3500 },
       },
+      connections: null,
       engines: {
         google: pausedEngine,
         kayak: pausedEngine,
@@ -122,7 +140,8 @@ export async function GET(req: NextRequest) {
     settings.googleCircuitBreakerUntil,
     settings.googleCircuitBreakerReason,
     googleAllowance,
-    logsDb.getConsecutiveErrorCount('google')
+    logsDb.getConsecutiveErrorCount('google'),
+    settings.connectionStatus.google
   );
   const kayakHealth = buildEngineHealth(
     isPaused,
@@ -130,7 +149,8 @@ export async function GET(req: NextRequest) {
     settings.kayakCircuitBreakerUntil,
     settings.kayakCircuitBreakerReason,
     kayakAllowance,
-    logsDb.getConsecutiveErrorCount('kayak')
+    logsDb.getConsecutiveErrorCount('kayak'),
+    settings.connectionStatus.kayak
   );
 
   const routingMode = settings.scraperRoutingMode;
@@ -153,6 +173,11 @@ export async function GET(req: NextRequest) {
   } else if (googleHealth.state === 'ready' || kayakHealth.state === 'ready') {
     overallState = 'ready';
     overallReason = null;
+    overallRetryAfter = null;
+  } else if (googleHealth.state === 'paused' && kayakHealth.state === 'paused') {
+    // e.g. Always use a proxy with no usable proxy
+    overallState = 'paused';
+    overallReason = googleHealth.statusReason;
     overallRetryAfter = null;
   } else if (
     googleHealth.state === 'cooldown' ||
@@ -196,6 +221,7 @@ export async function GET(req: NextRequest) {
         settleDelayMs: settings.kayakSettleDelayMs,
       },
     },
+    connections: settings.connectionStatus,
     engines: {
       google: googleHealth,
       kayak: kayakHealth,

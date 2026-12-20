@@ -92,6 +92,79 @@ export function buildOpenApiSpec(serverUrl: string = DEFAULT_SERVER_URL) {
             usage: { $ref: '#/components/schemas/UsageQuotaStats' },
           },
         },
+        EngineConnectionStatus: {
+          type: 'object',
+          description: 'Which connection the engine\'s next search will use. Contains names only, never proxy addresses.',
+          required: ['state', 'connection', 'usingBackup', 'reason', 'retryAfter'],
+          properties: {
+            state: {
+              type: 'string',
+              enum: ['ready', 'all_resting', 'no_proxy'],
+              description:
+                'ready: a connection is available. all_resting: every connection is resting after being blocked or offline (the engine state is cooldown). no_proxy: Always use a proxy is on but no proxy is usable (the engine state is paused).',
+            },
+            connection: {
+              type: ['string', 'null'],
+              description: '"Direct" or a proxy name. Null when no connection can be used.',
+            },
+            usingBackup: {
+              type: 'boolean',
+              description: 'True when an earlier connection in the order is resting and a later one is in use.',
+            },
+            reason: {
+              type: ['string', 'null'],
+              description: 'Why the earlier connection is resting, or why no connection can be used.',
+            },
+            retryAfter: {
+              type: ['string', 'null'],
+              format: 'date-time',
+              description: 'When the earlier connection is ready again; when all are resting, when the first one is ready again.',
+            },
+          },
+        },
+        ConnectionsStatus: {
+          type: 'object',
+          required: ['mode', 'google', 'kayak', 'connections'],
+          properties: {
+            mode: { type: 'string', enum: ['always_proxy', 'proxy_when_blocked'] },
+            google: { $ref: '#/components/schemas/EngineConnectionStatus' },
+            kayak: { $ref: '#/components/schemas/EngineConnectionStatus' },
+            connections: {
+              type: 'array',
+              description: 'Direct first, then proxies in order.',
+              items: {
+                type: 'object',
+                required: ['id', 'kind', 'name', 'enabled', 'usable', 'rests'],
+                properties: {
+                  id: { type: ['integer', 'null'], description: 'Null for Direct.' },
+                  kind: { type: 'string', enum: ['direct', 'proxy'] },
+                  name: { type: 'string' },
+                  enabled: { type: 'boolean' },
+                  usable: {
+                    type: 'boolean',
+                    description: 'Turned on with a readable address. Direct is usable only when the mode is proxy_when_blocked.',
+                  },
+                  rests: {
+                    type: 'array',
+                    items: {
+                      type: 'object',
+                      required: ['scope', 'until', 'reason'],
+                      properties: {
+                        scope: {
+                          type: 'string',
+                          enum: ['google', 'kayak', 'offline'],
+                          description: 'google or kayak: blocked by that engine. offline: unreachable, so no engine uses it.',
+                        },
+                        until: { type: 'string', format: 'date-time' },
+                        reason: { type: ['string', 'null'] },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
         HealthResponse: {
           type: 'object',
           required: [
@@ -144,6 +217,11 @@ export function buildOpenApiSpec(serverUrl: string = DEFAULT_SERVER_URL) {
                 google: { $ref: '#/components/schemas/EnginePacingTelemetry' },
                 kayak: { $ref: '#/components/schemas/EnginePacingTelemetry' },
               },
+            },
+            connections: {
+              description:
+                'Added in v0.7.13. The connection each engine uses next and which connections are resting. Null while a failed database migration pauses work.',
+              oneOf: [{ $ref: '#/components/schemas/ConnectionsStatus' }, { type: 'null' }],
             },
             engines: {
               type: 'object',
@@ -342,6 +420,21 @@ export function buildOpenApiSpec(serverUrl: string = DEFAULT_SERVER_URL) {
               items: { type: 'string', format: 'date' },
             },
             returnDate: { type: ['string', 'null'], format: 'date' },
+            connections: {
+              type: 'array',
+              description:
+                'Added in v0.7.13. One entry per engine that ran, in order; empty when no engine ran. switchedFrom is set when the first connection was blocked or offline and the search was retried once on the next.',
+              items: {
+                type: 'object',
+                required: ['engine', 'connection', 'switchedFrom', 'switchReason'],
+                properties: {
+                  engine: { type: 'string', enum: ['google', 'kayak'] },
+                  connection: { type: 'string', description: '"Direct" or a proxy name.' },
+                  switchedFrom: { type: ['string', 'null'] },
+                  switchReason: { type: ['string', 'null'] },
+                },
+              },
+            },
           },
         },
         ScrapeResponse: {
@@ -391,6 +484,7 @@ export function buildOpenApiSpec(serverUrl: string = DEFAULT_SERVER_URL) {
                 'waiting',
                 'step_result',
                 'engine_switch',
+                'connection_switch',
                 'heartbeat',
                 'result',
                 'error',
@@ -408,6 +502,10 @@ export function buildOpenApiSpec(serverUrl: string = DEFAULT_SERVER_URL) {
               description: 'queued: place in line, 1 = next to run.',
             },
             engine: { type: 'string', enum: ['google', 'kayak'] },
+            connection: {
+              type: 'string',
+              description: 'engine_started: the connection in use, "Direct" or a proxy name. Added in v0.7.13.',
+            },
             totalSteps: {
               type: 'integer',
               description:
@@ -437,6 +535,18 @@ export function buildOpenApiSpec(serverUrl: string = DEFAULT_SERVER_URL) {
               type: 'array',
               items: { type: 'string' },
               description: 'engine_switch: why Google could not be used.',
+            },
+            fromConnection: {
+              type: 'string',
+              description: 'connection_switch: the connection that was blocked or offline. Added in v0.7.13.',
+            },
+            toConnection: {
+              type: 'string',
+              description: 'connection_switch: the connection the engine retries on, once. Added in v0.7.13.',
+            },
+            detail: {
+              type: 'string',
+              description: 'connection_switch: why the connection could not be used.',
             },
             httpStatus: {
               type: 'integer',

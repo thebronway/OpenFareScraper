@@ -1,9 +1,24 @@
 # OpenFareScraper Changelog
 
 *Last updated: 2026-12-20*  
-*Current Version: v0.7.12*
+*Current Version: v0.7.13*
 
 ## Changelog
+
+### Release v0.7.13
+- Fixed proxy logins. Chromium now connects through a forwarder inside the container that signs in to HTTP, HTTPS and SOCKS5 proxies on its behalf (`proxyForwarder.ts`, using `proxy-chain`). Proxy errors are shown as fixed messages that never include the proxy's address (`proxyFailures.ts`).
+- Added a **Test** button for each connection, which shows whether it works and the public IP address it uses (`POST /api/admin/connections/test`).
+- Replaced the single proxy with a list of up to 10 proxies in a new **Settings → Connections** tab, with a fixed **Direct** row. Proxies can be added, renamed, reordered, turned off and deleted.
+- Added two modes: **Use a proxy only when blocked** (Direct first, proxies as backups) and **Always use a proxy** (never falls back to Direct). Always use a proxy needs at least one proxy turned on.
+- When a site blocks a connection, that connection rests for that site for the cooldown set in Guardrails, and the search is retried once on the next connection. A connection that is unreachable and fails a connection test rests for 5 minutes. Ordinary page errors do not cause a switch. Searches return to the first connection when its rest ends (`connectionFailover.ts`, `connectionRests.ts`).
+- When every connection is resting for Google Flights, searches fall back to KAYAK as before. Blocked attempts still do not count toward the hourly and daily limits.
+- Each connection uses its own browser profile. Deleting a proxy removes its profile and rests.
+- Added `connections` to `GET /api/v1/health`: the connection each engine uses next, whether it is a backup and why, and each connection's rests. An engine with every connection resting reports `cooldown`; Always use a proxy with no usable proxy reports `paused`.
+- Added `meta.connections` to scrape responses, the `connection` field on `engine_started` progress updates, and a `connection_switch` update.
+- The dashboard shows the connection in use, and Recent Scrape Logs has a Connection column. Added a `connectionName` column to `scrape_logs` and a `connection_cooldowns` table. The startup migration moves a saved proxy into the list as **Proxy 1** with **Always use a proxy** on, and backups include the list. Older backups with a single proxy still import.
+- Added a Connections step to the setup wizard, and a Connections section to the Guide and Help & FAQ.
+- Fixed Settings and the dashboard sometimes showing old values after navigating back to them until the page was refreshed (`next.config.js`, `latestSettings.ts`).
+- Added unit tests in `tests/ConnectionTest.test.ts`, `tests/Connections.test.ts`, `tests/ConnectionFailover.test.ts`, `tests/ConnectionStatus.test.ts` and `tests/StaleSettingsRefresh.test.ts`.
 
 ### Release v0.7.12
 - Added optional progress updates to `POST /api/v1/scrape`. With `Accept: application/x-ndjson`, the reply is one JSON line per update: `accepted` (with `scrapeId`), `queued`, `engine_started`, `step`, `waiting`, `step_result`, `engine_switch`, a `heartbeat` every 15 seconds, and `result` or `error`. Requests without the header work as before, and searches refused before queueing still get the plain 429 or 503 reply (`respondToScrape.ts`).

@@ -4,6 +4,7 @@ import os from 'os';
 import path from 'path';
 import { db } from '@/db';
 import { authDb } from '@/db/auth';
+import { connectionsDb } from '@/db/connections';
 import { settingsDb } from '@/db/settings';
 import packageInfo from '../../../package.json';
 import type { BackupApiKeyEntry, BackupScopeOptions, BackupScrapeLogEntry, OpenFareScraperBackupPayload } from './types';
@@ -44,12 +45,17 @@ export function exportBackupJson(
       sessionDurationDays: authConfig.sessionDurationDays,
       githubSyncEnabled: Boolean(settings.githubSyncEnabled),
       timeFormat: settings.timeFormat === '24h' ? '24h' : '12h',
+      connectionMode: settings.connectionMode,
     };
   }
 
   if (scopes.secrets) {
+    // Addresses that cannot be decrypted with the current key are left out
     payload.secrets = {
-      proxyUrl: settings.proxyUrl ?? null,
+      connections: connectionsDb
+        .list()
+        .filter((c) => c.proxyUrl)
+        .map((c) => ({ name: c.name, proxyUrl: c.proxyUrl as string, enabled: c.enabled })),
     };
   }
 
@@ -71,7 +77,7 @@ export function exportBackupJson(
         `SELECT provider, route, flightNumber, departureDate, returnDate, cabinClass, fareTier,
                 passengers, carryOnBags, checkedBags, status,
                 statusCode, itineraryCount, lowestPrice, currency, errorMessage,
-                durationMs, pageLoads, queriedAt
+                durationMs, pageLoads, connectionName, queriedAt
          FROM scrape_logs
          ORDER BY queriedAt DESC, id DESC
          LIMIT 500`

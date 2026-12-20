@@ -1,4 +1,4 @@
-import type { KayakProviderTier, ScraperProvider, ScraperRoutingMode } from './settings';
+import type { ConnectionsStatus, KayakProviderTier, ScraperProvider, ScraperRoutingMode } from './settings';
 import type { AnnouncementItem } from './updates';
 
 export type TripType = 'one_way' | 'round_trip';
@@ -120,6 +120,16 @@ export interface GoogleBaggageCapabilities {
   degradedFilters: ScrapeDegradedFilter[];
 }
 
+/** The connection an engine used for a search, and whether it switched to get there. */
+export interface ScrapeConnectionUse {
+  engine: ScraperProvider;
+  /** "Direct" or the proxy's name */
+  connection: string;
+  /** The connection that was blocked or offline before the retry, or null if there was no switch */
+  switchedFrom: string | null;
+  switchReason: string | null;
+}
+
 export interface ScrapeMeta {
   durationMs: number;
   retryAfter: string | null;
@@ -137,6 +147,8 @@ export interface ScrapeMeta {
   checkedBags: number;
   requestedDates: string[];
   returnDate: string | null;
+  /** One entry per engine that ran, in order. Empty when no engine ran. Added in v0.7.13. */
+  connections?: ScrapeConnectionUse[];
 }
 
 export interface ScrapeResponse {
@@ -178,6 +190,8 @@ export interface ScrapeLogEntry {
   durationMs: number;
   /** Pages the search loaded. Null for searches logged before v0.7.12. */
   pageLoads: number | null;
+  /** Connection the search used, e.g. "Direct" or a proxy name. Null before v0.7.13. */
+  connectionName?: string | null;
   queriedAt: string;
 }
 
@@ -228,6 +242,8 @@ export interface HealthResponse {
     google: EnginePacingTelemetry;
     kayak: EnginePacingTelemetry;
   };
+  /** Connection in use per engine and connection rests. Null while a failed migration pauses work. Added in v0.7.13. */
+  connections: ConnectionsStatus | null;
   engines: {
     google: EngineHealthTelemetry;
     kayak: EngineHealthTelemetry;

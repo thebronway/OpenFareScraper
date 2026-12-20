@@ -58,12 +58,17 @@ export default function CompletionStep({
       tab: 'guardrails',
     },
     {
-      label: 'Outbound Proxy',
-      detail: settings.hasProxy
-        ? `Configured (${settings.maskedProxyUrl})`
-        : 'Direct connection (optional)',
-      ready: settings.hasProxy,
-      tab: 'general',
+      label: 'Connections',
+      detail:
+        settings.connections.length === 0
+          ? 'Direct connection only (proxies are optional)'
+          : `${settings.connections.length} ${settings.connections.length === 1 ? 'proxy' : 'proxies'} · ${
+              settings.connectionMode === 'always_proxy'
+                ? 'Always use a proxy'
+                : 'Proxy only when blocked'
+            }`,
+      ready: settings.connections.length > 0,
+      tab: 'connections',
     },
     {
       label: 'WebAuthn Passkeys',

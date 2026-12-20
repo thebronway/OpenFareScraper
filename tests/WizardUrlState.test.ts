@@ -9,6 +9,7 @@ describe('v0.7.5 Shared ?wizard=<step> URL State Helpers', () => {
     expect(parseWizardStepFromSearch('?wizard=welcome')).toBe('welcome');
     expect(parseWizardStepFromSearch('?wizard=restore')).toBe('restore');
     expect(parseWizardStepFromSearch('?wizard=general')).toBe('general');
+    expect(parseWizardStepFromSearch('?wizard=connections')).toBe('connections');
     expect(parseWizardStepFromSearch('?wizard=guardrails')).toBe('guardrails');
     expect(parseWizardStepFromSearch('?wizard=security')).toBe('security');
     expect(parseWizardStepFromSearch('?wizard=summary')).toBe('summary');

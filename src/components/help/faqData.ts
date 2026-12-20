@@ -2,6 +2,7 @@ export type FaqCategoryId =
   | 'flightsentry-integration'
   | 'scraper-fare-filtering'
   | 'guardrails-quotas'
+  | 'connections'
   | 'security-networking';
 
 export type FaqAccent = 'sky' | 'emerald' | 'amber' | 'purple';
@@ -40,6 +41,11 @@ export const FAQ_CATEGORIES: FaqCategory[] = [
     id: 'guardrails-quotas',
     label: 'Guardrails & Quotas',
     accent: 'amber',
+  },
+  {
+    id: 'connections',
+    label: 'Connections & Proxies',
+    accent: 'emerald',
   },
   {
     id: 'security-networking',
@@ -88,8 +94,9 @@ export const FAQ_ITEMS: FaqItem[] = [
     details: [
       'Google Flights and KAYAK are listed separately under engines. One can be ready while the other is taking a break.',
       'It also shows the wait times between searches, and whether an update is available.',
+      'Under connections it shows which connection each site will use next, whether that is a backup, and which connections are resting. Proxy addresses are never included.',
     ],
-    keywords: ['health', 'polling', 'queueDepth', 'failover', 'state', 'ready', 'pacing', 'engines', 'routingMode'],
+    keywords: ['health', 'polling', 'queueDepth', 'failover', 'state', 'ready', 'pacing', 'engines', 'routingMode', 'connections'],
     action: { label: 'Test /api/v1/health in API Docs', href: '/api-docs' },
   },
   {
@@ -212,6 +219,7 @@ export const FAQ_ITEMS: FaqItem[] = [
       'The site asked for a CAPTCHA or refused a request. OpenFareScraper then stops using that site for a while, so the block does not get worse.',
     details: [
       'By default, the break is 60 minutes for Google Flights and 90 minutes for KAYAK. The other site keeps working.',
+      'With backup proxies in Settings → Connections, the break applies only to the connection that was blocked, and searches move to the next one.',
       'Three failed searches in a row also cause a 15-minute break.',
       'You can end a break early from the Dashboard, but the site may block you again.',
       'If this happens often, increase the wait times or lower the limits in Settings → Guardrails.',
@@ -246,6 +254,81 @@ export const FAQ_ITEMS: FaqItem[] = [
     action: { label: 'View Engine Telemetry', href: '/dashboard' },
   },
 
+  // Connections & Proxies
+  {
+    id: 'connection-modes',
+    category: 'connections',
+    question: 'What do the two connection modes do?',
+    answer:
+      'Use a proxy only when blocked: searches use Direct, this server\'s own internet connection, and your proxies are backups. Always use a proxy: searches go through your proxies and never use Direct.',
+    details: [
+      'Proxies are tried in the order shown in Settings → Connections. Proxies that are turned off are skipped.',
+      'With Always use a proxy, if no proxy is turned on, searches stop with an error rather than using Direct.',
+      'You cannot turn off or delete the last proxy that is on while Always use a proxy is selected.',
+    ],
+    keywords: ['connection', 'mode', 'proxy', 'direct', 'always', 'backup', 'blocked'],
+    action: { label: 'Open Connections', href: '/settings/connections' },
+  },
+  {
+    id: 'what-counts-as-blocked',
+    category: 'connections',
+    question: 'What counts as blocked, and what counts as offline?',
+    answer:
+      'Blocked means a site refused a search on that connection. Offline means the connection itself did not work. Blocked is checked for each site separately; offline applies to both sites.',
+    details: [
+      'Google Flights is blocked on HTTP 429 or 403, its "unusual traffic" (/sorry/) page, being stuck on the cookie consent page, or an "unusual traffic" message or reCAPTCHA with no flights.',
+      'KAYAK is blocked on HTTP 429 or 403, a captcha or security check page ("access denied", "robot check"), or a human-verification challenge with no flights.',
+      'A proxy is offline when it refuses the connection, does not answer in time, rejects the username or password, or its hostname cannot be found. Direct is offline when this server has no internet connection.',
+    ],
+    keywords: ['blocked', 'offline', '429', '403', 'captcha', 'sorry', 'recaptcha', 'proxy', 'refused', 'timeout'],
+  },
+  {
+    id: 'how-switching-works',
+    category: 'connections',
+    question: 'How does it switch to another connection?',
+    answer:
+      'When a connection is blocked or offline, it rests, and the search is retried once on the next connection in the list.',
+    details: [
+      'A blocked connection rests for that site only, for the cooldown set in Settings → Guardrails: 60 minutes for Google Flights and 90 for KAYAK by default. The other site can keep using it.',
+      'An offline connection rests for both sites for 5 minutes, then is tried again.',
+      'A search tries at most two connections.',
+      'When the rest ends, the next search goes back to the earlier connection. With Use a proxy only when blocked, that means back to Direct.',
+      'If every connection is resting for a site, that site is in cooldown. For Google Flights, the fallback to KAYAK still applies. Otherwise the search is refused with the time it can be tried again.',
+      'The retry counts toward the hourly and daily limits like any other search. A blocked attempt does not count.',
+    ],
+    keywords: ['switch', 'failover', 'retry', 'cooldown', 'rest', 'backup', 'proxy', 'direct'],
+    action: { label: 'Read the Guide', href: '/guide#connections' },
+  },
+  {
+    id: 'why-no-switch',
+    category: 'connections',
+    question: 'Why did a search not switch to my proxy?',
+    answer:
+      'Only blocks and offline connections cause a switch. Other problems would happen on any connection, so switching would not help.',
+    details: [
+      'Your hourly and daily limits count searches on all connections together, so reaching one does not switch.',
+      'Sold-out routes and searches with no flights do not switch.',
+      'Page errors that are not blocks, such as a page that fails to load or cannot be read, do not switch. Three in a row still pause that site for 15 minutes.',
+      'A search retries only once. If the next connection is also blocked or offline, the search ends there.',
+    ],
+    keywords: ['switch', 'proxy', 'not switching', 'limit', 'soldout', 'error', 'retry'],
+  },
+  {
+    id: 'proxy-address-format',
+    category: 'connections',
+    question: 'How do I enter a proxy and its login?',
+    answer:
+      'Use http://, https:// or socks5://, followed by an optional user:password@, the host and the port. For example, socks5://user:password@proxy.example.com:1080.',
+    details: [
+      'If the password contains special characters, percent-encode them, for example @ as %40 and : as %3A.',
+      'Logins work with all three types, including SOCKS5. OpenFareScraper signs in for the browser, so the browser never sees the password.',
+      'Use Test before adding a proxy to check it works and to see the public IP address the sites will see.',
+      'Proxy addresses cannot point at this server itself (localhost) or at cloud metadata addresses.',
+    ],
+    keywords: ['proxy', 'socks5', 'http', 'https', 'login', 'password', 'percent', 'test connection', 'ip'],
+    action: { label: 'Open Connections', href: '/settings/connections' },
+  },
+
   // Security & Networking
   {
     id: 'webauthn-lan-ip',
@@ -277,7 +360,7 @@ export const FAQ_ITEMS: FaqItem[] = [
     category: 'security-networking',
     question: 'What do I need to keep when I back up or move?',
     answer:
-      'Keep the encryption key along with your backup. It unlocks your saved proxy details, and it is either your ENCRYPTION_SECRET or the file /app/data/.encryption_key.',
+      'Keep the encryption key along with your backup. It unlocks your saved proxies, and it is either your ENCRYPTION_SECRET or the file /app/data/.encryption_key.',
     details: [
       'Database copies (.db) keep the proxy details encrypted, so you need the same key to restore them.',
       'JSON backups contain the proxy details as plain text, so store them somewhere safe.',

@@ -257,19 +257,19 @@ export default function SystemBanners({ initialStatus = null }: SystemBannersPro
                 Encryption Key Mismatch — Saved Outbound Proxy Unreadable
               </div>
               <p className="text-xs text-amber-200/95 leading-relaxed break-words">
-                Stored outbound proxy credentials could not be decrypted with the current <code className="px-1 py-0.5 rounded bg-black/30 border border-white/10 font-mono text-[11px]">ENCRYPTION_SECRET</code> or <code className="px-1 py-0.5 rounded bg-black/30 border border-white/10 font-mono text-[11px]">.encryption_key</code>. Restore the original encryption key or re-enter (or clear) your outbound proxy in General Settings to recover.
+                Stored outbound proxy credentials could not be decrypted with the current <code className="px-1 py-0.5 rounded bg-black/30 border border-white/10 font-mono text-[11px]">ENCRYPTION_SECRET</code> or <code className="px-1 py-0.5 rounded bg-black/30 border border-white/10 font-mono text-[11px]">.encryption_key</code>. Restore the original encryption key, or edit (or delete) the affected proxies in Settings → Connections to recover.
               </p>
             </div>
           </div>
 
-          {pathname !== '/settings/general' && (
+          {pathname !== '/settings/connections' && (
             <div className="flex flex-wrap items-center gap-2 self-end lg:self-center flex-shrink-0">
               <Link
-                href="/settings/general"
+                href="/settings/connections"
                 className="min-h-[44px] sm:min-h-[36px] px-3.5 py-1.5 rounded-md bg-amber-950/60 hover:bg-amber-900/75 border border-amber-700/80 text-amber-100 hover:text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
               >
                 <KeyRound className="w-3.5 h-3.5 text-amber-300" />
-                <span>Open General Settings</span>
+                <span>Open Connections</span>
               </Link>
             </div>
           )}

@@ -1,6 +1,7 @@
 import { db } from '@/db';
+import { connectionsDb, MAX_CONNECTIONS, type NewConnectionInput } from '@/db/connections';
 import { logsDb } from '@/db/logs';
-import { encryptIfPlaintext } from '@/services/crypto';
+import { NO_PROXY_AVAILABLE_MESSAGE } from '@/services/connections/connectionSelection';
 import { isValidSafeProxyUrl } from '@/utils/ssrfValidation';
 import type { BackupImportSummary } from './types';
 
@@ -24,6 +25,7 @@ const ALLOWED_SETTINGS_COLUMNS = new Set([
   'kayakCooldownMinutes',
   'githubSyncEnabled',
   'timeFormat',
+  'connectionMode',
 ]);
 
 const VALID_ROUTING_MODES = new Set([
@@ -62,6 +64,7 @@ const ALLOWED_SCRAPE_LOG_COLUMNS = new Set([
   'errorMessage',
   'durationMs',
   'pageLoads',
+  'connectionName',
   'queriedAt',
 ]);
 
@@ -216,6 +219,13 @@ export function importBackupJson(rawPayload: unknown): BackupImportSummary {
           case 'timeFormat':
             updates.timeFormat = val === '24h' ? '24h' : '12h';
             break;
+          case 'connectionMode':
+            if (val === 'always_proxy' || val === 'proxy_when_blocked') {
+              updates.connectionMode = val;
+            } else {
+              summary.warnings.push('Skipped an invalid connectionMode in backup.');
+            }
+            break;
         }
       }
 
@@ -264,26 +274,55 @@ export function importBackupJson(rawPayload: unknown): BackupImportSummary {
       }
     }
 
+    let importedConnections: NewConnectionInput[] | null = null;
     if (hasSecrets) {
       const rawSecrets = obj.secrets as Record<string, unknown>;
-      for (const [key, val] of Object.entries(rawSecrets)) {
-        if (key !== 'proxyUrl' || !settingsTableCols.has('proxyUrl')) {
+      for (const key of Object.keys(rawSecrets)) {
+        if (key !== 'connections' && key !== 'proxyUrl') {
           summary.strippedUnknownFields += 1;
-          continue;
         }
+      }
 
-        if (val === null || val === '') {
-          updates.proxyUrl = null;
-        } else if (typeof val === 'string') {
-          const trimmed = val.trim();
-          if (!isValidProxyScheme(trimmed)) {
+      if (Array.isArray(rawSecrets.connections)) {
+        // Backups from v0.7.13 onward: the whole list, in order
+        importedConnections = [];
+        for (const item of rawSecrets.connections) {
+          if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+          const entry = item as Record<string, unknown>;
+          const proxyUrl = typeof entry.proxyUrl === 'string' ? entry.proxyUrl.trim() : '';
+          if (!isValidProxyScheme(proxyUrl)) {
             summary.warnings.push(
-              'Skipped invalid proxyUrl in backup (must use http://, https://, or socks5://).'
+              'Skipped an invalid proxy in backup (must use http://, https://, or socks5://).'
             );
-          } else {
-            updates.proxyUrl = encryptIfPlaintext(trimmed);
-            summary.secretsImported += 1;
+            continue;
           }
+          if (importedConnections.length >= MAX_CONNECTIONS) {
+            summary.warnings.push(`Kept the first ${MAX_CONNECTIONS} proxies from the backup.`);
+            break;
+          }
+          const name =
+            typeof entry.name === 'string' && entry.name.trim()
+              ? entry.name.trim().slice(0, 40)
+              : `Proxy ${importedConnections.length + 1}`;
+          importedConnections.push({ name, proxyUrl, enabled: entry.enabled !== false });
+        }
+        if (rawSecrets.proxyUrl !== undefined) summary.strippedUnknownFields += 1;
+      } else if (rawSecrets.proxyUrl !== undefined) {
+        // Backups from before v0.7.13: one proxy that every search used
+        const val = rawSecrets.proxyUrl;
+        const trimmed = typeof val === 'string' ? val.trim() : '';
+        if (val === null || trimmed === '') {
+          importedConnections = [];
+        } else if (!isValidProxyScheme(trimmed)) {
+          summary.warnings.push(
+            'Skipped invalid proxyUrl in backup (must use http://, https://, or socks5://).'
+          );
+        } else {
+          importedConnections = [{ name: 'Proxy 1', proxyUrl: trimmed, enabled: true }];
+        }
+        if (importedConnections && updates.connectionMode === undefined) {
+          updates.connectionMode =
+            importedConnections.length > 0 ? 'always_proxy' : 'proxy_when_blocked';
         }
       }
     }
@@ -300,6 +339,23 @@ export function importBackupJson(rawPayload: unknown): BackupImportSummary {
         ...values
       );
       summary.settingsUpdated = true;
+    }
+
+    if (importedConnections) {
+      connectionsDb.replaceAll(importedConnections);
+      summary.secretsImported += importedConnections.length;
+    }
+
+    const finalMode = (
+      db.prepare('SELECT connectionMode FROM settings WHERE id = 1').get() as {
+        connectionMode: string;
+      }
+    ).connectionMode;
+    if (
+      finalMode === 'always_proxy' &&
+      !connectionsDb.list().some((c) => c.enabled && c.proxyUrl)
+    ) {
+      summary.warnings.push(`Searches are stopped. ${NO_PROXY_AVAILABLE_MESSAGE}`);
     }
 
     if (importedSessionDurationDays !== null) {
@@ -382,8 +438,8 @@ export function importBackupJson(rawPayload: unknown): BackupImportSummary {
            apiKeyId, provider, route, flightNumber, departureDate, returnDate, cabinClass, fareTier,
            passengers, carryOnBags, checkedBags,
            status, statusCode, itineraryCount, lowestPrice, currency,
-           errorMessage, durationMs, pageLoads, queriedAt
-         ) VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+           errorMessage, durationMs, pageLoads, connectionName, queriedAt
+         ) VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       );
 
       for (const item of rawLogs) {
@@ -435,6 +491,10 @@ export function importBackupJson(rawPayload: unknown): BackupImportSummary {
           row.pageLoads === null || row.pageLoads === undefined
             ? null
             : clampInt(row.pageLoads, 0, 1_000, 0);
+        const connectionName =
+          typeof row.connectionName === 'string' && row.connectionName.trim()
+            ? row.connectionName.trim().slice(0, 40)
+            : null;
 
         insertLogStmt.run(
           provider,
@@ -455,6 +515,7 @@ export function importBackupJson(rawPayload: unknown): BackupImportSummary {
           errorMessage,
           durationMs,
           pageLoads,
+          connectionName,
           queriedAt
         );
         summary.scrapeLogsImported += 1;

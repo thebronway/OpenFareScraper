@@ -1,29 +1,18 @@
 # OpenFareScraper Roadmap
 
 *Last updated: 2026-12-20*  
-*Current Version: v0.7.12*
+*Current Version: v0.7.13*
 
 ## Overview
 Tracks planned features, improvements, and technical debt for OpenFareScraper.
 
-### Release v0.7.13: Backup Connections
-- **Proxy Logins Do Not Work**
-  - *Problem:* Settings accepts a username and password in the proxy address, but Playwright drops them, and Chromium does not support SOCKS5 logins.
-  - *Proposed Solution:*
-    1. Add a small forwarder inside the container that signs in to HTTP, HTTPS and SOCKS5 proxies on the browser's behalf.
-    2. Add a **Test Connection** button that shows whether the proxy works and which public IP address it uses.
-- **Only One Proxy, Always On**
-  - *Problem:* Only one proxy can be saved, every search uses it, and nothing takes over if it is blocked or offline.
-  - *Proposed Solution:*
-    1. Replace the single proxy with an ordered list of connections, including the direct connection. Migrate the saved proxy and include the list in backups.
-    2. Let the user always use a proxy, or use one only when the direct connection is blocked. Never fall back to the direct connection when set to always use a proxy.
-    3. Track cooldowns separately for each engine and connection.
-    4. Switch only when a connection is blocked or offline, with one retry per search. Hourly and daily limits still apply across all connections.
-    5. Keep a separate browser profile for each connection.
-    6. Show the connection used in the logs and progress updates.
-    7. Add each connection's status to `GET /api/v1/health`: which one is in use, why it switched, and which are blocked or offline. FlightSentry uses this to send alerts, so OpenFareScraper does not send its own.
+### Release v0.7.14: Bug Fixes
+- **Search Results Are Inconsistent**
+  - *Problem:* Searches for the same trip return very different results from one run to the next. Details to be added before this release starts.
+- **Toasts Are Confusing**
+  - *Problem:* Some toast messages are unclear about what happened. Details to be added before this release starts.
 
-### Release v0.7.14: OpenFareScraper-Proxy Connections
+### Release v0.7.15: OpenFareScraper-Proxy Connections
 - **Setting Up a Proxy at Another Site Is Difficult**
   - *Problem:* Using another site's internet connection means setting up and securing a proxy server there by hand.
   - *Proposed Solution:*

@@ -5,7 +5,7 @@ export interface BackupScopeOptions {
   logs: boolean;
 }
 
-import type { ScraperProvider, ScraperRoutingMode } from '@/types';
+import type { ConnectionMode, ScraperProvider, ScraperRoutingMode } from '@/types';
 
 export interface BackupSettingsPayload {
   googleMinJitterMs?: number;
@@ -28,10 +28,20 @@ export interface BackupSettingsPayload {
   sessionDurationDays?: number;
   githubSyncEnabled?: boolean;
   timeFormat?: '12h' | '24h';
+  connectionMode?: ConnectionMode;
   [key: string]: unknown;
 }
 
+export interface BackupConnectionEntry {
+  name: string;
+  proxyUrl: string;
+  enabled: boolean;
+}
+
 export interface BackupSecretsPayload {
+  /** Saved proxies in order. Added in v0.7.13. */
+  connections?: BackupConnectionEntry[];
+  /** Single proxy from backups made before v0.7.13. Still accepted on import. */
   proxyUrl?: string | null;
   [key: string]: unknown;
 }
@@ -66,6 +76,7 @@ export interface BackupScrapeLogEntry {
   errorMessage: string | null;
   durationMs: number;
   pageLoads?: number | null;
+  connectionName?: string | null;
   queriedAt: string;
   [key: string]: unknown;
 }

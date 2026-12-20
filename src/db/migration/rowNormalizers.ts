@@ -1,4 +1,5 @@
 import type Database from 'better-sqlite3';
+import { carryLegacyProxyIntoConnections, hasLegacyProxy } from './legacyProxy';
 
 interface TableInfoColumn {
   name: string;
@@ -6,6 +7,8 @@ interface TableInfoColumn {
 
 const ORDERED_TARGET_TABLES = [
   'settings',
+  'connections',
+  'connection_cooldowns',
   'auth_config',
   'release_sync_state',
   'auth_login_attempts',
@@ -93,7 +96,8 @@ function ensureValidJsonArray(raw: unknown): string {
 
 function normalizeSettingsRow(
   sourceRow: Record<string, unknown>,
-  nowIso: string
+  nowIso: string,
+  legacyProxySaved: boolean
 ): Record<string, unknown> {
   const read = (canonical: string): unknown => {
     if (canonical in sourceRow && sourceRow[canonical] !== undefined) {
@@ -158,9 +162,14 @@ function normalizeSettingsRow(
       ? rawUpdatedAt
       : nowIso;
 
-  // Preserve AES-256-GCM encrypted proxyUrl verbatim without decrypting
-  const rawProxy = read('proxyUrl');
-  const proxyUrl = typeof rawProxy === 'string' ? rawProxy : null;
+  // A proxy saved before v0.7.13 was used for every search, so keep that behaviour
+  const rawConnectionMode = read('connectionMode');
+  const connectionMode =
+    rawConnectionMode === 'always_proxy' || rawConnectionMode === 'proxy_when_blocked'
+      ? rawConnectionMode
+      : legacyProxySaved
+        ? 'always_proxy'
+        : 'proxy_when_blocked';
 
   return {
     id: 1,
@@ -200,7 +209,7 @@ function normalizeSettingsRow(
     globalPaused: toBoolInt(read('globalPaused'), 0),
     globalPausedAt:
       typeof read('globalPausedAt') === 'string' ? read('globalPausedAt') : null,
-    proxyUrl,
+    connectionMode,
     githubSyncEnabled: toBoolInt(read('githubSyncEnabled'), 1),
     onboardingCompleted: toBoolInt(read('onboardingCompleted'), 0),
     timeFormat,
@@ -212,11 +221,32 @@ function normalizeRowForTable(
   tableName: string,
   row: Record<string, unknown>,
   nowIso: string,
-  validApiKeyIds: ReadonlySet<number>
+  validApiKeyIds: ReadonlySet<number>,
+  legacyProxySaved: boolean
 ): Record<string, unknown> | null {
   switch (tableName) {
     case 'settings':
-      return normalizeSettingsRow(row, nowIso);
+      return normalizeSettingsRow(row, nowIso, legacyProxySaved);
+
+    case 'connections': {
+      // Preserve the AES-256-GCM encrypted address verbatim without decrypting
+      if (typeof row.proxyUrl !== 'string' || !row.proxyUrl.trim()) return null;
+      const name =
+        typeof row.name === 'string' && row.name.trim()
+          ? row.name.trim().slice(0, 40)
+          : 'Proxy';
+      return {
+        ...row,
+        kind: 'proxy',
+        name,
+        enabled: toBoolInt(row.enabled, 1),
+        position: clampInt(row.position, 0, 1_000, 0),
+        createdAt:
+          typeof row.createdAt === 'string' && row.createdAt.trim() ? row.createdAt : nowIso,
+        updatedAt:
+          typeof row.updatedAt === 'string' && row.updatedAt.trim() ? row.updatedAt : nowIso,
+      };
+    }
 
     case 'auth_config':
       return {
@@ -362,6 +392,7 @@ export function copyDatabaseRowsToShadow(
   const nowIso = new Date().toISOString();
   const targetTables = getAllTargetTables(shadowDb);
   const validApiKeyIds = new Set<number>();
+  const legacyProxySaved = hasLegacyProxy(liveDb);
 
   const runCopy = shadowDb.transaction(() => {
     for (const tableName of targetTables) {
@@ -385,7 +416,8 @@ export function copyDatabaseRowsToShadow(
           tableName,
           rawRow,
           nowIso,
-          validApiKeyIds
+          validApiKeyIds,
+          legacyProxySaved
         );
         if (!normalized) continue;
 
@@ -412,6 +444,10 @@ export function copyDatabaseRowsToShadow(
           validApiKeyIds.add(normalized.id);
         }
       }
+    }
+
+    if (tableExists(shadowDb, 'connections')) {
+      carryLegacyProxyIntoConnections(liveDb, shadowDb, nowIso);
     }
 
     // Preserve sqlite_sequence counters so AUTOINCREMENT IDs never collide

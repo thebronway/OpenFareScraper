@@ -70,6 +70,7 @@ export function ScrapeLogsCard({
               <tr>
                 <th className="py-2.5 px-2.5 lg:w-[104px] whitespace-nowrap">Time</th>
                 <th className="py-2.5 px-2.5 lg:w-[76px] whitespace-nowrap">Engine</th>
+                <th className="py-2.5 px-2.5 lg:w-[112px] whitespace-nowrap">Connection</th>
                 <th className="py-2.5 px-2.5 lg:w-[16%] whitespace-nowrap">Route</th>
                 <th className="py-2.5 px-2.5 lg:w-[27%] whitespace-nowrap">Date / Cabin</th>
                 <th className="py-2.5 px-2.5 lg:w-[108px] whitespace-nowrap">Status</th>
@@ -132,6 +133,14 @@ export function ScrapeLogsCard({
                       >
                         {isKayak ? 'KAYAK' : 'Google'}
                       </span>
+                    </td>
+                    <td className="py-2 px-2.5 text-slate-300 whitespace-nowrap">
+                      <div
+                        className="truncate max-w-[112px]"
+                        title={log.connectionName ?? 'Not recorded (before v0.7.13)'}
+                      >
+                        {log.connectionName ?? '—'}
+                      </div>
                     </td>
                     <td className="py-2 px-2.5 font-medium text-slate-100 whitespace-nowrap">
                       <div

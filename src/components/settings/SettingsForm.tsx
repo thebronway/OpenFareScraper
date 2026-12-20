@@ -10,6 +10,9 @@ import { useHeldEvents, useHeldValue } from '@/hooks/useHeldWhileOpen';
 import { useToast } from '@/hooks/useToast';
 import { useWizardUrlState } from '@/hooks/useWizardUrlState';
 import type { AdminPasskeyRecord, AdminSessionRecord, ApiKeyRecord, PublicScraperSettings } from '@/types';
+import { fetchLatestPublicSettings } from '@/utils/latestSettings';
+import { arePublicSettingsEqual } from '@/utils/telemetryDiff';
+import ConnectionsTab from './ConnectionsTab';
 import DataTab from './DataTab';
 import GeneralTab from './GeneralTab';
 import GuardrailsTab from './GuardrailsTab';
@@ -65,6 +68,20 @@ export default function SettingsForm({
   useEffect(() => {
     setActiveTab(resolvedTab);
   }, [resolvedTab]);
+
+  // Back and Forward restore this page with the settings from the earlier visit
+  useEffect(() => {
+    let cancelled = false;
+    void fetchLatestPublicSettings().then((result) => {
+      if (cancelled || result.kind !== 'ok') return;
+      setSettings((prev) =>
+        arePublicSettingsEqual(prev, result.settings) ? prev : result.settings
+      );
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     const handlePopState = () => {
@@ -169,6 +186,14 @@ export default function SettingsForm({
             timezone={timezone}
             onSettingsUpdated={handleSettingsUpdated}
             onLaunchSetupWizard={() => openWizard('welcome')}
+            onNotify={showToast}
+          />
+        )}
+
+        {activeTab === 'connections' && (
+          <ConnectionsTab
+            settings={tabSettings}
+            onSettingsUpdated={handleSettingsUpdated}
             onNotify={showToast}
           />
         )}

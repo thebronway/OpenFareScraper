@@ -9,6 +9,7 @@ import { useToast } from '@/hooks/useToast';
 import type { AdminPasskeyRecord, ApiKeyRecord, PublicScraperSettings } from '@/types';
 import OnboardingStepperHeader from './OnboardingStepperHeader';
 import CompletionStep from './steps/CompletionStep';
+import ConnectionsStep from './steps/ConnectionsStep';
 import GeneralStep from './steps/GeneralStep';
 import GuardrailsStep from './steps/GuardrailsStep';
 import RestoreStep from './steps/RestoreStep';
@@ -236,6 +237,12 @@ export default function OnboardingModal({
             settings={draftSettings}
             timezone={timezone}
             onChange={setDraftSettings}
+          />
+        );
+      case 'connections':
+        return (
+          <ConnectionsStep
+            settings={draftSettings}
             onSettingsSynced={handleDirectSettingsSync}
             onNotify={showFeedback}
           />

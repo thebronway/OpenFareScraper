@@ -231,7 +231,7 @@ describe('v0.7.0 Pre-Migration Binary Snapshots & Pruning', () => {
 });
 
 describe('v0.7.0 Shadow-Database Migration Engine', () => {
-  it('migrates a drifted legacy database atomically, preserves encrypted proxyUrl verbatim, and becomes a clean no-op on reboot', () => {
+  it('migrates a drifted legacy database atomically, moves the encrypted proxyUrl verbatim into connections, and becomes a clean no-op on reboot', () => {
     const dir = makeTempDir();
     const dbPath = path.join(dir, 'openfarescraper.db');
     const rawCiphertext =
@@ -261,8 +261,20 @@ describe('v0.7.0 Shadow-Database Migration Engine', () => {
       expect(settings.kayakMinJitterMs).toBe(5000);
       expect(settings.scraperRoutingMode).toBe('us_ca_google_else_kayak');
       expect(settings.timeFormat).toBe('24h');
-      // Preserved verbatim without requiring decryption
-      expect(settings.proxyUrl).toBe(rawCiphertext);
+      // v0.7.13: the single saved proxy becomes Proxy 1, still encrypted, and keeps being used for every search
+      expect(settings.proxyUrl).toBeUndefined();
+      expect(settings.connectionMode).toBe('always_proxy');
+      const connections = migratedDb
+        .prepare('SELECT * FROM connections ORDER BY position ASC')
+        .all() as Array<Record<string, unknown>>;
+      expect(connections).toHaveLength(1);
+      expect(connections[0]).toMatchObject({
+        kind: 'proxy',
+        name: 'Proxy 1',
+        proxyUrl: rawCiphertext,
+        enabled: 1,
+        position: 0,
+      });
 
       const auth = migratedDb
         .prepare('SELECT * FROM auth_config WHERE id = 1')
@@ -289,6 +301,28 @@ describe('v0.7.0 Shadow-Database Migration Engine', () => {
     expect(secondRun.status).toBe('clean');
     expect(secondRun.snapshotFilename).toBeNull();
     expect(listPreMigrationSnapshots(resolveSnapshotsDir(dbPath))).toHaveLength(1);
+  });
+
+  it('migrates a database with no saved proxy to an empty list that uses the direct connection', () => {
+    const dir = makeTempDir();
+    const dbPath = path.join(dir, 'openfarescraper.db');
+    createLegacyDriftedDb(dbPath, '');
+
+    expect(ensureDatabaseMigrated(dbPath).status).toBe('migrated');
+    const migratedDb = new Database(dbPath);
+    try {
+      const settings = migratedDb.prepare('SELECT connectionMode FROM settings WHERE id = 1').get() as {
+        connectionMode: string;
+      };
+      expect(settings.connectionMode).toBe('proxy_when_blocked');
+      expect(migratedDb.prepare('SELECT COUNT(*) AS n FROM connections').get()).toEqual({ n: 0 });
+      // v0.7.13: connection rests table and the connection on each log row
+      expect(migratedDb.prepare('SELECT COUNT(*) AS n FROM connection_cooldowns').get()).toEqual({ n: 0 });
+      const logColumns = migratedDb.prepare('PRAGMA table_info(scrape_logs)').all() as Array<{ name: string }>;
+      expect(logColumns.map((c) => c.name)).toContain('connectionName');
+    } finally {
+      migratedDb.close();
+    }
   });
 
   it('aborts safely on validation failure without modifying live DB, pauses scrapes (HTTP 503), and exposes recovery banner', async () => {
