@@ -1,0 +1,20 @@
+# Development instance. Runs beside production with its own image, port, database and Chromium profile.
+name: openfarescraper-dev
+
+services:
+  openfarescraper-dev:
+    image: openfarescraper:dev
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: openfarescraper-dev
+    ports:
+      - "4011:4011"
+    volumes:
+      - ./data-dev:/app/data
+    shm_size: "1gb"
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-UTC}
+      PORT: "4011"
+      TRUST_PROXY: "true"

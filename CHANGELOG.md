@@ -1,9 +1,13 @@
 # OpenFareScraper Changelog
 
-*Last updated: 2026-12-18*  
-*Current Version: v0.7.7*
+*Last updated: 2026-12-19*  
+*Current Version: v0.7.8*
 
 ## Changelog
+
+### Release v0.7.8
+- Added a development instance that runs beside production with its own container, image, port (`4011`), database, API keys, and Chromium profile in `data-dev/` (`docker-compose.dev.yml`). `./scripts/build-dev.sh` tests, rebuilds, and health-checks it without touching production.
+- Added development instance instructions to `MAINTENANCE.md`.
 
 ### Release v0.7.7
 - Fixed `docs/openapi.json`, which was published in v0.7.6 with merge conflict markers. `.github/workflows/export-openapi.yml` now checks that the committed file is current instead of committing to `main`, and `.github/workflows/docker-publish.yml` runs the same check before publishing.

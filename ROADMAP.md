@@ -1,14 +1,14 @@
 # OpenFareScraper Roadmap
 
-*Last updated: 2026-12-18*  
-*Current Version: v0.7.7*
+*Last updated: 2026-12-19*  
+*Current Version: v0.7.8*
 
 ## Overview
 Tracks planned features, improvements, and technical debt for OpenFareScraper.
 
-### Release v0.7.8: Round Trips With a Different Return Airport
+### Release v0.7.9: Round Trips With a Different Return Airport
 - **Return to or From a Nearby Airport (for example `LHR → FLR`, then `FLR → LCY`)**
-  - *Problem:* A round-trip request has no way to set different airports for the return flight. FlightSentry v1.1.14 needs this to track these trips.
+  - *Problem:* A round-trip request has no way to set different airports for the return flight. FlightSentry v1.1.16 needs this to track these trips.
   - *Proposed Solution:*
     1. Add optional return airports to `POST /api/v1/scrape`. Requests without them work as they do now.
     2. Search and filter the outbound and return flights by their own airports on both Google Flights and KAYAK.
@@ -18,6 +18,15 @@ Tracks planned features, improvements, and technical debt for OpenFareScraper.
   - *Proposed Solution:*
     1. Keep every log entry from the last 24 hours, and apply the 500-entry limit only to older ones.
     2. Add tests for limits above 500 and for both sites sharing the log.
+
+### Release v0.7.10: Setup Wizard Background Flashing
+- **Dashboard Flashes Behind the Setup Wizard**
+  - *Problem:* The page behind the setup wizard visibly flashes while the wizard is open. The likely cause is the blurred backdrop in `ModalShell.tsx`, which the browser has to redraw each time the dashboard behind it updates. Saving a step updates the dashboard's settings and the page address. The dashboard can also appear briefly before the wizard opens.
+  - *Proposed Solution:*
+    1. Reproduce the flashing on the development instance and confirm the cause.
+    2. Replace the blurred backdrop with a solid dark one, as FlightSentry's `ModalShell.tsx` already does.
+    3. Stop the dashboard re-rendering while the wizard is open, and open the wizard without showing the dashboard first.
+    4. Check the wizard from both the dashboard and Settings, and the other windows that use `ModalShell`, on desktop and mobile.
 
 ### Release v0.8.X: Monolithic Breakups & Canonical Folder Reorganization
 *Decomposes oversized scraper, component, type, and validation monoliths into `DESIGN_GUIDE.md` v1.9 domain folders, guarded by the Vitest suite.*

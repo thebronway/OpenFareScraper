@@ -29,6 +29,7 @@ yarn-error.log*
 # Volumes
 data/*
 !data/.gitkeep
+data-dev/
 config/*
 !config/.gitkeep
 

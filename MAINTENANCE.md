@@ -35,6 +35,21 @@ Run to deploy local changes cleanly:
 - Rebuilds the 3-stage production image and recreates the container via `docker compose up -d --build`.
 - Polls `GET /api/health` on `127.0.0.1:${PORT:-4001}` until SQLite liveness returns `HTTP 200`.
 
+## Development Instance
+
+The development instance runs beside production on port `4011`, with its own database, encryption key, logins, API keys, and Chromium profile in `data-dev/` (`docker-compose.dev.yml`). It does not read `.env`, apart from `TZ`. Keep it on a private network, and create the admin account as soon as it starts.
+
+- Run tests, rebuild, and restart development only:
+  ```bash
+  ./scripts/build-dev.sh
+  ```
+- Stop it (its data is kept):
+  ```bash
+  docker compose -f docker-compose.dev.yml down
+  ```
+
+Both instances search from the same IP address, so heavy testing can get production blocked. In **Settings**, keep development's limits low for Google Flights and KAYAK (for example, 5 searches an hour and 20 a day each).
+
 ## Container Diagnostics
 
 ### Verify Native Docker Healthcheck
