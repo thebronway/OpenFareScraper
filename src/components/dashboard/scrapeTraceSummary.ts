@@ -1,3 +1,4 @@
+import type { GoogleDropSample } from '@/scraper/google/googleParseStats';
 import type { GoogleAttemptTrace, GoogleScrapeTrace } from '@/scraper/google/googleScrapeTrace';
 
 export interface TraceDaySummary {
@@ -12,6 +13,7 @@ function seconds(ms: number | null): string {
 const RETRY_LABELS: Record<NonNullable<GoogleAttemptTrace['retryReason']>, string> = {
   no_results: 'no flights found',
   more_flights_failed: 'more flights did not load',
+  results_cleared: 'Google cleared the results after an error',
   specific_flight_missing: 'requested flight missing',
 };
 
@@ -33,13 +35,71 @@ export function summarizeAttempt(a: GoogleAttemptTrace): string {
     a.freshBrowser ? 'new browser' : 'warm browser',
     `results shown after ${seconds(a.firstResultsMs)}`,
     `page: ${a.pageState}`,
-    `cards ${a.cardsInitial} → ${a.cardsFinal}`,
+    `cards ${a.cardsInitial} → ${a.cardsFinal}${
+      a.cardsWithoutPrice ? ` (${a.cardsWithoutPrice} without a price)` : ''
+    }`,
     `flights ${a.counts.initial} → ${a.counts.final}`,
     expandLabel(a.expand, a.moreButtonsAtEnd),
   ];
   if (a.payloads.errors > 0) parts.push(`${a.payloads.errors} Google error responses`);
   if (a.retryReason) parts.push(`retried: ${RETRY_LABELS[a.retryReason]}`);
   return parts.join(' · ');
+}
+
+function reasonLabel(reason: string): string {
+  return reason.replace(/_/g, ' ');
+}
+
+function countsLabel(counts: Partial<Record<string, number>>): string {
+  return Object.entries(counts)
+    .filter(([, n]) => (n ?? 0) > 0)
+    .map(([reason, n]) => `${reasonLabel(reason)} ${n}`)
+    .join(', ');
+}
+
+function sampleLabel(s: GoogleDropSample): string {
+  const stage =
+    s.stage === 'duplicate' ? 'duplicate in one response' : `${s.stage === 'skipped' ? 'skipped' : 'failed'}: ${reasonLabel(s.reason)}`;
+  const flight = [s.airline, s.flightNumber].filter(Boolean).join(' ') || 'unknown flight';
+  const route = `${s.origin ?? '?'}→${s.destination ?? '?'}`;
+  const times = s.departureTime ? `${s.departureTime} → ${s.arrivalTime ?? '?'}` : 'no date';
+  const stops = s.stops === null ? null : s.stops === 0 ? 'nonstop' : `${s.stops} ${s.stops === 1 ? 'stop' : 'stops'}`;
+  const price = s.price === null ? 'no price' : `price ${s.price}`;
+  const legs = s.legs && s.legs.length > 0 ? [`legs: ${s.legs.join(' | ')}`] : [];
+  return ['↳ example', stage, flight, route, times, ...(stops ? [stops] : []), price, ...legs].join(' · ');
+}
+
+/** When each Google flight-data request was sent and answered, and when the click happened. */
+export function summarizeRequests(a: GoogleAttemptTrace): string[] {
+  const requests = a.shoppingRequests;
+  if (!requests || requests.length === 0) return [];
+  const parts = requests.map((r) => {
+    const check = !r.details
+      ? ''
+      : r.details.bgrLength === null
+        ? ', no browser check'
+        : `, browser check ${r.details.bgrLength} chars`;
+    return `sent ${seconds(r.sentMs)} → ${r.doneMs === null ? 'no answer' : `answered ${seconds(r.doneMs)}`} ${r.result} (${
+      r.beforeClick ? "page's own" : 'after click'
+    }${check}${r.details ? `, body ${r.details.bodyBytes} bytes` : ''})`;
+  });
+  if (a.expand.clickMs != null) parts.push(`more flights step at ${seconds(a.expand.clickMs)}`);
+  return [`↳ Google data requests: ${parts.join(' · ')}`];
+}
+
+/** What happened to the flights Google sent, then up to 3 examples of each kind of drop. */
+export function summarizeDrops(a: GoogleAttemptTrace): string[] {
+  const d = a.drops;
+  if (!d) return [];
+  const parts = [`↳ read ${d.read} from Google`, `kept ${d.kept}`];
+  const skipped = countsLabel(d.skipped);
+  if (skipped) parts.push(`skipped: ${skipped}`);
+  if (d.duplicates.samePayload > 0 || d.duplicates.otherPayload > 0) {
+    parts.push(`duplicates: ${d.duplicates.samePayload} in one response, ${d.duplicates.otherPayload} across responses`);
+  }
+  const rejected = countsLabel(d.rejected);
+  if (rejected) parts.push(`failed checks: ${rejected}`);
+  return [parts.join(' · '), ...d.samples.map(sampleLabel)];
 }
 
 export function summarizeTrace(trace: GoogleScrapeTrace): {
@@ -62,8 +122,8 @@ export function summarizeTrace(trace: GoogleScrapeTrace): {
       day.returnSearch ? ` · return search ${day.returnSearch.pageLoads} loads` : ''
     }`,
     attempts: [
-      ...day.attempts.map(summarizeAttempt),
-      ...(day.returnSearch?.attempts ?? []).map(summarizeAttempt),
+      ...day.attempts.flatMap((a) => [summarizeAttempt(a), ...summarizeRequests(a), ...summarizeDrops(a)]),
+      ...(day.returnSearch?.attempts ?? []).flatMap((a) => [summarizeAttempt(a), ...summarizeRequests(a), ...summarizeDrops(a)]),
     ],
   }));
 

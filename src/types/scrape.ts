@@ -57,6 +57,12 @@ export interface RouteSegment {
   durationMinutes: number;
 }
 
+/** A connection where the traveller lands at one airport and leaves from another. Added in v0.7.15. */
+export interface AirportChange {
+  arrive: string;
+  depart: string;
+}
+
 export interface ReturnFlightSlice {
   airline: string;
   airlineName: string;
@@ -72,6 +78,8 @@ export interface ReturnFlightSlice {
   layoverAirports: string[];
   maxLayoverMinutes?: number | null;
   legs?: RouteSegment[];
+  /** Present only when a connection changes airports. */
+  airportChanges?: AirportChange[];
   codeshares?: string[];
 }
 
@@ -92,6 +100,8 @@ export interface RouteItinerary {
   layoverAirports: string[];
   maxLayoverMinutes?: number | null;
   legs?: RouteSegment[];
+  /** Present only when a connection changes airports. */
+  airportChanges?: AirportChange[];
   returnSlice?: ReturnFlightSlice;
   provider: ScraperProvider;
   bookingProvider?: string;

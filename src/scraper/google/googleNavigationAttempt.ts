@@ -1,10 +1,17 @@
-import type { Page, Response } from 'playwright';
+import type { Page, Request, Response } from 'playwright';
 import type { GoogleBaggageCapabilities, RouteItinerary, ScrapeRequest } from '@/types';
 import { applyScrapeFilters } from '../itineraryFilter';
 import { inspectAndEnsureGoogleBaggageAndCapabilities } from './googleBaggageGuard';
 import { extractGoogleDs1JsonFromHtml, parseGoogleStructuredPayload } from './googleDs1Parser';
+import {
+  describeShoppingRequest,
+  type GoogleShoppingRequestTrace,
+  MAX_TRACED_SHOPPING_REQUESTS,
+} from './googleShoppingRequests';
+import { createGoogleParseStats, type GoogleParseStats } from './googleParseStats';
 import { ensureGoogleStandardEconomyFilterActive, isGoogleStandardEconomyActiveInDom } from './googleFareTierGuard';
 import type { GoogleAttemptTrace, GooglePageState, GoogleRetryReason } from './googleScrapeTrace';
+import { GOOGLE_RESPONSE_READ_MAX_MS, waitForPendingWithin } from './googleRetryPolicy';
 import { inspectGoogleShoppingResponse } from './googleShoppingTokenInspector';
 
 export const HARD_GOOGLE_SCRAPE_TIMEOUT_MS = 30_000;
@@ -30,6 +37,8 @@ interface GoogleRetryParams {
   confirmedEmptyResults: boolean;
   moreXhrFailed: boolean;
   sawShoppingError: boolean;
+  /** Google sent an error and removed the result cards, leaving only the page's first flights. */
+  resultsCleared?: boolean;
   needsSpecificFlightMatch: boolean;
   filteredCount: number;
 }
@@ -38,6 +47,7 @@ interface GoogleRetryParams {
 export function googleRetryReason(params: GoogleRetryParams): GoogleRetryReason | null {
   if (params.extractedCount === 0 && !params.confirmedEmptyResults) return 'no_results';
   if (params.moreXhrFailed) return 'more_flights_failed';
+  if (params.resultsCleared) return 'results_cleared';
   const missingSpecificTarget =
     params.needsSpecificFlightMatch &&
     params.filteredCount === 0 &&
@@ -185,6 +195,12 @@ export async function runGoogleNavigationAttempt(params: {
   let uiFareTierActivated = false;
   let afterFareTierCount: number | null = null;
   let afterBagsCount: number | null = null;
+  /** Counts from the latest parse, which is the one whose flights the attempt returns. */
+  const lastParse: { stats: GoogleParseStats | null } = { stats: null };
+  const parseWithStats = (candidates: string[], req: ScrapeRequest, date: string) => {
+    lastParse.stats = createGoogleParseStats();
+    return parseGoogleStructuredPayload(candidates, req, date, lastParse.stats);
+  };
   const expandTrace: GoogleAttemptTrace['expand'] = {
     skipped: null,
     buttonsSeen: 0,
@@ -192,6 +208,7 @@ export async function runGoogleNavigationAttempt(params: {
     requestSent: false,
     newPayloads: 0,
     ms: 0,
+    clickMs: null,
   };
 
   const postFilterShoppingPayloads: string[] = [];
@@ -202,6 +219,36 @@ export async function runGoogleNavigationAttempt(params: {
   let sawShoppingError = false;
   let moreXhrFailed = false;
   let expandingMoreFlights = false;
+  /** Timings of each GetShoppingResults request, keyed by the request so answers can be matched. */
+  const shoppingRequests = new Map<Request, GoogleShoppingRequestTrace>();
+  const sinceStart = () => Date.now() - attemptStartedAt;
+  const settleShoppingRequest = (req: Request, result: GoogleShoppingRequestTrace['result']) => {
+    const entry = shoppingRequests.get(req);
+    if (entry && entry.result === 'pending') {
+      entry.result = result;
+      entry.doneMs = sinceStart();
+    }
+  };
+  const onRequest = (req: Request) => {
+    if (!req.url().includes('GetShoppingResults')) return;
+    if (shoppingRequests.size >= MAX_TRACED_SHOPPING_REQUESTS) return;
+    const entry: GoogleShoppingRequestTrace = {
+      sentMs: sinceStart(),
+      doneMs: null,
+      result: 'pending',
+      beforeClick: !expandingMoreFlights,
+    };
+    shoppingRequests.set(req, entry);
+    // allHeaders() includes headers Chromium adds after the page script, such as the browser check
+    void req
+      .allHeaders()
+      .catch(() => req.headers())
+      .then((headers) => {
+        entry.details = describeShoppingRequest(req.url(), headers, req.postData());
+      })
+      .catch(() => null);
+  };
+  const onRequestFailed = (req: Request) => settleShoppingRequest(req, 'failed');
 
   const onResponse = (res: Response) => {
     const resUrl = res.url();
@@ -220,6 +267,7 @@ export async function runGoogleNavigationAttempt(params: {
       try {
         const bodyText = await res.text();
         if (!bodyText || bodyText.length <= 100) {
+          if (isShoppingRpc) settleShoppingRequest(res.request(), 'empty');
           return;
         }
 
@@ -229,6 +277,7 @@ export async function runGoogleNavigationAttempt(params: {
         }
 
         if (bodyText.includes('ErrorResponse')) {
+          settleShoppingRequest(res.request(), 'error');
           sawShoppingError = true;
           shoppingErrorCount += 1;
           shoppingErrorSample ??= bodyText.slice(0, 300);
@@ -238,6 +287,7 @@ export async function runGoogleNavigationAttempt(params: {
         allShoppingPayloads.push(bodyText);
 
         if (!enforceBasicExclusion) {
+          settleShoppingRequest(res.request(), 'ok');
           postFilterShoppingPayloads.push(bodyText);
           return;
         }
@@ -246,15 +296,18 @@ export async function runGoogleNavigationAttempt(params: {
         const inspection = inspectGoogleShoppingResponse(bodyText, postData);
 
         if (inspection.hasExplicitExclusion || expandingMoreFlights) {
+          settleShoppingRequest(res.request(), 'ok');
           postFilterShoppingPayloads.push(bodyText);
           return;
         }
+        settleShoppingRequest(res.request(), 'unfiltered');
 
         // Reject any GetShoppingResults payload that does not explicitly confirm
         // Basic Economy exclusion (including baseline unfiltered responses).
         sawUnfilteredShopping = true;
       } catch {
         // Ignore streaming or aborted responses
+        if (isShoppingRpc) settleShoppingRequest(res.request(), 'failed');
       }
     })();
 
@@ -262,12 +315,13 @@ export async function runGoogleNavigationAttempt(params: {
     readTask.finally(() => pendingShoppingReads.delete(readTask));
   };
 
+  // A response that is still arriving after the limit is left behind, so one slow answer cannot stall the attempt
   const flushPendingShoppingReads = async () => {
-    while (pendingShoppingReads.size > 0) {
-      await Promise.allSettled(Array.from(pendingShoppingReads));
-    }
+    await waitForPendingWithin(pendingShoppingReads, GOOGLE_RESPONSE_READ_MAX_MS);
   };
 
+  activePage.on('request', onRequest);
+  activePage.on('requestfailed', onRequestFailed);
   activePage.on('response', onResponse);
 
   try {
@@ -366,7 +420,7 @@ export async function runGoogleNavigationAttempt(params: {
     let { structured: structuredCandidates, diagnostic: rawDiagnosticPayloads } =
       buildCandidates(postFilterShoppingPayloads, ds1Payload, initialDomStandard);
 
-    let extracted = parseGoogleStructuredPayload(
+    let extracted = parseWithStats(
       structuredCandidates,
       dateReq,
       targetDate
@@ -400,7 +454,7 @@ export async function runGoogleNavigationAttempt(params: {
         );
         structuredCandidates = rebuilt.structured;
         rawDiagnosticPayloads = rebuilt.diagnostic;
-        extracted = parseGoogleStructuredPayload(
+        extracted = parseWithStats(
           structuredCandidates,
           dateReq,
           targetDate
@@ -438,7 +492,7 @@ export async function runGoogleNavigationAttempt(params: {
       if (postBagCandidates.length > 0) {
         structuredCandidates = postBagCandidates;
         rawDiagnosticPayloads = postBagCandidates;
-        extracted = parseGoogleStructuredPayload(
+        extracted = parseWithStats(
           structuredCandidates,
           dateReq,
           targetDate
@@ -481,6 +535,7 @@ export async function runGoogleNavigationAttempt(params: {
         .catch(() => null);
 
       expandingMoreFlights = true;
+      expandTrace.clickMs = sinceStart();
       onLoadingMoreFlights?.();
       try {
         const expansion = await expandGoogleMoreFlightsIfPresent(activePage);
@@ -523,7 +578,7 @@ export async function runGoogleNavigationAttempt(params: {
               ? rebuiltAfterExpand.structured.filter((chunk) => chunk !== ds1Payload)
               : rebuiltAfterExpand.structured;
             rawDiagnosticPayloads = rebuiltAfterExpand.diagnostic;
-            extracted = parseGoogleStructuredPayload(
+            extracted = parseWithStats(
               structuredCandidates,
               dateReq,
               targetDate
@@ -550,6 +605,12 @@ export async function runGoogleNavigationAttempt(params: {
           title: document.title || '',
           hasResultCards,
           cardCount: main ? main.querySelectorAll('ul.Rk10dc > li').length : 0,
+          cardsWithoutPrice: main
+            ? Array.from(main.querySelectorAll('ul.Rk10dc > li')).filter(
+                (li) =>
+                  !/\$\d+|€\d+|£\d+|\d+\s*(USD|EUR|GBP|CAD|AUD)/i.test((li as HTMLElement).innerText || '')
+              ).length
+            : 0,
           moreButtonsAtEnd,
           mainTextHead: mainText.slice(0, 800),
           confirmedEmptyResults:
@@ -564,6 +625,7 @@ export async function runGoogleNavigationAttempt(params: {
         title: '',
         hasResultCards: false,
         cardCount: 0,
+        cardsWithoutPrice: 0,
         moreButtonsAtEnd: 0,
         mainTextHead: '',
         confirmedEmptyResults: false,
@@ -589,6 +651,12 @@ export async function runGoogleNavigationAttempt(params: {
       confirmedEmptyResults,
       moreXhrFailed,
       sawShoppingError,
+      // Nonstop-only searches never load more flights, so the page's first flights are the full list
+      resultsCleared:
+        sawShoppingError &&
+        pageSummary.cardCount === 0 &&
+        !confirmedEmptyResults &&
+        dateReq.maxStops !== 0,
       needsSpecificFlightMatch,
       filteredCount,
     });
@@ -615,6 +683,7 @@ export async function runGoogleNavigationAttempt(params: {
       pageState,
       cardsInitial,
       cardsFinal: pageSummary.cardCount,
+      cardsWithoutPrice: pageSummary.cardsWithoutPrice,
       moreButtonsAtEnd: pageSummary.moreButtonsAtEnd,
       payloads: {
         shopping: allShoppingPayloads.length,
@@ -631,6 +700,7 @@ export async function runGoogleNavigationAttempt(params: {
         afterBags: afterBagsCount,
         final: extracted.length,
       },
+      drops: lastParse.stats,
       fareTier: {
         enforced: enforceBasicExclusion,
         uiActivated: uiFareTierActivated,
@@ -638,6 +708,7 @@ export async function runGoogleNavigationAttempt(params: {
       },
       bagsUpdated: capabilities.triggeredUiBagUpdate,
       expand: expandTrace,
+      shoppingRequests: Array.from(shoppingRequests.values()),
       retryReason,
     };
 
@@ -658,6 +729,8 @@ export async function runGoogleNavigationAttempt(params: {
       trace,
     };
   } finally {
+    activePage.off('request', onRequest);
+    activePage.off('requestfailed', onRequestFailed);
     activePage.off('response', onResponse);
   }
 }

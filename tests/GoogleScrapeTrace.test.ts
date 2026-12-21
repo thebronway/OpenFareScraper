@@ -91,6 +91,7 @@ describe('Google retry reasons', () => {
   it('names why an attempt is retried', () => {
     expect(googleRetryReason({ ...base, extractedCount: 0 })).toBe('no_results');
     expect(googleRetryReason({ ...base, moreXhrFailed: true })).toBe('more_flights_failed');
+    expect(googleRetryReason({ ...base, sawShoppingError: true, resultsCleared: true })).toBe('results_cleared');
     expect(
       googleRetryReason({
         ...base,

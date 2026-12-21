@@ -19,7 +19,7 @@ import { parseGoogleItinerariesFromDom } from './googleDomParser';
 import { isGoogleStandardEconomyActiveInDom } from './googleFareTierGuard';
 import { getMaxGoogleNavigationAttempts, HARD_GOOGLE_SCRAPE_TIMEOUT_MS, runGoogleNavigationAttempt, shouldShortCircuitRemainingGoogleDates } from './googleNavigationAttempt';
 import { resolveGoogleReturnSlices } from './googleReturnResolver';
-import { canStartAnotherGoogleAttempt, describeIncompleteGoogleDates, googleRetryBackoffMs, pickBestGoogleAttempt, shouldRecycleBrowserBeforeRetry } from './googleRetryPolicy';
+import { canStartAnotherGoogleAttempt, describeIncompleteGoogleDates, googleRetryBackoffMs, isGoogleListIncomplete, pickBestGoogleAttempt, shouldRecycleBrowserBeforeRetry } from './googleRetryPolicy';
 import { createGoogleScrapeTrace, type GoogleDayTrace, type GoogleScrapeTrace, serializeGoogleTrace } from './googleScrapeTrace';
 import { buildGoogleFlightsUrl } from './googleUrlBuilder';
 
@@ -372,7 +372,7 @@ export async function runGoogleFlightsScrape(
       let dateItineraries = primaryAttempt.itineraries;
       dayTrace.keptAttempt = primaryAttempt.trace.number;
       // Even the best page load could not load more flights: only the first results are here
-      if (primaryAttempt.trace.retryReason === 'more_flights_failed') {
+      if (isGoogleListIncomplete(primaryAttempt.trace.retryReason)) {
         dayTrace.incomplete = true;
         incompleteDates.push(targetDate);
       }

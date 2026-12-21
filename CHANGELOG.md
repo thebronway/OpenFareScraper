@@ -1,9 +1,19 @@
 # OpenFareScraper Changelog
 
-*Last updated: 2026-12-20*  
-*Current Version: v0.7.14*
+*Last updated: 2026-12-21*  
+*Current Version: v0.7.15*
 
 ## Changelog
+
+### Release v0.7.15
+- Fixed Google Flights searches that change airports during a connection being dropped, which left 279 to 299 of Google's 300 flights on large lists. A connection may now leave from a different airport than the one it landed at, as long as the next leg departs after the previous one lands (`itineraryValidator.ts`).
+- Added `airportChanges` to flights and return flights, listing each connection that changes airports, such as `[{ "arrive": "LGA", "depart": "EWR" }]`. Only present when a connection changes airports. Live Test Scrape shows these as **Change airports: LGA → EWR** (`airportChanges.ts`).
+- Google Flights searches are now retried when Google sends an error and clears the result list before **View more flights** can be clicked. Before, the search returned the first results as a normal success. When every page load fails this way, the search returns `google_results_incomplete`. Nonstop-only searches are not retried for this.
+- Each wait for Google's responses during a page load now stops after 8 seconds, so one slow response can no longer use up a day's 45-second retry budget.
+- Google pages now load images and fonts, as a normal browser does. Video and audio are still blocked.
+- The Search Trace now shows, for each page load, how many flights were read from Google, how many were kept, and why the others were left out, with up to 3 examples of each reason, including price and legs. Each Google data request is listed with when it was sent and answered, its result, whether the page or the **View more flights** click sent it, whether it carried Google's browser-check header, and its size. Header values are never stored. It also shows how many result cards have no price. Traces stored by earlier versions still display (`googleParseStats.ts`, `googleShoppingRequests.ts`).
+- Documented `airportChanges` in the OpenAPI spec, API reference and Help & FAQ.
+- Added unit tests in `tests/AirportChanges.test.ts`, `tests/GoogleParseStats.test.ts` and `tests/GoogleShoppingRequests.test.ts`, and extended `tests/GoogleRetryPolicy.test.ts` and `tests/GoogleScrapeTrace.test.ts`.
 
 ### Release v0.7.14
 - Fixed Google Flights searches sometimes returning only the first 10 to 30 flights. When Google rejects the **View more flights** request (an internal error from Google), the page is now loaded again in the same browser after a pause of about 3, then 8, then 15 seconds, instead of restarting the browser. Each day searched has a 45-second budget and up to 4 page loads (`googleRetryPolicy.ts`).

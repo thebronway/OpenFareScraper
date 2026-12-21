@@ -265,6 +265,14 @@ export function buildOpenApiSpec(serverUrl: string = DEFAULT_SERVER_URL) {
             destination: { type: 'string', pattern: '^[A-Z]{3}$' },
           },
         },
+        AirportChange: {
+          type: 'object',
+          required: ['arrive', 'depart'],
+          properties: {
+            arrive: { type: 'string', description: 'Airport where the previous leg lands.' },
+            depart: { type: 'string', description: 'Different airport where the next leg leaves from.' },
+          },
+        },
         RouteSegment: {
           type: 'object',
           required: [
@@ -320,6 +328,12 @@ export function buildOpenApiSpec(serverUrl: string = DEFAULT_SERVER_URL) {
               type: 'array',
               items: { $ref: '#/components/schemas/RouteSegment' },
             },
+            airportChanges: {
+              type: 'array',
+              description:
+                'Present only when a connection changes airports: the traveller lands at `arrive` and leaves from `depart`. Added in v0.7.15.',
+              items: { $ref: '#/components/schemas/AirportChange' },
+            },
             codeshares: { type: 'array', items: { type: 'string' } },
           },
         },
@@ -367,6 +381,12 @@ export function buildOpenApiSpec(serverUrl: string = DEFAULT_SERVER_URL) {
             legs: {
               type: 'array',
               items: { $ref: '#/components/schemas/RouteSegment' },
+            },
+            airportChanges: {
+              type: 'array',
+              description:
+                'Present only when a connection changes airports: the traveller lands at `arrive` and leaves from `depart`. Added in v0.7.15.',
+              items: { $ref: '#/components/schemas/AirportChange' },
             },
             returnSlice: { $ref: '#/components/schemas/ReturnFlightSlice' },
             provider: { type: 'string', enum: ['google', 'kayak'] },

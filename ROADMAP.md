@@ -1,18 +1,10 @@
 # OpenFareScraper Roadmap
 
-*Last updated: 2026-12-20*  
-*Current Version: v0.7.14*
+*Last updated: 2026-12-21*  
+*Current Version: v0.7.15*
 
 ## Overview
 Tracks planned features, improvements, and technical debt for OpenFareScraper.
-
-### Release v0.7.15: Missing Flights on Large Google Searches
-- **Some Flights Are Dropped When Google Shows Its Full List**
-  - *Problem:* When Google shows its largest list (301 cards), OpenFareScraper keeps only 279 to 291 flights, and the Search Trace does not say why the others were left out. On smaller lists every card is kept.
-  - *Proposed Solution:*
-    1. Add to the Search Trace how many flights were read from Google, how many were removed as duplicates, and how many failed each check, with a few examples of each.
-    2. Find out whether the dropped flights are real flights with prices, for example by comparing them with the page.
-    3. Keep any that are real, and add unit tests for them.
 
 ### Release v0.7.16: OpenFareScraper-Proxy Connections
 - **Setting Up a Proxy at Another Site Is Difficult**
@@ -22,6 +14,13 @@ Tracks planned features, improvements, and technical debt for OpenFareScraper.
     2. Add a relay to the connection list by pasting its pairing code, over either a VPN or a forwarded port.
     3. Require encryption and a secret token. The relay must block access to its own local network.
     4. Show each relay's status, version and public IP address in Settings.
+
+### Release v0.7.17: Google Refusing More Flights
+- **Google Sometimes Refuses to Load Its Full List**
+  - *Problem:* About 1 in 3 Google Flights page loads has its **View more flights** request refused within 0.1 seconds, and Google then clears the list. A normal browser on the same connection was not refused when tested, and a fresh browser profile, waiting before the click and loading images and fonts did not help. The request carries Google's browser check either way. Retries usually recover, and otherwise the search returns `google_results_incomplete`.
+  - *Proposed Solution:*
+    1. Run Chromium visibly on a virtual display in the container instead of headless, and compare how often requests are refused, using the request details in the Search Trace.
+    2. Keep the change only if refusals drop clearly, and check its memory and CPU use on `amd64` and `arm64`.
 
 ### Release v0.8.X: Monolithic Breakups & Canonical Folder Reorganization
 *Decomposes oversized scraper, component, type, and validation monoliths into `DESIGN_GUIDE.md` v1.9 domain folders, guarded by the Vitest suite.*

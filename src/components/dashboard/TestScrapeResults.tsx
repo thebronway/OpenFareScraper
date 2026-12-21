@@ -219,6 +219,11 @@ export default function TestScrapeResults({
                             : ''
                         }`}
                   </div>
+                  {itin.airportChanges && itin.airportChanges.length > 0 && (
+                    <div className="text-[11px] font-semibold text-amber-300">
+                      Change airports: {itin.airportChanges.map((c) => `${c.arrive} → ${c.depart}`).join(', ')}
+                    </div>
+                  )}
                   {itin.codeshares && itin.codeshares.length > 0 && (
                     <div className="text-[11px] font-mono text-slate-400">
                       Codeshares: {itin.codeshares.join(', ')}
@@ -250,6 +255,15 @@ export default function TestScrapeResults({
                                 : ''
                             }`}
                       </div>
+                      {itin.returnSlice.airportChanges &&
+                        itin.returnSlice.airportChanges.length > 0 && (
+                          <div className="text-[11px] font-semibold text-amber-300">
+                            Return change airports:{' '}
+                            {itin.returnSlice.airportChanges
+                              .map((c) => `${c.arrive} → ${c.depart}`)
+                              .join(', ')}
+                          </div>
+                        )}
                       {itin.returnSlice.codeshares &&
                         itin.returnSlice.codeshares.length > 0 && (
                           <div className="text-[11px] font-mono text-slate-400">

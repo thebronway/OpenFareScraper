@@ -351,7 +351,7 @@ export async function openIsolatedGooglePage(): Promise<Page> {
   const page = await context.newPage();
   await applyCleanClientHints(context, page);
 
-  // Defense-in-depth: lock network requests strictly to Google Flights domains and strip heavy assets
+  // Defense-in-depth: lock network requests strictly to Google Flights domains and strip video and audio
   await page.route('**/*', async (route) => {
     const request = route.request();
     const urlStr = request.url();
@@ -391,11 +391,8 @@ export async function openIsolatedGooglePage(): Promise<Page> {
       return;
     }
 
-    if (
-      resourceType === 'image' ||
-      resourceType === 'media' ||
-      resourceType === 'font'
-    ) {
+    // Images and fonts load as in a normal browser: blocking them is a sign of automation to Google
+    if (resourceType === 'media') {
       await route.abort('blockedbyclient');
       return;
     }

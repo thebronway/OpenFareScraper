@@ -138,8 +138,9 @@ export const FAQ_ITEMS: FaqItem[] = [
     details: [
       'One search with several airports counts as one toward your limit.',
       'To find an exact connection, send its flight numbers separated by commas, such as UA219,UA1283, or describe each leg in legs[].',
+      'Some connections change airports, such as landing at LGA and leaving from EWR. These are included and marked with airportChanges, and Live Test Scrape shows Change airports.',
     ],
-    keywords: ['multi-airport', 'multi-stop', 'layover', 'legs', 'codeshare', 'bookingAirline', 'view more flights'],
+    keywords: ['multi-airport', 'multi-stop', 'layover', 'legs', 'codeshare', 'bookingAirline', 'view more flights', 'airportChanges', 'change airports'],
     action: { label: 'View Scrape Schema', href: '/api-docs' },
   },
   {
@@ -205,9 +206,9 @@ export const FAQ_ITEMS: FaqItem[] = [
     answer:
       'Google first shows its top 10 to 30 flights, then loads the rest when View more flights is clicked. Google sometimes rejects that second request, most often when searches run close together.',
     details: [
-      'OpenFareScraper loads the page again after a pause of about 3, then 8, then 15 seconds, keeping the load with the most flights. Each day searched has a 45-second budget.',
+      'OpenFareScraper loads the page again after a pause of about 3, then 8, then 15 seconds, keeping the load with the most flights. It does the same when Google shows an error and clears the list. Each day searched has a 45-second budget.',
       'If the full list still does not load, the search succeeds with the first results, meta.warnings contains google_results_incomplete, and Live Test Scrape shows a notice. The lowest price is usually still right, but a specific flight may be missing.',
-      'Open the search in Recent Scrape Logs to see its Search Trace: each page load, what Google returned and why it was retried.',
+      'Open the search in Recent Scrape Logs to see its Search Trace: each page load, what Google returned, why it was retried, and why any flights were left out, with examples.',
     ],
     keywords: ['warnings', 'google_results_incomplete', 'few results', 'more flights', 'retry', 'search trace', 'diagnostics', 'google'],
     action: { label: 'View Scrape Schema', href: '/api-docs' },

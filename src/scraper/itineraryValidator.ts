@@ -32,16 +32,56 @@ function normalizeRequestedDateSet(req: ScrapeRequest): Set<string> {
   return dates;
 }
 
+/** Why a flight failed the validity check. Return-flight reasons start with `return_`. */
+export type ItineraryRejectReason =
+  | 'price'
+  | 'airline'
+  | 'airport'
+  | 'date'
+  | 'time_format'
+  | 'no_return_date'
+  | SliceRejectReason
+  | `return_${SliceRejectReason}`
+  | 'return_airline'
+  | 'return_airport'
+  | 'return_date'
+  | 'return_time_format';
+
+type SliceRejectReason =
+  | 'no_legs'
+  | 'leg_airport'
+  | 'leg_airline'
+  | 'leg_flight_number'
+  | 'leg_chain'
+  | 'leg_endpoints'
+  | 'no_duration'
+  | 'no_times';
+
+function parseTimestampMs(timestamp: string): number | null {
+  const match = timestamp.trim().match(/^(\d{4})-(\d{2})-(\d{2})\s+(\d{1,2}):(\d{2})$/);
+  if (!match) return null;
+  const [, y, mo, d, h, mi] = match.map(Number);
+  return Date.UTC(y, mo - 1, d, h, mi);
+}
+
 export function isValidItinerary(
   item: RouteItinerary,
   req: ScrapeRequest
 ): boolean {
+  return getItineraryRejectReason(item, req) === null;
+}
+
+/** The first check a flight fails, or null when it is valid. */
+export function getItineraryRejectReason(
+  item: RouteItinerary,
+  req: ScrapeRequest
+): ItineraryRejectReason | null {
   if (!Number.isFinite(item.price) || item.price <= 0) {
-    return false;
+    return 'price';
   }
 
   if (!isValidOperatingCarrierCode(item.airline)) {
-    return false;
+    return 'airline';
   }
 
   const allowedOrigins = normalizeAirportSet(req.origin);
@@ -51,7 +91,7 @@ export function isValidItinerary(
     !allowedOrigins.has(item.origin) ||
     !allowedDestinations.has(item.destination)
   ) {
-    return false;
+    return 'airport';
   }
 
   const allowedDates = normalizeRequestedDateSet(req);
@@ -60,79 +100,87 @@ export function isValidItinerary(
     depTrimmed.startsWith(`${d} `)
   );
   if (!matchesRequestedDate) {
-    return false;
+    return 'date';
   }
 
   if (
     !TIMESTAMP_REGEX.test(item.departureTime.trim()) ||
     !TIMESTAMP_REGEX.test(item.arrivalTime.trim())
   ) {
-    return false;
+    return 'time_format';
   }
 
-  if (!isValidSliceStructure(item)) {
-    return false;
+  const sliceReason = getSliceRejectReason(item);
+  if (sliceReason) {
+    return sliceReason;
   }
 
   if (item.returnSlice !== undefined) {
     const expectedReturnDate = req.returnDate?.trim();
     if (!expectedReturnDate) {
-      return false;
+      return 'no_return_date';
     }
 
     const ret = item.returnSlice;
     if (!isValidOperatingCarrierCode(ret.airline)) {
-      return false;
+      return 'return_airline';
     }
     const { returnOrigin, returnDestination } = resolveReturnAirports(req);
     if (
       !normalizeAirportSet(returnOrigin).has(ret.origin) ||
       !normalizeAirportSet(returnDestination).has(ret.destination)
     ) {
-      return false;
+      return 'return_airport';
     }
     if (!ret.departureTime.trim().startsWith(`${expectedReturnDate} `)) {
-      return false;
+      return 'return_date';
     }
     if (
       !TIMESTAMP_REGEX.test(ret.departureTime.trim()) ||
       !TIMESTAMP_REGEX.test(ret.arrivalTime.trim())
     ) {
-      return false;
+      return 'return_time_format';
     }
-    if (!isValidSliceStructure(ret)) {
-      return false;
+    const returnSliceReason = getSliceRejectReason(ret);
+    if (returnSliceReason) {
+      return `return_${returnSliceReason}`;
     }
   }
 
-  return true;
+  return null;
 }
 
-function isValidSliceStructure(
+function getSliceRejectReason(
   slice: Pick<
     ReturnFlightSlice,
     'origin' | 'destination' | 'departureTime' | 'arrivalTime' | 'durationMinutes' | 'legs'
   >
-): boolean {
+): SliceRejectReason | null {
   if (slice.legs !== undefined) {
     if (!Array.isArray(slice.legs) || slice.legs.length === 0) {
-      return false;
+      return 'no_legs';
     }
 
     for (const leg of slice.legs) {
-      if (
-        !AIRPORT_CODE_REGEX.test(leg.origin) ||
-        !AIRPORT_CODE_REGEX.test(leg.destination) ||
-        !isValidOperatingCarrierCode(leg.airline) ||
-        !FLIGHT_DESIGNATOR_REGEX.test(leg.flightNumber.trim())
-      ) {
-        return false;
+      if (!AIRPORT_CODE_REGEX.test(leg.origin) || !AIRPORT_CODE_REGEX.test(leg.destination)) {
+        return 'leg_airport';
+      }
+      if (!isValidOperatingCarrierCode(leg.airline)) {
+        return 'leg_airline';
+      }
+      if (!FLIGHT_DESIGNATOR_REGEX.test(leg.flightNumber.trim())) {
+        return 'leg_flight_number';
       }
     }
 
+    // A connection may change airports (land at LGA, leave from EWR), but the next leg must leave after landing
     for (let i = 0; i < slice.legs.length - 1; i++) {
       if (slice.legs[i].destination !== slice.legs[i + 1].origin) {
-        return false;
+        const landed = parseTimestampMs(slice.legs[i].arrivalTime);
+        const leaves = parseTimestampMs(slice.legs[i + 1].departureTime);
+        if (landed === null || leaves === null || leaves < landed) {
+          return 'leg_chain';
+        }
       }
     }
 
@@ -142,23 +190,23 @@ function isValidSliceStructure(
       firstLeg.origin !== slice.origin ||
       lastLeg.destination !== slice.destination
     ) {
-      return false;
+      return 'leg_endpoints';
     }
 
-    return true;
+    return null;
   }
 
   if (slice.durationMinutes <= 0) {
-    return false;
+    return 'no_duration';
   }
 
   const depClock = slice.departureTime.trim().split(/\s+/)[1] ?? '';
   const arrClock = slice.arrivalTime.trim().split(/\s+/)[1] ?? '';
   if (depClock === '00:00' && arrClock === '00:00') {
-    return false;
+    return 'no_times';
   }
 
-  return true;
+  return null;
 }
 
 export function filterValidItineraries(

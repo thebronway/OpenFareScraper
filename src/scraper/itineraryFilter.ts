@@ -1,5 +1,6 @@
 import type { ReturnFlightSlice, RouteItinerary, ScrapeLegInput, ScrapeRequest } from '@/types';
 import { cleanFlightNumber, normalizeAirlineCode } from '@/utils/airline';
+import { markAirportChanges } from './airportChanges';
 import { filterValidItineraries } from './itineraryValidator';
 
 function parseFlightToken(
@@ -224,5 +225,6 @@ export function applyScrapeFilters(
 
       return true;
     })
+    .map(markAirportChanges)
     .sort((a, b) => a.price - b.price);
 }

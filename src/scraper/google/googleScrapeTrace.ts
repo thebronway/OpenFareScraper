@@ -1,15 +1,28 @@
+import type { GoogleShoppingRequestTrace } from './googleShoppingRequests';
+import type { GoogleParseStats } from './googleParseStats';
+
 /**
  * A record of what one Google Flights search did, stored with its scrape log entry.
- * It exists to explain differences between runs (how many flights were found, how long it took),
- * so it records counts and timings only: never itineraries, prices or page contents.
+ * It exists to explain differences between runs (how many flights were found, how long it took,
+ * and why flights were left out), so it records counts and timings, plus a few examples of
+ * dropped flights with their prices. It never stores page contents.
  */
 
-export const GOOGLE_TRACE_VERSION = 1;
+/**
+ * Version 2 added `cardsWithoutPrice`, `drops` and `shoppingRequests` to each attempt,
+ * and `clickMs` to its expand step.
+ */
+export const GOOGLE_TRACE_VERSION = 2;
 
 /** Traces longer than this are shortened before they are stored. */
 export const MAX_TRACE_CHARS = 32_000;
 
-export type GoogleRetryReason = 'no_results' | 'more_flights_failed' | 'specific_flight_missing';
+/** `results_cleared`: Google sent an error and the page ended with no result cards. */
+export type GoogleRetryReason =
+  | 'no_results'
+  | 'more_flights_failed'
+  | 'results_cleared'
+  | 'specific_flight_missing';
 
 /** What the page was showing when the attempt finished. */
 export type GooglePageState = 'results' | 'empty_notice' | 'homepage' | 'consent' | 'other';
@@ -25,6 +38,8 @@ export interface GoogleExpandTrace {
   /** New usable flight payloads that arrived after the click. */
   newPayloads: number;
   ms: number;
+  /** When the "View more flights" step started (scroll, then click), from the start of the attempt. */
+  clickMs?: number | null;
 }
 
 export interface GoogleAttemptTrace {
@@ -44,6 +59,8 @@ export interface GoogleAttemptTrace {
   /** Result cards on the page before and after loading more flights. */
   cardsInitial: number;
   cardsFinal: number;
+  /** Result cards at the end of the attempt that show no price, such as "Price unavailable". Absent before version 2. */
+  cardsWithoutPrice?: number;
   /** "More flights" buttons still on the page at the end of the attempt. */
   moreButtonsAtEnd: number;
   payloads: {
@@ -64,9 +81,13 @@ export interface GoogleAttemptTrace {
     afterBags: number | null;
     final: number;
   };
+  /** What happened to each flight in the parse that gave `counts.final`. Absent before version 2. */
+  drops?: GoogleParseStats | null;
   fareTier: { enforced: boolean; uiActivated: boolean; domStandard: boolean };
   bagsUpdated: boolean;
   expand: GoogleExpandTrace;
+  /** Each GetShoppingResults request the page made, in order. Absent before version 2. */
+  shoppingRequests?: GoogleShoppingRequestTrace[];
   retryReason: GoogleRetryReason | null;
 }
 
@@ -85,7 +106,8 @@ export interface GoogleDayTrace {
 }
 
 export interface GoogleScrapeTrace {
-  v: typeof GOOGLE_TRACE_VERSION;
+  /** Older log entries keep the version they were stored with. */
+  v: number;
   engine: 'google';
   connection: string | null;
   /** The browser was already running before this search, and how many searches it had done. */

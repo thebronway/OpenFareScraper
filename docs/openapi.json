@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "OpenFareScraper REST API",
-    "version": "0.7.14",
+    "version": "0.7.15",
     "description": "Authenticated headless Chromium dual-engine (Google Flights & KAYAK) scraper microservice REST API with serial FIFO queue execution, routing modes, automatic capability/cooldown failback, one-way ±3d flexible windows, exact round-trip pairing, per-person pricing, and 2-layer codeshare deduplication."
   },
   "servers": [
@@ -543,6 +543,23 @@
           }
         }
       },
+      "AirportChange": {
+        "type": "object",
+        "required": [
+          "arrive",
+          "depart"
+        ],
+        "properties": {
+          "arrive": {
+            "type": "string",
+            "description": "Airport where the previous leg lands."
+          },
+          "depart": {
+            "type": "string",
+            "description": "Different airport where the next leg leaves from."
+          }
+        }
+      },
       "RouteSegment": {
         "type": "object",
         "required": [
@@ -649,6 +666,13 @@
               "$ref": "#/components/schemas/RouteSegment"
             }
           },
+          "airportChanges": {
+            "type": "array",
+            "description": "Present only when a connection changes airports: the traveller lands at `arrive` and leaves from `depart`. Added in v0.7.15.",
+            "items": {
+              "$ref": "#/components/schemas/AirportChange"
+            }
+          },
           "codeshares": {
             "type": "array",
             "items": {
@@ -736,6 +760,13 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/RouteSegment"
+            }
+          },
+          "airportChanges": {
+            "type": "array",
+            "description": "Present only when a connection changes airports: the traveller lands at `arrive` and leaves from `depart`. Added in v0.7.15.",
+            "items": {
+              "$ref": "#/components/schemas/AirportChange"
             }
           },
           "returnSlice": {

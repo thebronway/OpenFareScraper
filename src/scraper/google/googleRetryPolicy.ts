@@ -9,6 +9,37 @@ export const GOOGLE_RETRY_BACKOFF_MS = [3_000, 8_000, 15_000] as const;
 /** A day stops retrying once another attempt would take it past this. */
 export const GOOGLE_DAY_TIME_BUDGET_MS = 45_000;
 
+/**
+ * Longest wait, each time, for Google's responses to finish arriving before the page load goes on.
+ * One response took 35 seconds on 2026-12-21, which used up the day's whole retry budget.
+ */
+export const GOOGLE_RESPONSE_READ_MAX_MS = 8_000;
+
+/**
+ * Waits until every pending task has finished, including ones added while waiting, or until maxMs
+ * has passed. Returns false when it stopped early. Tasks that are still running keep running.
+ */
+export async function waitForPendingWithin(
+  pending: Set<Promise<unknown>>,
+  maxMs: number
+): Promise<boolean> {
+  const deadline = Date.now() + maxMs;
+  while (pending.size > 0) {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) return false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timedOut = await Promise.race([
+      Promise.allSettled(Array.from(pending)).then(() => false),
+      new Promise<boolean>((resolve) => {
+        timer = setTimeout(() => resolve(true), remaining);
+      }),
+    ]);
+    clearTimeout(timer);
+    if (timedOut) return false;
+  }
+  return true;
+}
+
 /** Time to allow for one page load when deciding whether another fits in the budget. */
 export const GOOGLE_ATTEMPT_ESTIMATE_MS = 8_000;
 
@@ -36,6 +67,11 @@ export function canStartAnotherGoogleAttempt(params: {
  */
 export function shouldRecycleBrowserBeforeRetry(reason: GoogleRetryReason | null): boolean {
   return reason === 'no_results';
+}
+
+/** The kept page load has only Google's first results, so the day is reported as incomplete. */
+export function isGoogleListIncomplete(reason: GoogleRetryReason | null): boolean {
+  return reason === 'more_flights_failed' || reason === 'results_cleared';
 }
 
 /** The attempt with the most flights. On a tie, the later one, which is the most recent page. */
