@@ -145,6 +145,7 @@ CREATE TABLE IF NOT EXISTS scrape_logs (
     durationMs INTEGER NOT NULL CHECK (durationMs >= 0),
     pageLoads INTEGER CHECK (pageLoads IS NULL OR pageLoads >= 0),
     connectionName TEXT,
+    diagnostics TEXT,
     queriedAt TEXT NOT NULL,
     FOREIGN KEY (apiKeyId) REFERENCES api_keys(id) ON DELETE SET NULL
 );

@@ -46,6 +46,8 @@ const BLOCKED_KAYAK_TRACKER_DOMAINS = [
 let sharedContext: BrowserContext | null = null;
 let activeProxySignature: string | null = null;
 let scrapesSinceLaunch = 0;
+/** Browsers launched since the server started, so a search can tell whether it got a fresh one. */
+let browserLaunchCount = 0;
 let launchPromise: Promise<BrowserContext> | null = null;
 
 function getDirectorySizeBytes(targetDir: string): number {
@@ -227,6 +229,7 @@ async function launchPersistentBrowser(
   sharedContext = context;
   activeProxySignature = signature;
   scrapesSinceLaunch = 0;
+  browserLaunchCount += 1;
   return context;
 }
 
@@ -244,6 +247,10 @@ export function getBrowserSessionStats(): {
     active: sharedContext !== null,
     scrapesSinceLaunch,
   };
+}
+
+export function getBrowserLaunchCount(): number {
+  return browserLaunchCount;
 }
 
 export async function closeBrowserContext(): Promise<void> {

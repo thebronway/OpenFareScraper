@@ -2,15 +2,16 @@ import type { Page } from 'playwright';
 import { logsDb } from '@/db/logs';
 import { isMigrationFailed } from '@/db/migration/state';
 import { settingsDb } from '@/db/settings';
-import type { RouteItinerary, ScrapeDegradedFilter, ScrapeExecutionResult, ScrapeRequest, ScrapeResponse } from '@/types';
+import type { RouteItinerary, ScrapeDegradedFilter, ScrapeExecutionResult, ScrapeRequest, ScrapeResponse, ScrapeWarning } from '@/types';
 import { supportsGoogleBasicEconomyExclusion } from '@/utils/northAmericaAirports';
 import { formatRouteLabel, resolveReturnAirports } from '@/utils/tripAirports';
 import { currentConnection } from '@/services/connections/connectionContext';
-import { forceRecycleBrowserContext, openIsolatedGooglePage, recordBrowserScrape } from '../browserManager';
+import { forceRecycleBrowserContext, getBrowserLaunchCount, getBrowserSessionStats, openIsolatedGooglePage, recordBrowserScrape } from '../browserManager';
 import { buildCancelledResult } from '../cancellation/cancelledResult';
 import { abortableSleep, isScrapeCancelled, type ScrapeRunControl, throwIfCancelled } from '../cancellation/scrapeAbort';
 import { applyScrapeFilters } from '../itineraryFilter';
-import { emitProgress } from '../progress/scrapeProgress';
+import { expectedSearchPlan } from '../progress/expectedDuration';
+import { emitProgress, type ScrapeStage } from '../progress/scrapeProgress';
 import { markProviderCompleted } from '../queueManager';
 import { checkPreScrapeAllowance, evaluateEngineSoftCooldown, inspectForGoogleUpstreamBlock } from '../rateLimiter';
 import { formatFlightLogLabel, randomBetween, resolveRequestedDates, truncateRawPayload } from '../scrapeHelpers';
@@ -18,6 +19,8 @@ import { parseGoogleItinerariesFromDom } from './googleDomParser';
 import { isGoogleStandardEconomyActiveInDom } from './googleFareTierGuard';
 import { getMaxGoogleNavigationAttempts, HARD_GOOGLE_SCRAPE_TIMEOUT_MS, runGoogleNavigationAttempt, shouldShortCircuitRemainingGoogleDates } from './googleNavigationAttempt';
 import { resolveGoogleReturnSlices } from './googleReturnResolver';
+import { canStartAnotherGoogleAttempt, describeIncompleteGoogleDates, googleRetryBackoffMs, pickBestGoogleAttempt, shouldRecycleBrowserBeforeRetry } from './googleRetryPolicy';
+import { createGoogleScrapeTrace, type GoogleDayTrace, type GoogleScrapeTrace, serializeGoogleTrace } from './googleScrapeTrace';
 import { buildGoogleFlightsUrl } from './googleUrlBuilder';
 
 /**
@@ -43,6 +46,8 @@ export async function runGoogleFlightsScrape(
   const passengers = Math.max(1, Math.min(9, Math.round(req.passengers ?? 1)));
   const carryOnBags = Math.max(0, Math.min(1, Math.round(req.carryOnBags ?? 0)));
   const checkedBags = Math.max(0, Math.min(2, Math.round(req.checkedBags ?? 0)));
+  // Filled in as the search runs, then stored with the log entry
+  let trace: GoogleScrapeTrace | null = null;
 
   const buildGoogleRateLimitedResult = (
     reason: string | null,
@@ -102,6 +107,7 @@ export async function runGoogleFlightsScrape(
       errorMessage: reason,
       durationMs,
       pageLoads: navigationsRun,
+      diagnostics: serializeGoogleTrace(trace),
       queriedAt: new Date().toISOString(),
     });
 
@@ -181,6 +187,22 @@ export async function runGoogleFlightsScrape(
   let page: Page | null = null;
 
   try {
+    const browserBefore = getBrowserSessionStats();
+    const searchTrace = createGoogleScrapeTrace({
+      connection: currentConnection()?.name ?? null,
+      browserActive: browserBefore.active,
+      scrapesSinceLaunch: browserBefore.scrapesSinceLaunch,
+      settleDelayMs: settings.googleSettleDelayMs,
+    });
+    trace = searchTrace;
+    let launchesSeen = getBrowserLaunchCount();
+    /** True when a browser was launched since the last check. */
+    const launchedSinceLastCheck = () => {
+      const now = getBrowserLaunchCount();
+      const launched = now !== launchesSeen;
+      launchesSeen = now;
+      return launched;
+    };
     page = await openIsolatedGooglePage();
     page.setDefaultTimeout(HARD_GOOGLE_SCRAPE_TIMEOUT_MS);
     page.setDefaultNavigationTimeout(HARD_GOOGLE_SCRAPE_TIMEOUT_MS);
@@ -194,12 +216,14 @@ export async function runGoogleFlightsScrape(
     let totalUnfilteredShoppingCount = 0;
     let domStandardConfirmed = false;
     let attemptsRun = 0;
+    const incompleteDates: string[] = [];
     const totalSteps = requestedDates.length;
     emitProgress(onProgress, {
       type: 'engine_started',
       engine: 'google',
       totalSteps,
       connection: currentConnection()?.name,
+      ...expectedSearchPlan('google', req, totalSteps),
     });
 
     for (let dateIdx = 0; dateIdx < requestedDates.length; dateIdx++) {
@@ -227,6 +251,16 @@ export async function runGoogleFlightsScrape(
         totalSteps,
         dates: [targetDate],
       });
+      const dayTrace: GoogleDayTrace = {
+        date: targetDate,
+        attempts: [],
+        keptAttempt: null,
+        domFallback: false,
+        incomplete: false,
+        returnSearch: null,
+        count: 0,
+      };
+      searchTrace.days.push(dayTrace);
 
       const dateReq: ScrapeRequest = {
         ...req,
@@ -239,7 +273,17 @@ export async function runGoogleFlightsScrape(
       });
 
       let dateAttemptsRun = 1;
+      const dayStartedAt = Date.now();
+      const emitStage = (stage: ScrapeStage, attemptNumber: number) =>
+        emitProgress(onProgress, {
+          type: 'stage',
+          engine: 'google',
+          stage,
+          step: dateIdx + 1,
+          attempt: attemptNumber,
+        });
       navigationsRun += 1;
+      emitStage('loading_results', 1);
       let primaryAttempt = await runGoogleNavigationAttempt({
         activePage: page,
         navigationUrl: targetUrl,
@@ -247,30 +291,43 @@ export async function runGoogleFlightsScrape(
         dateReq,
         targetDate,
         googleSettleDelayMs: settings.googleSettleDelayMs,
+        onLoadingMoreFlights: () => emitStage('loading_more_flights', 1),
+        traceContext: {
+          kind: 'primary',
+          number: 1,
+          searchStartedAt: startedAt,
+          freshBrowser: launchedSinceLastCheck(),
+        },
       });
+      dayTrace.attempts.push(primaryAttempt.trace);
       let sawDateHomepageBounce = primaryAttempt.homepageBounce;
-      let bestNonEmptyAttempt =
-        primaryAttempt.itineraries.length > 0 ? primaryAttempt : null;
+      const dayAttempts = [primaryAttempt];
 
-      for (
-        let attempt = 2;
-        attempt <= getMaxGoogleNavigationAttempts(sawDateHomepageBounce) &&
+      while (
         primaryAttempt.shouldRetry &&
         primaryAttempt.httpStatus !== 429 &&
-        primaryAttempt.httpStatus !== 403;
-        attempt++
+        primaryAttempt.httpStatus !== 403
       ) {
+        const retryBackoffMs = googleRetryBackoffMs(dateAttemptsRun);
+        if (
+          !canStartAnotherGoogleAttempt({
+            attemptsRun: dateAttemptsRun,
+            maxAttempts: getMaxGoogleNavigationAttempts(sawDateHomepageBounce),
+            elapsedMs: Date.now() - dayStartedAt,
+            backoffMs: retryBackoffMs,
+          })
+        ) {
+          break;
+        }
+        const attempt = dateAttemptsRun + 1;
+
         await page.close().catch(() => null);
         page = null;
 
-        if (
-          primaryAttempt.sawShoppingError ||
-          primaryAttempt.itineraries.length === 0
-        ) {
+        if (shouldRecycleBrowserBeforeRetry(primaryAttempt.trace.retryReason)) {
           await forceRecycleBrowserContext();
         }
 
-        const retryBackoffMs = 1500 + Math.floor(Math.random() * 1000);
         totalJitterMs += retryBackoffMs;
         emitProgress(onProgress, {
           type: 'waiting',
@@ -286,6 +343,7 @@ export async function runGoogleFlightsScrape(
 
         dateAttemptsRun = attempt;
         navigationsRun += 1;
+        emitStage('loading_results', attempt);
         primaryAttempt = await runGoogleNavigationAttempt({
           activePage: page,
           navigationUrl: targetUrl,
@@ -293,23 +351,31 @@ export async function runGoogleFlightsScrape(
           dateReq,
           targetDate,
           googleSettleDelayMs: settings.googleSettleDelayMs,
+          onLoadingMoreFlights: () => emitStage('loading_more_flights', attempt),
+          traceContext: {
+            kind: 'retry',
+            number: attempt,
+            searchStartedAt: startedAt,
+            freshBrowser: launchedSinceLastCheck(),
+          },
         });
+        dayTrace.attempts.push(primaryAttempt.trace);
         if (primaryAttempt.homepageBounce) {
           sawDateHomepageBounce = true;
         }
-        if (
-          primaryAttempt.itineraries.length >
-          (bestNonEmptyAttempt?.itineraries.length ?? 0)
-        ) {
-          bestNonEmptyAttempt = primaryAttempt;
-        }
+        dayAttempts.push(primaryAttempt);
       }
 
-      if (primaryAttempt.itineraries.length === 0 && bestNonEmptyAttempt) {
-        primaryAttempt = bestNonEmptyAttempt;
-      }
+      // A later retry can load fewer flights than an earlier one, so keep the fullest result
+      primaryAttempt = pickBestGoogleAttempt(dayAttempts);
 
       let dateItineraries = primaryAttempt.itineraries;
+      dayTrace.keptAttempt = primaryAttempt.trace.number;
+      // Even the best page load could not load more flights: only the first results are here
+      if (primaryAttempt.trace.retryReason === 'more_flights_failed') {
+        dayTrace.incomplete = true;
+        incompleteDates.push(targetDate);
+      }
       interceptedPayloads.push(...primaryAttempt.rawPayloads);
       for (const reason of primaryAttempt.capabilities.failbackReasons) {
         allFailbackReasons.add(reason);
@@ -335,6 +401,7 @@ export async function runGoogleFlightsScrape(
             dateReq,
             targetDate
           );
+          dayTrace.domFallback = true;
         }
       }
 
@@ -386,7 +453,15 @@ export async function runGoogleFlightsScrape(
           dateReq,
           targetDate,
           googleSettleDelayMs: settings.googleSettleDelayMs,
+          traceContext: {
+            kind: 'basic_fallback',
+            number: dayTrace.attempts.length + 1,
+            searchStartedAt: startedAt,
+            freshBrowser: launchedSinceLastCheck(),
+          },
         });
+        dayTrace.attempts.push(fallbackAttempt.trace);
+        dayTrace.keptAttempt = fallbackAttempt.trace.number;
         allDegradedFilters.add('exclude_basic_economy');
         dateItineraries = fallbackAttempt.itineraries;
         interceptedPayloads.push(...fallbackAttempt.rawPayloads);
@@ -431,6 +506,8 @@ export async function runGoogleFlightsScrape(
           requireBasicExclusion,
           settings,
           signal,
+          searchStartedAt: startedAt,
+          onSearchStart: () => emitStage('loading_return_flights', 1),
           onWait: (waitMs) =>
             emitProgress(onProgress, {
               type: 'waiting',
@@ -457,8 +534,14 @@ export async function runGoogleFlightsScrape(
           );
         }
         dateItineraries = returnRes.itineraries;
+        dayTrace.returnSearch = {
+          pageLoads: returnRes.navigationsRun,
+          count: returnRes.itineraries.length,
+          attempts: returnRes.attemptTraces,
+        };
       }
 
+      dayTrace.count = dateItineraries.length;
       allItineraries.push(...dateItineraries);
       if (onProgress) {
         emitProgress(onProgress, {
@@ -483,6 +566,9 @@ export async function runGoogleFlightsScrape(
     const durationMs = Date.now() - startedAt;
     const failbackReasonsList = Array.from(allFailbackReasons);
     const degradedFiltersList = Array.from(allDegradedFilters);
+    const incompleteWarnings: ScrapeWarning[] =
+      incompleteDates.length > 0 ? ['google_results_incomplete'] : [];
+    const incompleteNote = describeIncompleteGoogleDates(incompleteDates);
 
     if (filtered.length === 0) {
       if (rawItineraryCount === 0 && !anyConfirmedEmpty) {
@@ -538,6 +624,7 @@ export async function runGoogleFlightsScrape(
           errorMessage: emptyDiagnostic,
           durationMs,
           pageLoads: navigationsRun,
+          diagnostics: serializeGoogleTrace(trace),
           queriedAt: new Date().toISOString(),
         });
 
@@ -574,7 +661,7 @@ export async function runGoogleFlightsScrape(
           failbackUsed: false,
           failbackReasons: failbackReasonsList,
           degradedFilters: degradedFiltersList,
-          warnings: [],
+          warnings: incompleteWarnings,
           jitterMs: totalJitterMs,
           navigationsRun,
           passengers,
@@ -602,9 +689,10 @@ export async function runGoogleFlightsScrape(
         itineraryCount: 0,
         lowestPrice: null,
         currency: req.currency,
-        errorMessage: soldOutDiagnostic,
+        errorMessage: incompleteNote ? `${soldOutDiagnostic} ${incompleteNote}` : soldOutDiagnostic,
         durationMs,
         pageLoads: navigationsRun,
+        diagnostics: serializeGoogleTrace(trace),
         queriedAt: new Date().toISOString(),
       });
 
@@ -634,7 +722,7 @@ export async function runGoogleFlightsScrape(
         failbackUsed: false,
         failbackReasons: failbackReasonsList,
         degradedFilters: degradedFiltersList,
-        warnings: [],
+        warnings: incompleteWarnings,
         jitterMs: totalJitterMs,
         navigationsRun,
         passengers,
@@ -662,9 +750,10 @@ export async function runGoogleFlightsScrape(
       itineraryCount: filtered.length,
       lowestPrice: best.price,
       currency: req.currency,
-      errorMessage: null,
+      errorMessage: incompleteNote,
       durationMs,
       pageLoads: navigationsRun,
+      diagnostics: serializeGoogleTrace(trace),
       queriedAt: new Date().toISOString(),
     });
 
@@ -739,6 +828,7 @@ export async function runGoogleFlightsScrape(
       errorMessage: message,
       durationMs,
       pageLoads: navigationsRun,
+      diagnostics: serializeGoogleTrace(trace),
       queriedAt: new Date().toISOString(),
     });
 

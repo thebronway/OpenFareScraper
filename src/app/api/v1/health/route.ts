@@ -6,6 +6,7 @@ import { getQueueDepth } from '@/scraper/queueManager';
 import { checkPreScrapeAllowance, ENGINE_DEGRADATION_ERROR_THRESHOLD, type RateCheckResult } from '@/scraper/rateLimiter';
 import type { EngineConnectionStatus, EngineHealthTelemetry, HealthResponse } from '@/types';
 import { authenticateApiKey } from '@/utils/apiKeyAuth';
+import { typicalSearchTimes } from '@/scraper/progress/expectedDuration';
 import { getHealthUpdateSummary, syncUpdatesFromGitHub } from '@/utils/updateChecker';
 import packageInfo from '../../../../../package.json';
 
@@ -113,6 +114,11 @@ export async function GET(req: NextRequest) {
         kayak: { minJitterMs: 5000, maxJitterMs: 12000, settleDelayMs: 3500 },
       },
       connections: null,
+      // The database cannot be trusted while a failed migration pauses work
+      typicalSearchMs: {
+        google: { oneWayMs: null, roundTripMs: null },
+        kayak: { oneWayMs: null, roundTripMs: null },
+      },
       engines: {
         google: pausedEngine,
         kayak: pausedEngine,
@@ -222,6 +228,10 @@ export async function GET(req: NextRequest) {
       },
     },
     connections: settings.connectionStatus,
+    typicalSearchMs: {
+      google: typicalSearchTimes('google'),
+      kayak: typicalSearchTimes('kayak'),
+    },
     engines: {
       google: googleHealth,
       kayak: kayakHealth,

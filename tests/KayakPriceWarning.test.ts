@@ -244,6 +244,6 @@ describe('v0.7.10 missing airline price warning', () => {
   it('documents the field and its value', () => {
     const meta = buildOpenApiSpec().components.schemas.ScrapeMeta;
     expect(meta.required).toContain('warnings');
-    expect(meta.properties.warnings.items.enum).toEqual([WARNING]);
+    expect(meta.properties.warnings.items.enum).toContain(WARNING);
   });
 });

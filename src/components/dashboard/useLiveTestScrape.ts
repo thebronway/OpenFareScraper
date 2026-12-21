@@ -5,7 +5,7 @@ import { buildGoogleFlightsUrl } from '@/scraper/google/googleUrlBuilder';
 import { addDaysToIsoDate, buildKayakUrl, diffCalendarDays } from '@/scraper/kayak/kayakUrlBuilder';
 import type { CabinClass, FareTier, RouteItinerary, ScrapeLogEntry, ScrapeRequest, ScrapeResponse, ScraperProvider, TripType } from '@/types';
 import { hasDifferentReturnAirports, resolveReturnAirports } from '@/utils/tripAirports';
-import { applyLiveScrapeEvent, INITIAL_LIVE_PROGRESS } from './liveScrapeProgress';
+import { applyLiveScrapeEvent, formatTravelDates, INITIAL_LIVE_PROGRESS, liveProgressContext } from './liveScrapeProgress';
 import { readScrapeStream } from './readScrapeStream';
 import type { ScrapeProgressState } from './ScrapeProgressToast';
 
@@ -628,12 +628,11 @@ export function useLiveTestScrape(
       }
     }
 
-    const depDesc =
-      normalizedDates.length > 1
-        ? `${normalizedDates.length} dates (${normalizedDates[0]}..${normalizedDates[normalizedDates.length - 1]})`
-        : normalizedDates[0];
-    const dateDesc =
-      tripType === 'round_trip' ? `${depDesc} ↔ ${cleanReturnDate}` : depDesc;
+    const tripDates =
+      tripType === 'round_trip'
+        ? `${formatTravelDates(normalizedDates)} ↔ ${formatTravelDates([cleanReturnDate])}`
+        : formatTravelDates(normalizedDates);
+    const tripSummary = `${tripDates} · ${passengers} ${passengers === 1 ? 'adult' : 'adults'} · ${cabinClass} (${fareTier})`;
 
     setRunning(true);
     setError(null);
@@ -645,7 +644,8 @@ export function useLiveTestScrape(
     setProgressToast({
       phase: 'running',
       title: `Scraping ${routeLabel}`,
-      detail: `Queued in FIFO worker (${dateDesc} · ${passengers}p · ${cabinClass} · ${fareTier})...`,
+      detail: 'Waiting in the queue...',
+      context: tripSummary,
     });
 
     try {
@@ -688,11 +688,10 @@ export function useLiveTestScrape(
             current?.phase === 'running'
               ? {
                   ...current,
-                  detail: next.detail,
-                  progress:
-                    next.totalSteps > 0
-                      ? { step: next.step, total: next.totalSteps }
-                      : undefined,
+                  // Once cancelling, the line keeps saying so until the search stops
+                  detail: current.cancelling ? current.detail : next.detail,
+                  context: liveProgressContext(next) ?? current.context,
+                  progress: next.segment ?? undefined,
                 }
               : current
           );
@@ -779,7 +778,12 @@ export function useLiveTestScrape(
     setCancelling(true);
     setProgressToast((current) =>
       current?.phase === 'running'
-        ? { ...current, title: current.title.replace(/^Scraping/, 'Cancelling') }
+        ? {
+            ...current,
+            cancelling: true,
+            title: current.title.replace(/^Scraping/, 'Cancelling'),
+            detail: 'Stopping after the current page finishes...',
+          }
         : current
     );
     try {

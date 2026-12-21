@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { useFormatDateTime } from '@/components/common/DateTimeProvider';
 import ModalShell from '@/components/common/ModalShell';
 import type { ScrapeLogEntry, ScrapeStatus, TimeFormat } from '@/types';
+import ScrapeLogTracePanel from './ScrapeLogTracePanel';
 
 interface ScrapeLogDetailModalProps {
   log: ScrapeLogEntry | null;
@@ -214,6 +215,8 @@ export default function ScrapeLogDetailModal({
             </pre>
           </div>
         )}
+
+        {log.hasDiagnostics && <ScrapeLogTracePanel logId={log.id} />}
       </div>
 
       <div className="px-4 sm:px-6 py-3.5 border-t border-gunmetal-border bg-gunmetal-card flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5 flex-shrink-0">

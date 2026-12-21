@@ -16,6 +16,11 @@ const WARNING_MESSAGES: Record<ScrapeWarning, { title: string; detail: string }>
     detail:
       "KAYAK can leave out airlines' own prices when the return flight uses different airports. To find one airline's own prices, name that airline for both flights. If you already have, use fewer airports.",
   },
+  google_results_incomplete: {
+    title: 'Only the First Results Loaded:',
+    detail:
+      'Google Flights would not load its full flight list, even after retries, so only its first results are shown. The lowest price is usually still right, but a specific flight may be missing. Search again later for the full list.',
+  },
 };
 
 interface TestScrapeResultsProps {

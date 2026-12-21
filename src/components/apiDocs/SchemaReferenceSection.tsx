@@ -15,6 +15,7 @@ const HEALTH_RESPONSE_FIELDS = [
   { field: 'routingMode', type: 'string', nullable: 'No', desc: 'Active dual-engine routing policy: "us_ca_google_else_kayak", "google_only", "kayak_only", or "both".' },
   { field: 'googleFailbackToKayak', type: 'boolean', nullable: 'No', desc: 'true when automatic Google-to-KAYAK capability and cooldown failback is enabled.' },
   { field: 'pacing', type: 'object', nullable: 'No', desc: 'Configured per-engine pacing ({ google, kayak } with minJitterMs, maxJitterMs, settleDelayMs).' },
+  { field: 'typicalSearchMs', type: 'object', nullable: 'No', desc: 'Usual single-date search time per engine ({ google, kayak } with oneWayMs and roundTripMs): the median of the last 20 successful searches, or null until there have been 3. Added in v0.7.14.' },
   { field: 'engines', type: 'object', nullable: 'No', desc: 'Independent per-engine status, circuit breaker, consecutiveErrors, degraded flag, retryAfter, and rolling usage ({ google, kayak }).' },
 ];
 
@@ -34,7 +35,7 @@ const SCRAPE_RESPONSE_FIELDS = [
   { field: 'meta.failbackUsed', type: 'boolean', nullable: 'No', desc: 'true when the orchestrator automatically failed back from Google Flights to KAYAK.' },
   { field: 'meta.failbackReasons', type: 'string[]', nullable: 'No', desc: 'Diagnostic capability or cooldown reasons that triggered failback (empty when none).' },
   { field: 'meta.degradedFilters', type: 'string[]', nullable: 'No', desc: 'Machine-readable unapplied filters: "exclude_basic_economy", "carry_on_bags", or "checked_bags" (empty when all requested filters were natively enforced).' },
-  { field: 'meta.warnings', type: 'string[]', nullable: 'No', desc: 'Machine-readable notices about the results (empty when none apply). "airline_prices_may_be_missing" means KAYAK searched a trip with different return airports as multi-city, which can leave out prices sold by the airline itself.' },
+  { field: 'meta.warnings', type: 'string[]', nullable: 'No', desc: 'Machine-readable notices about the results (empty when none apply). "airline_prices_may_be_missing" means KAYAK searched a trip with different return airports as multi-city, which can leave out prices sold by the airline itself. "google_results_incomplete" means Google Flights would not load its full flight list for at least one date, even after retries, so only its first results are included.' },
   { field: 'meta.jitterMs', type: 'integer', nullable: 'No', desc: 'Actual inter-navigation / failback jitter wait time in milliseconds.' },
   { field: 'meta.navigationsRun', type: 'integer', nullable: 'No', desc: 'Total browser navigations executed across multi-date windows or failback.' },
   { field: 'meta.passengers', type: 'integer', nullable: 'No', desc: 'Adult passenger count applied to the scrape (1–9).' },

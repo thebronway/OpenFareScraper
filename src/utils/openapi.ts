@@ -223,6 +223,16 @@ export function buildOpenApiSpec(serverUrl: string = DEFAULT_SERVER_URL) {
                 'Added in v0.7.13. The connection each engine uses next and which connections are resting. Null while a failed database migration pauses work.',
               oneOf: [{ $ref: '#/components/schemas/ConnectionsStatus' }, { type: 'null' }],
             },
+            typicalSearchMs: {
+              type: 'object',
+              description:
+                'Added in v0.7.14. How long a single-date search usually takes on each engine on this server, from the moment the engine starts (time waiting in the queue is not included). Each value is the median of the last 20 successful searches of that kind, so one slow search does not skew it; null when there have been fewer than 3. Use it to set expectations or progress displays, not as a timeout: a search can take longer when Google has to be retried. Searches with more dates take roughly this long per date.',
+              required: ['google', 'kayak'],
+              properties: {
+                google: { $ref: '#/components/schemas/EngineSearchTimes' },
+                kayak: { $ref: '#/components/schemas/EngineSearchTimes' },
+              },
+            },
             engines: {
               type: 'object',
               required: ['google', 'kayak'],
@@ -231,6 +241,14 @@ export function buildOpenApiSpec(serverUrl: string = DEFAULT_SERVER_URL) {
                 kayak: { $ref: '#/components/schemas/EngineHealthTelemetry' },
               },
             },
+          },
+        },
+        EngineSearchTimes: {
+          type: 'object',
+          required: ['oneWayMs', 'roundTripMs'],
+          properties: {
+            oneWayMs: { type: ['integer', 'null'], minimum: 0 },
+            roundTripMs: { type: ['integer', 'null'], minimum: 0 },
           },
         },
         ScrapeLegInput: {
@@ -404,10 +422,10 @@ export function buildOpenApiSpec(serverUrl: string = DEFAULT_SERVER_URL) {
             warnings: {
               type: 'array',
               description:
-                'Machine-readable notices about the results (empty when none apply). "airline_prices_may_be_missing": KAYAK searched a trip with different return airports as multi-city, which can leave out prices sold by the airline itself. To find one airline\'s own prices, name that airline for both flights. If one is already named, use fewer airports. KAYAK returns only the first 50 results of a round-trip search.',
+                'Machine-readable notices about the results (empty when none apply). "airline_prices_may_be_missing": KAYAK searched a trip with different return airports as multi-city, which can leave out prices sold by the airline itself. To find one airline\'s own prices, name that airline for both flights. If one is already named, use fewer airports. KAYAK returns only the first 50 results of a round-trip search. "google_results_incomplete" (added in v0.7.14): Google Flights would not load its full flight list for at least one date, even after retries, so only its first results (usually 10 to 30) are included. The lowest price is usually still found, but a specific flight may be missing; search again later for the full list.',
               items: {
                 type: 'string',
-                enum: ['airline_prices_may_be_missing'],
+                enum: ['airline_prices_may_be_missing', 'google_results_incomplete'],
               },
             },
             jitterMs: { type: 'integer', minimum: 0 },
@@ -481,6 +499,7 @@ export function buildOpenApiSpec(serverUrl: string = DEFAULT_SERVER_URL) {
                 'queued',
                 'engine_started',
                 'step',
+                'stage',
                 'waiting',
                 'step_result',
                 'engine_switch',
@@ -506,12 +525,46 @@ export function buildOpenApiSpec(serverUrl: string = DEFAULT_SERVER_URL) {
               type: 'string',
               description: 'engine_started: the connection in use, "Direct" or a proxy name. Added in v0.7.13.',
             },
+            expectedMs: {
+              type: 'integer',
+              minimum: 0,
+              description:
+                'engine_started: estimated time for the whole engine run, expectedStepMs per step plus expectedWaitMs between steps. An estimate only: retries make a search take longer. Added in v0.7.14.',
+            },
+            expectedStepMs: {
+              type: 'integer',
+              minimum: 0,
+              description:
+                'engine_started: usual time for one step (a Google day or a KAYAK page load): the median of the last 20 successful single-date searches on this engine, or a default until there have been 3. Added in v0.7.14.',
+            },
+            expectedWaitMs: {
+              type: 'integer',
+              minimum: 0,
+              description:
+                'engine_started: usual pause between steps, the midpoint of the engine\'s pacing settings. Added in v0.7.14.',
+            },
+            stage: {
+              type: 'string',
+              enum: ['loading_results', 'loading_more_flights', 'loading_return_flights'],
+              description:
+                'stage (Google only): what the current page load is doing. loading_return_flights starts the return-flight search of a round trip, after its wait. Added in v0.7.14.',
+            },
+            attempt: {
+              type: 'integer',
+              minimum: 1,
+              description:
+                'stage: page load number for the current step, from 1. Above 1 means Google failed to load the full flight list and the page is being loaded again. Added in v0.7.14.',
+            },
             totalSteps: {
               type: 'integer',
               description:
                 'engine_started, step, step_result: one step per day for Google, one per page load for KAYAK (a page covers several days).',
             },
-            step: { type: 'integer', minimum: 1 },
+            step: {
+              type: 'integer',
+              minimum: 1,
+              description: 'step, step_result, stage: the step number, from 1.',
+            },
             dates: {
               type: 'array',
               items: { type: 'string', format: 'date' },

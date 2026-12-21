@@ -8,6 +8,16 @@ module.exports = {
   ],
   theme: {
     extend: {
+      keyframes: {
+        // A toast card replacing the previous one (search progress stages)
+        'toast-card-in': {
+          from: { opacity: '0', transform: 'translateY(6px)' },
+          to: { opacity: '1', transform: 'translateY(0)' },
+        },
+      },
+      animation: {
+        'toast-card-in': 'toast-card-in 180ms ease-out',
+      },
       colors: {
         indigo: colors.slate,
         gunmetal: {

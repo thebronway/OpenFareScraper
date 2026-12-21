@@ -194,7 +194,7 @@ describe('v0.7.3 Fast-Failover & Consecutive-Error Soft Cooldown', () => {
 
   it('caps Google navigation retries at 2 attempts and short-circuits remaining dates on confirmed homepageBounce', () => {
     expect(getMaxGoogleNavigationAttempts(true)).toBe(2);
-    expect(getMaxGoogleNavigationAttempts(false)).toBe(3);
+    expect(getMaxGoogleNavigationAttempts(false)).toBe(4);
 
     expect(
       shouldShortCircuitRemainingGoogleDates({

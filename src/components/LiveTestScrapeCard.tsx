@@ -110,6 +110,8 @@ export function LiveTestScrapeCard({
       <ScrapeProgressToast
         state={state.progressToast}
         onDismiss={() => state.setProgressToast(null)}
+        onCancel={state.handleCancelTest}
+        canCancel={state.canCancel}
       />
     </section>
   );

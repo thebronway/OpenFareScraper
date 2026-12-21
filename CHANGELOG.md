@@ -1,9 +1,20 @@
 # OpenFareScraper Changelog
 
 *Last updated: 2026-12-20*  
-*Current Version: v0.7.13*
+*Current Version: v0.7.14*
 
 ## Changelog
+
+### Release v0.7.14
+- Fixed Google Flights searches sometimes returning only the first 10 to 30 flights. When Google rejects the **View more flights** request (an internal error from Google), the page is now loaded again in the same browser after a pause of about 3, then 8, then 15 seconds, instead of restarting the browser. Each day searched has a 45-second budget and up to 4 page loads (`googleRetryPolicy.ts`).
+- The page load with the most flights is kept, instead of the last one. A **View more flights** click that sends no request and shows no new results now counts as a failure.
+- When Google still will not load its full list, the search succeeds with `google_results_incomplete` in `meta.warnings`, and the log entry notes which dates have only the first results.
+- Added a search trace to each Google scrape log entry: connection, browser state, timings, flight counts at each stage, the **View more flights** result, Google errors and retry reasons. Shown as **Search Trace** in the log detail window and read with `GET /api/admin/logs/{id}/diagnostics`. Log lists leave the trace out. Added a `diagnostics` column to `scrape_logs`, which the startup migration adds; it is not included in backups (`googleScrapeTrace.ts`).
+- Added a `stage` progress update (`loading_results`, `loading_more_flights`, `loading_return_flights`) with the page load number, and `expectedMs`, `expectedStepMs` and `expectedWaitMs` to `engine_started`. A step's usual time is the median of the last 20 successful single-date searches on that engine, or a default until there have been 3 (`expectedDuration.ts`).
+- Added `typicalSearchMs` to `GET /api/v1/health`: the usual one-way and round-trip single-date search time for each engine, or null until there have been 3.
+- Live Test Scrape now shows a separate toast card for each pause and each search, each with its own bar. A pause bar fills over the exact pause; a search bar fills over the usual search time. Dates are shown on their own line, as in "Tue, Jan 19, 2027". The red ✕ cancels a running search and closes the toast after it ends.
+- Documented the new warning, progress fields and `typicalSearchMs` in the OpenAPI spec, API reference, Guide, and Help & FAQ.
+- Added unit tests in `tests/GoogleScrapeTrace.test.ts`, `tests/GoogleRetryPolicy.test.ts` and `tests/SearchProgressEstimate.test.ts`.
 
 ### Release v0.7.13
 - Fixed proxy logins. Chromium now connects through a forwarder inside the container that signs in to HTTP, HTTPS and SOCKS5 proxies on its behalf (`proxyForwarder.ts`, using `proxy-chain`). Proxy errors are shown as fixed messages that never include the proxy's address (`proxyFailures.ts`).

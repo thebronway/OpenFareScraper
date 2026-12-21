@@ -1,7 +1,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { applyLiveScrapeEvent, INITIAL_LIVE_PROGRESS, type LiveScrapeProgress } from '@/components/dashboard/liveScrapeProgress';
+import { applyLiveScrapeEvent, INITIAL_LIVE_PROGRESS, liveProgressContext, type LiveScrapeProgress } from '@/components/dashboard/liveScrapeProgress';
 import { readScrapeStream } from '@/components/dashboard/readScrapeStream';
 import TestScrapeResults from '@/components/dashboard/TestScrapeResults';
 import type { ScrapeStreamEvent } from '@/services/scrapeStream/scrapeStreamEvents';
@@ -79,21 +79,22 @@ describe('v0.7.12 Live Test Scrape progress text', () => {
       },
       { type: 'waiting', engine: 'google', reason: 'between_dates', waitMs: 4400, at },
     ]);
-    expect(progress.detail).toBe('Waiting 4s before the next day · 2 itineraries so far');
+    expect(progress.detail).toBe('Waiting 4s before the next day');
+    expect(liveProgressContext(progress)).toBe('Tue,\u00a0Feb\u00a09,\u00a02027 · 2 itineraries so far');
     expect(progress.step).toBe(1);
     expect(progress.totalSteps).toBe(3);
     expect(progress.partialItineraries.map((i) => i.price)).toEqual([159, 300]);
 
-    expect(
-      applyLiveScrapeEvent(progress, {
-        type: 'step',
-        engine: 'google',
-        step: 2,
-        totalSteps: 3,
-        dates: ['2027-02-10'],
-        at,
-      }).detail
-    ).toBe('Google Flights · Day 2 of 3 (2027-02-10) · 2 itineraries so far');
+    const day2 = applyLiveScrapeEvent(progress, {
+      type: 'step',
+      engine: 'google',
+      step: 2,
+      totalSteps: 3,
+      dates: ['2027-02-10'],
+      at,
+    });
+    expect(day2.detail).toBe('Searching Google Flights · Day 2 of 3');
+    expect(liveProgressContext(day2)).toBe('Wed,\u00a0Feb\u00a010,\u00a02027 · 2 itineraries so far');
   });
 
   it('labels KAYAK steps as page loads covering a date range', () => {
@@ -109,7 +110,9 @@ describe('v0.7.12 Live Test Scrape progress text', () => {
         at,
       },
     ]);
-    expect(progress.detail).toBe('KAYAK · Page 1 of 1 (2027-02-09 – 2027-02-11)');
+    expect(progress.detail).toBe('Searching KAYAK · Page 1 of 1');
+    // A range in one year shows the year once, and each date stays on one line
+    expect(liveProgressContext(progress)).toBe('Tue,\u00a0Feb\u00a09 – Thu,\u00a0Feb\u00a011,\u00a02027');
     expect(fold([{ type: 'engine_switch', from: 'google', to: 'kayak', reasons: ['Google 429 cooldown'], at }]).detail).toBe(
       'Switching to KAYAK: Google 429 cooldown'
     );

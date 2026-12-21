@@ -8,6 +8,7 @@ import { randomBetween } from '../scrapeHelpers';
 import { parseGoogleItinerariesFromDom } from './googleDomParser';
 import { isGoogleStandardEconomyActiveInDom } from './googleFareTierGuard';
 import { runGoogleNavigationAttempt } from './googleNavigationAttempt';
+import type { GoogleAttemptTrace } from './googleScrapeTrace';
 import { buildGoogleFlightsUrl, type SelectedGoogleLegInput } from './googleUrlBuilder';
 
 function buildSelectedGoogleOutboundLegs(
@@ -73,6 +74,8 @@ export interface GoogleReturnResolutionResult {
   blocked: boolean;
   blockReason: string | null;
   retryAfter: string | null;
+  /** Trace of each return-flight page load. */
+  attemptTraces: GoogleAttemptTrace[];
 }
 
 /**
@@ -94,6 +97,10 @@ export async function resolveGoogleReturnSlices(params: {
   /** On cancel, stops before the next return search and returns what it has so far. */
   signal?: AbortSignal;
   onWait?: (waitMs: number) => void;
+  /** Called when a return-flight search starts, after its wait. */
+  onSearchStart?: () => void;
+  /** When the whole search started, for attempt timings in the trace. */
+  searchStartedAt: number;
 }): Promise<GoogleReturnResolutionResult> {
   const {
     page,
@@ -106,7 +113,10 @@ export async function resolveGoogleReturnSlices(params: {
     settings,
     signal,
     onWait,
+    onSearchStart,
+    searchStartedAt,
   } = params;
+  const attemptTraces: GoogleAttemptTrace[] = [];
 
   const { returnOrigin, returnDestination } = resolveReturnAirports(req);
   const hasReturnSpecificFilter = Boolean(
@@ -152,6 +162,7 @@ export async function resolveGoogleReturnSlices(params: {
     } catch {
       break;
     }
+    onSearchStart?.();
 
     const returnParseReq: ScrapeRequest = {
       origin: returnOrigin,
@@ -187,7 +198,14 @@ export async function resolveGoogleReturnSlices(params: {
       dateReq: returnParseReq,
       targetDate: returnDate,
       googleSettleDelayMs: settings.googleSettleDelayMs,
+      traceContext: {
+        kind: 'return',
+        number: navigationsRun,
+        searchStartedAt,
+        freshBrowser: false,
+      },
     });
+    attemptTraces.push(step2Attempt.trace);
     rawPayloads.push(...step2Attempt.rawPayloads);
 
     let returnOptions = step2Attempt.itineraries;
@@ -219,6 +237,7 @@ export async function resolveGoogleReturnSlices(params: {
         blocked: true,
         blockReason: step2Block.reason,
         retryAfter: step2Block.retryAfter,
+        attemptTraces,
       };
     }
 
@@ -258,5 +277,6 @@ export async function resolveGoogleReturnSlices(params: {
     blocked: false,
     blockReason: null,
     retryAfter: null,
+    attemptTraces,
   };
 }

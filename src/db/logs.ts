@@ -70,8 +70,9 @@ export const logsDb = {
             durationMs,
             pageLoads,
             connectionName,
+            diagnostics,
             queriedAt
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .run(
           entry.apiKeyId,
@@ -95,6 +96,7 @@ export const logsDb = {
           entry.pageLoads,
           // The connection of the attempt this search ran on, when one is set
           entry.connectionName ?? currentConnection()?.name ?? null,
+          entry.diagnostics ?? null,
           entry.queriedAt
         );
 
@@ -117,14 +119,61 @@ export const logsDb = {
 
   getRecent(limit = 50): ScrapeLogEntry[] {
     const safeLimit = Math.min(Math.max(1, Math.floor(limit)), 200);
-    return db
+    // The diagnostics trace is left out of lists to keep them small; getDiagnostics reads it
+    const rows = db
       .prepare(
-        `SELECT *
+        `SELECT id, apiKeyId, provider, route, flightNumber, departureDate, returnDate,
+                cabinClass, fareTier, passengers, carryOnBags, checkedBags, status,
+                statusCode, itineraryCount, lowestPrice, currency, errorMessage, durationMs,
+                pageLoads, connectionName, queriedAt,
+                diagnostics IS NOT NULL AS hasDiagnostics
          FROM scrape_logs
          ORDER BY queriedAt DESC, id DESC
          LIMIT ?`
       )
-      .all(safeLimit) as ScrapeLogEntry[];
+      .all(safeLimit) as Array<
+      Omit<ScrapeLogEntry, 'diagnostics' | 'hasDiagnostics'> & { hasDiagnostics: number }
+    >;
+    return rows.map((row) => ({ ...row, hasDiagnostics: row.hasDiagnostics === 1 }));
+  },
+
+  /**
+   * Typical duration of a successful search like this one: the median of the last 20 that used
+   * the same engine, number of dates and trip type. Null with fewer than 3 to go on.
+   */
+  getTypicalDurationMs(params: {
+    provider: ScraperProvider;
+    dateCount: number;
+    roundTrip: boolean;
+  }): number | null {
+    const rows = db
+      .prepare(
+        `SELECT durationMs
+         FROM scrape_logs
+         WHERE provider = ?
+           AND status = 'Success'
+           AND (returnDate IS NOT NULL) = ?
+           AND length(departureDate) - length(replace(departureDate, ',', '')) = ?
+         ORDER BY queriedAt DESC, id DESC
+         LIMIT 20`
+      )
+      .all(params.provider, params.roundTrip ? 1 : 0, Math.max(0, params.dateCount - 1)) as Array<{
+      durationMs: number;
+    }>;
+    if (rows.length < 3) return null;
+    const sorted = rows.map((r) => r.durationMs).sort((a, b) => a - b);
+    const mid = Math.floor(sorted.length / 2);
+    return sorted.length % 2 === 1
+      ? sorted[mid]
+      : Math.round((sorted[mid - 1] + sorted[mid]) / 2);
+  },
+
+  /** The diagnostics trace of one entry: undefined when the entry does not exist. */
+  getDiagnostics(id: number): string | null | undefined {
+    const row = db
+      .prepare(`SELECT diagnostics FROM scrape_logs WHERE id = ?`)
+      .get(id) as { diagnostics: string | null } | undefined;
+    return row ? row.diagnostics : undefined;
   },
 
   getRollingUsageCounts(provider: ScraperProvider): {

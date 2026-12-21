@@ -2,6 +2,9 @@ import type { RouteItinerary, ScraperProvider } from '@/types';
 
 export type ScrapeWaitReason = 'pacing' | 'between_dates' | 'retry' | 'return_search';
 
+/** What a Google page load is doing. */
+export type ScrapeStage = 'loading_results' | 'loading_more_flights' | 'loading_return_flights';
+
 /**
  * Progress updates for one search. Each update is optional to consume: a search behaves
  * the same whether or not anyone listens.
@@ -12,8 +15,19 @@ export type ScrapeProgressEvent =
   /**
    * An engine started. totalSteps = days for Google, date plans (page loads) for KAYAK.
    * connection names the connection in use, e.g. "Direct" or a proxy name.
+   * expectedMs estimates the whole run: expectedStepMs per step plus expectedWaitMs between steps.
    */
-  | { type: 'engine_started'; engine: ScraperProvider; totalSteps: number; connection?: string }
+  | {
+      type: 'engine_started';
+      engine: ScraperProvider;
+      totalSteps: number;
+      connection?: string;
+      expectedMs?: number;
+      expectedStepMs?: number;
+      expectedWaitMs?: number;
+    }
+  /** A Google page load reached a new stage. attempt counts page loads for the step, from 1. */
+  | { type: 'stage'; engine: ScraperProvider; stage: ScrapeStage; step: number; attempt: number }
   /** A step started: one day for Google, or one KAYAK page covering several days. */
   | { type: 'step'; engine: ScraperProvider; step: number; totalSteps: number; dates: string[] }
   /** A wait between searches. */

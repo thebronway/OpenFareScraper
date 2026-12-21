@@ -9,6 +9,7 @@ import { openIsolatedKayakPage, recordBrowserScrape } from '../browserManager';
 import { buildCancelledResult } from '../cancellation/cancelledResult';
 import { abortableSleep, isScrapeCancelled, type ScrapeRunControl, throwIfCancelled } from '../cancellation/scrapeAbort';
 import { applyScrapeFilters } from '../itineraryFilter';
+import { expectedSearchPlan } from '../progress/expectedDuration';
 import { emitProgress } from '../progress/scrapeProgress';
 import { markProviderCompleted } from '../queueManager';
 import { checkPreScrapeAllowance, evaluateEngineSoftCooldown, inspectForKayakUpstreamBlock } from '../rateLimiter';
@@ -356,6 +357,7 @@ export async function runKayakScrape(
       engine: 'kayak',
       totalSteps,
       connection: currentConnection()?.name,
+      ...expectedSearchPlan('kayak', req, totalSteps),
     });
 
     for (let i = 0; i < datePlans.length; i++) {

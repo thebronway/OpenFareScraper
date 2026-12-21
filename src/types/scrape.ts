@@ -104,7 +104,7 @@ export type ScrapeDegradedFilter =
   | 'carry_on_bags'
   | 'checked_bags';
 
-export type ScrapeWarning = 'airline_prices_may_be_missing';
+export type ScrapeWarning = 'airline_prices_may_be_missing' | 'google_results_incomplete';
 
 export interface GoogleBaggageCapabilities {
   basicExclusionRequested: boolean;
@@ -192,7 +192,20 @@ export interface ScrapeLogEntry {
   pageLoads: number | null;
   /** Connection the search used, e.g. "Direct" or a proxy name. Null before v0.7.13. */
   connectionName?: string | null;
+  /** JSON trace of what the search did (Google only, from v0.7.14). Not returned by log lists. */
+  diagnostics?: string | null;
+  /** The entry has a diagnostics trace. Set by log lists, which leave the trace out. */
+  hasDiagnostics?: boolean;
   queriedAt: string;
+}
+
+/**
+ * Median duration of the last 20 successful single-date searches on an engine.
+ * Null when there have been fewer than 3.
+ */
+export interface EngineSearchTimes {
+  oneWayMs: number | null;
+  roundTripMs: number | null;
 }
 
 export interface UsageQuotaStats {
@@ -244,6 +257,11 @@ export interface HealthResponse {
   };
   /** Connection in use per engine and connection rests. Null while a failed migration pauses work. Added in v0.7.13. */
   connections: ConnectionsStatus | null;
+  /** How long single-date searches usually take on each engine. Added in v0.7.14. */
+  typicalSearchMs: {
+    google: EngineSearchTimes;
+    kayak: EngineSearchTimes;
+  };
   engines: {
     google: EngineHealthTelemetry;
     kayak: EngineHealthTelemetry;

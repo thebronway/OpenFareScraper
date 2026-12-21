@@ -1,18 +1,20 @@
 # OpenFareScraper Roadmap
 
 *Last updated: 2026-12-20*  
-*Current Version: v0.7.13*
+*Current Version: v0.7.14*
 
 ## Overview
 Tracks planned features, improvements, and technical debt for OpenFareScraper.
 
-### Release v0.7.14: Bug Fixes
-- **Search Results Are Inconsistent**
-  - *Problem:* Searches for the same trip return very different results from one run to the next. Details to be added before this release starts.
-- **Toasts Are Confusing**
-  - *Problem:* Some toast messages are unclear about what happened. Details to be added before this release starts.
+### Release v0.7.15: Missing Flights on Large Google Searches
+- **Some Flights Are Dropped When Google Shows Its Full List**
+  - *Problem:* When Google shows its largest list (301 cards), OpenFareScraper keeps only 279 to 291 flights, and the Search Trace does not say why the others were left out. On smaller lists every card is kept.
+  - *Proposed Solution:*
+    1. Add to the Search Trace how many flights were read from Google, how many were removed as duplicates, and how many failed each check, with a few examples of each.
+    2. Find out whether the dropped flights are real flights with prices, for example by comparing them with the page.
+    3. Keep any that are real, and add unit tests for them.
 
-### Release v0.7.15: OpenFareScraper-Proxy Connections
+### Release v0.7.16: OpenFareScraper-Proxy Connections
 - **Setting Up a Proxy at Another Site Is Difficult**
   - *Problem:* Using another site's internet connection means setting up and securing a proxy server there by hand.
   - *Proposed Solution:*

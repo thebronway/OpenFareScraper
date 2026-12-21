@@ -51,7 +51,7 @@ export const GUIDE_SECTIONS: WorkflowSection[] = [
       {
         title: 'Follow Progress and Cancel',
         detail:
-          'Send Accept: application/x-ndjson to get a line for each step, wait and finished day, plus a heartbeat every 15 seconds. Cancel with POST /api/v1/scrape/{scrapeId}/cancel, or by disconnecting.',
+          'Send Accept: application/x-ndjson to get a line for each step, wait and finished day, plus a heartbeat every 15 seconds. A stage line with an attempt above 1 means Google is being loaded again. engine_started gives the usual time for each step and each pause, for progress bars. Cancel with POST /api/v1/scrape/{scrapeId}/cancel, or by disconnecting.',
       },
     ],
     proTip:
