@@ -16,6 +16,7 @@ Tracks planned features, improvements, and technical debt for OpenFareScraper.
     4. Show each relay's status, version and public IP address in Settings.
     5. Stop Chromium's WebRTC and QUIC traffic from bypassing the relay and revealing the real IP address, at least while a relay is in use.
     6. Warn when a relay's public IP address matches OpenFareScraper's own, which means its traffic is coming back through a VPN tunnel.
+    7. Show each relay's name, set by the host on the relay's admin page, and its update status (the latest version on GitHub and whether an update is available), read from the relay's status endpoint. Mark a relay that needs an update, as the version pill does.
 
 ### Release v0.7.17: Google Refusing More Flights
 - **Google Sometimes Refuses to Load Its Full List**
