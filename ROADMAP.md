@@ -12,8 +12,10 @@ Tracks planned features, improvements, and technical debt for OpenFareScraper.
   - *Proposed Solution:*
     1. Support OpenFareScraper-Proxy, a small relay container built as a separate project, which must be released first. The browser stays in OpenFareScraper, and only its traffic goes through the other site.
     2. Add a relay to the connection list by pasting its pairing code, over either a VPN or a forwarded port.
-    3. Require encryption and a secret token. The relay must block access to its own local network.
+    3. Require encryption, and identify OpenFareScraper to the relay with its own client certificate, created when pairing. The relay must block access to its own local network.
     4. Show each relay's status, version and public IP address in Settings.
+    5. Stop Chromium's WebRTC and QUIC traffic from bypassing the relay and revealing the real IP address, at least while a relay is in use.
+    6. Warn when a relay's public IP address matches OpenFareScraper's own, which means its traffic is coming back through a VPN tunnel.
 
 ### Release v0.7.17: Google Refusing More Flights
 - **Google Sometimes Refuses to Load Its Full List**
