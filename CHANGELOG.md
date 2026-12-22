@@ -1,9 +1,17 @@
 # OpenFareScraper Changelog
 
 *Last updated: 2026-12-21*  
-*Current Version: v0.7.15*
+*Current Version: v0.7.16*
 
 ## Changelog
+
+### Release v0.7.16
+- Fixed Google Flights refusing to load its full list on about 1 in 3 page loads. Search pages now ask Google for the full list when they load (`tfu=EgYIABABGAA`), so **View more flights** does not need to be clicked. Google was refusing the request that click sends. The click is still used if the button appears (`googleUrlBuilder.ts`).
+- Searches that allow Basic Economy now ask for the full list too. Before, `tfu` was sent only when excluding Basic Economy.
+- The **Google Flights** link in Live Test Scrape opens the full list.
+- The Search Trace shows **more flights: not needed (Google showed its full list)** when no button appeared.
+- Updated the Help & FAQ answer on Google searches with few flights.
+- Added unit tests in `tests/GoogleUrlAndBags.test.ts` and `tests/GoogleScrapeTrace.test.ts`, and updated `tests/BaselineParity.test.ts` and `tests/LiveTestScrapeHelpers.test.ts`.
 
 ### Release v0.7.15
 - Fixed Google Flights searches that change airports during a connection being dropped, which left 279 to 299 of Google's 300 flights on large lists. A connection may now leave from a different airport than the one it landed at, as long as the next leg departs after the previous one lands (`itineraryValidator.ts`).

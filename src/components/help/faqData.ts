@@ -204,7 +204,7 @@ export const FAQ_ITEMS: FaqItem[] = [
     category: 'scraper-fare-filtering',
     question: 'Why did a Google Flights search return only a few flights?',
     answer:
-      'Google first shows its top 10 to 30 flights, then loads the rest when View more flights is clicked. Google sometimes rejects that second request, most often when searches run close together.',
+      'OpenFareScraper asks Google for its full list when the page loads. If Google shows only its top 10 to 30 flights instead, the scraper clicks View more flights, and Google sometimes rejects that request, most often when searches run close together.',
     details: [
       'OpenFareScraper loads the page again after a pause of about 3, then 8, then 15 seconds, keeping the load with the most flights. It does the same when Google shows an error and clears the list. Each day searched has a 45-second budget.',
       'If the full list still does not load, the search succeeds with the first results, meta.warnings contains google_results_incomplete, and Live Test Scrape shows a notice. The lowest price is usually still right, but a specific flight may be missing.',

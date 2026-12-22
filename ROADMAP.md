@@ -1,12 +1,12 @@
 # OpenFareScraper Roadmap
 
 *Last updated: 2026-12-21*  
-*Current Version: v0.7.15*
+*Current Version: v0.7.16*
 
 ## Overview
 Tracks planned features, improvements, and technical debt for OpenFareScraper.
 
-### Release v0.7.16: OpenFareScraper-Proxy Connections
+### Release v0.7.17: OpenFareScraper-Proxy Connections
 - **Setting Up a Proxy at Another Site Is Difficult**
   - *Problem:* Using another site's internet connection means setting up and securing a proxy server there by hand.
   - *Proposed Solution:*
@@ -18,13 +18,6 @@ Tracks planned features, improvements, and technical debt for OpenFareScraper.
     6. Warn when a relay's public IP address matches OpenFareScraper's own, which means its traffic is coming back through a VPN tunnel.
     7. Show each relay's name, set by the host on the relay's admin page, and its update status (the latest version on GitHub and whether an update is available), read from the relay's status endpoint. Mark a relay that needs an update, as the version pill does.
 
-### Release v0.7.17: Google Refusing More Flights
-- **Google Sometimes Refuses to Load Its Full List**
-  - *Problem:* About 1 in 3 Google Flights page loads has its **View more flights** request refused within 0.1 seconds, and Google then clears the list. A normal browser on the same connection was not refused when tested, and a fresh browser profile, waiting before the click and loading images and fonts did not help. The request carries Google's browser check either way. Retries usually recover, and otherwise the search returns `google_results_incomplete`.
-  - *Proposed Solution:*
-    1. Run Chromium visibly on a virtual display in the container instead of headless, and compare how often requests are refused, using the request details in the Search Trace.
-    2. Keep the change only if refusals drop clearly, and check its memory and CPU use on `amd64` and `arm64`.
-
 ### Release v0.8.X: Monolithic Breakups & Canonical Folder Reorganization
 *Decomposes oversized scraper, component, type, and validation monoliths into `DESIGN_GUIDE.md` v1.9 domain folders, guarded by the Vitest suite.*
 
@@ -34,3 +27,13 @@ Tracks planned features, improvements, and technical debt for OpenFareScraper.
   - *Proposed Solution:*
     1. Buffer release for paired homelab field-test remediations across `OpenFareScraper` and `FlightSentry`.
     2. Bump `OPENFARESCRAPER_MIN_VERSION` and `OPENFARESCRAPER_RECOMMENDED_VERSION` in FlightSentry's `src/utils/openFareScraperVersion.ts`, and finalize `README.md` badges, quickstart guide, and updated product screenshots.
+
+### Release v0.9.1: Catching Google and KAYAK Changes
+- **Site Changes Are Found Only After Searches Go Wrong**
+  - *Problem:* Google and KAYAK change their pages without notice, as Google did on 2026-11-20 when it started checking each results request. A change is noticed only once searches start returning fewer flights or failing.
+  - *Proposed Solution:*
+    1. Add a maintenance check in Settings that runs a short list of saved searches and shows each result in a window as it runs. The searches count toward the hourly and daily limits.
+    2. Check what should stay the same rather than exact flight counts, which change daily: the full list loads without a click, no request is refused, prices, legs and times are read, and the parser leaves out few flights.
+    3. Compare each search with its earlier runs, and flag a large drop in flights or a Search Trace error not seen before.
+    4. Remind the admin when a check is due, monthly by default, and keep a history of past checks.
+    5. Optionally, have an AI model explain what changed from the Search Traces, using an API key the admin provides. The traces would be sent to that provider.

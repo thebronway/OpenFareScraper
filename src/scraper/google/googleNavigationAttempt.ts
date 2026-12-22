@@ -541,6 +541,10 @@ export async function runGoogleNavigationAttempt(params: {
         const expansion = await expandGoogleMoreFlightsIfPresent(activePage);
         expandTrace.buttonsSeen = expansion.buttonsSeen;
         expandTrace.clicked = expansion.clicked;
+        // The URL asks for the full list, so no button means Google already showed it
+        if (!expansion.clicked && expansion.buttonsSeen === 0) {
+          expandTrace.skipped = 'full_list_shown';
+        }
         if (expansion.clicked) {
           const dispatchedMoreRequest = await moreRequestPromise;
           expandTrace.requestSent = Boolean(dispatchedMoreRequest);

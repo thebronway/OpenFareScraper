@@ -53,7 +53,7 @@ describe('v0.6.5 Live Test Scrape Helpers', () => {
     });
 
     expect(googleFlightsUrl).toContain('https://www.google.com/travel/flights/search');
-    expect(googleFlightsUrl).toContain('tfu=EgYIABAAGAA');
+    expect(googleFlightsUrl).toContain('tfu=EgYIABABGAA');
     expect(kayakUrl).toBe(
       'https://www.kayak.com/flights/JFK,EWR-LHR/2027-06-11-flexible-1day/economy/2adults?sort=price_a&fs=cfc%3D1%3Bbfc%3D1%3Bstops%3D%7E0'
     );

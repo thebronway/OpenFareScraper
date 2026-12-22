@@ -20,6 +20,9 @@ const RETRY_LABELS: Record<NonNullable<GoogleAttemptTrace['retryReason']>, strin
 function expandLabel(expand: GoogleAttemptTrace['expand'], moreButtonsAtEnd: number): string {
   if (expand.skipped === 'nonstop_only') return 'more flights: not needed (nonstop only)';
   if (expand.skipped === 'no_results') return 'more flights: skipped (no flights yet)';
+  if (expand.skipped === 'full_list_shown' && moreButtonsAtEnd === 0) {
+    return 'more flights: not needed (Google showed its full list)';
+  }
   if (!expand.clicked) {
     return `more flights: no button found${moreButtonsAtEnd > 0 ? ` (${moreButtonsAtEnd} appeared later)` : ''}`;
   }

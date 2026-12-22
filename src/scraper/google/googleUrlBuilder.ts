@@ -101,6 +101,12 @@ export interface SelectedGoogleLegInput {
   flightNumber: string;
 }
 
+/**
+ * Google Flights page state: field 2 = { 1: 0, 2: 1, 3: 0 }, where 2.2 = 1 shows the full flight list
+ * on page load. The page then needs no "View more flights" click, whose request Google often refuses.
+ */
+export const GOOGLE_EXPANDED_LIST_TFU = 'EgYIABABGAA';
+
 export interface BuildGoogleFlightsUrlOptions {
   excludeBasicEconomy?: boolean;
   departureDateOverride?: string;
@@ -227,9 +233,7 @@ export function buildGoogleFlightsUrl(
   const tfsToken = toBase64Url(concatBytes(rootParts));
   const url = new URL('https://www.google.com/travel/flights/search');
   url.searchParams.set('tfs', tfsToken);
-  if (excludeBasic) {
-    url.searchParams.set('tfu', 'EgYIABAAGAA');
-  }
+  url.searchParams.set('tfu', GOOGLE_EXPANDED_LIST_TFU);
   url.searchParams.set('hl', 'en');
   url.searchParams.set('curr', req.currency || 'USD');
 

@@ -115,6 +115,17 @@ describe('Search trace summary', () => {
     expect(line).toContain('flights 10 → 10');
   });
 
+  it('says when Google showed its full list and no click was needed', () => {
+    const expand = { skipped: 'full_list_shown' as const, buttonsSeen: 0, clicked: false, requestSent: false, newPayloads: 0, ms: 350 };
+    expect(summarizeAttempt(attempt({ expand }))).toContain(
+      'more flights: not needed (Google showed its full list)'
+    );
+    // A button that appeared after the search looked means the list was not full
+    expect(summarizeAttempt(attempt({ expand, moreButtonsAtEnd: 1 }))).toContain(
+      'more flights: no button found (1 appeared later)'
+    );
+  });
+
   it('describes retries, new browsers and loaded payloads', () => {
     const line = summarizeAttempt(
       attempt({

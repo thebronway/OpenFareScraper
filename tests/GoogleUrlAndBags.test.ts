@@ -143,6 +143,23 @@ describe('v0.6.3 Google Flights URL Builder (Multi-Passenger & Bags)', () => {
     expect(returnSliceStr).toContain('LAX');
     expect(returnSliceStr).toContain('DCA');
   });
+
+  it('asks Google for the full flight list on every search (tfu field 2.2 = 1)', () => {
+    const searches = [
+      { fareTier: 'Standard' as const, cabinClass: 'economy' as const },
+      { fareTier: 'Basic' as const, cabinClass: 'economy' as const },
+      { fareTier: 'Standard' as const, cabinClass: 'business' as const, returnDate: '2027-04-17' },
+    ];
+    for (const search of searches) {
+      const url = new URL(
+        buildGoogleFlightsUrl({ origin: 'DCA', destination: 'LAX', departureDate: '2027-04-10', currency: 'USD', ...search })
+      );
+      const tfu = url.searchParams.get('tfu')!;
+      const pageState = decodeTopLevelProtoFields(tfu).get(2)![0].bytes!;
+      const stateFields = decodeTopLevelProtoFields(pageState.toString('base64url'));
+      expect(stateFields.get(2)![0].value).toBe(1);
+    }
+  });
 });
 
 describe('v0.6.3 Google Baggage & Capability Guard Evaluation', () => {

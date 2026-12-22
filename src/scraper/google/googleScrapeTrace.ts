@@ -28,8 +28,11 @@ export type GoogleRetryReason =
 export type GooglePageState = 'results' | 'empty_notice' | 'homepage' | 'consent' | 'other';
 
 export interface GoogleExpandTrace {
-  /** Why loading more flights was not tried. Null when it was tried. */
-  skipped: 'nonstop_only' | 'no_results' | null;
+  /**
+   * Why loading more flights was not tried, or `full_list_shown` when Google showed its full list
+   * on page load and there was no button to click. Null when it was tried.
+   */
+  skipped: 'nonstop_only' | 'no_results' | 'full_list_shown' | null;
   /** "More flights" buttons on the page when the scraper looked for one. */
   buttonsSeen: number;
   clicked: boolean;

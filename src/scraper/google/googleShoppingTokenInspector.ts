@@ -208,7 +208,7 @@ function inspectDecodedQueryToken(
             f12Exclusion = true;
           }
 
-          // URL-initiated "Economy (exclude Basic)" (tfs field 25 = 1 + tfu=EgYIABAAGAA)
+          // URL-initiated "Economy (exclude Basic)" (tfs field 25 = 1)
           // serializes into f12.field 3.field 1 as nested message { field 1: 3, field 2: 1 }.
           const f12Sub3Sub1Bytes = getFirstBytes(f12Sub3Fields, 1);
           if (f12Sub3Sub1Bytes) {

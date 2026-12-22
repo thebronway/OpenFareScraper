@@ -1,3 +1,5 @@
+name: openfarescraper
+
 services:
   openfarescraper:
     build:

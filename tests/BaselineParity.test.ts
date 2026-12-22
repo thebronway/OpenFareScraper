@@ -55,7 +55,7 @@ describe('BaselineParity — Google Flights Protobuf URL & Token Inspection', ()
         currency: 'USD',
       })
     );
-    expect(standardUrl.searchParams.get('tfu')).toBe('EgYIABAAGAA');
+    expect(standardUrl.searchParams.get('tfu')).toBe('EgYIABABGAA');
     const standardTfs = standardUrl.searchParams.get('tfs')!;
     const standardInspection = inspectGoogleShoppingResponse(JSON.stringify([standardTfs]));
     expect(standardInspection.hasValidQueryToken).toBe(true);
@@ -71,7 +71,7 @@ describe('BaselineParity — Google Flights Protobuf URL & Token Inspection', ()
         currency: 'USD',
       })
     );
-    expect(basicUrl.searchParams.get('tfu')).toBeNull();
+    expect(basicUrl.searchParams.get('tfu')).toBe('EgYIABABGAA');
     const basicTfs = basicUrl.searchParams.get('tfs')!;
     const basicInspection = inspectGoogleShoppingResponse(JSON.stringify([basicTfs]));
     expect(basicInspection.hasValidQueryToken).toBe(true);
