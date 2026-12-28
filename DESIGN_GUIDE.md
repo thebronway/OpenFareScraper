@@ -1,7 +1,7 @@
 # FlightSentry Design System & Brand Guide
 
-*Last updated: 2026-12-12*  
-*Version: 1.9*
+*Last updated: 2026-12-16*  
+*Version: 1.11*
 
 ## 1. Purpose & Brand Philosophy
 
@@ -100,12 +100,12 @@ Do **not** mix `green-*` with `emerald-*`, `red-*` with `rose-*`, `yellow-*` wit
 
 | Semantic Role | Canonical Family | Standard Classes | Usage |
 | :--- | :--- | :--- | :--- |
-| **Active / Watch / Info** | `sky` | Text: `text-sky-400` / `text-sky-300`<br>Badge: `bg-sky-950/60 text-sky-300 border-sky-800/60`<br>Card Accent: `border-l-4 border-l-sky-500/70` | Watched items, metered API tags, active step progress bar, informational banners. |
+| **Active / Watch / Info** | `sky` | Text: `text-sky-400` / `text-sky-300`<br>Badge: `bg-sky-950/60 text-sky-300 border-sky-800/60`<br>Card Accent: `border-l-4 border-l-sky-500/70` | Watched items, backup source tags, active step progress bar, informational banners. |
 | **Success / Positive / Booked** | `emerald` | Text: `text-emerald-400` / `text-emerald-300`<br>Badge: `bg-emerald-950/60 text-emerald-300 border-emerald-800/60`<br>Card Accent: `border-l-4 border-l-emerald-500` | Price drops, savings deltas, booked status, connection verified, update available banners. |
 | **Warning / Pause / Points** | `amber` | Text: `text-amber-400` / `text-amber-300`<br>Badge: `bg-amber-950/60 text-amber-300 border-amber-800/60`<br>Banner: `bg-amber-950/30 border-amber-800/60 text-amber-200` | Paused state, cooldown/rate-limit warnings, points/miles currencies, unconfigured notices. |
 | **Destructive / Surge / Error** | `rose` | Text: `text-rose-400` / `text-rose-300`<br>Badge: `bg-rose-950/60 text-rose-300 border-rose-800/60`<br>Alert: `bg-rose-950/45 border-rose-700/70 text-rose-200` | Price surges, validation errors, failed tests, delete/revoke actions. |
 | **Auxiliary Category Accent** | `purple` | Text: `text-purple-400` | Secondary icon accents (e.g., GitHub links, timing badges) where four states need distinction. |
-| **External Brand Links** | Third-party brand hex | Google Flights: `hover:text-[#4285F4] hover:bg-[#4285F4]/15` | External third-party action links (e.g., Google Flights) retain their brand hover accent instead of `blue-*` utilities. |
+| **External Brand Links** | Third-party brand hex | Google Flights: `hover:text-[#4285F4] hover:bg-[#4285F4]/15`<br>KAYAK: `hover:text-[#FF690F] hover:bg-[#FF690F]/15` | External third-party verification links (Google Flights, KAYAK) retain their brand hover accents instead of `blue-*` or `orange-*` utilities. |
 
 ---
 
@@ -117,7 +117,7 @@ All text renders in the configured `font-sans` (`ui-monospace`) stack. Maintain 
 | :--- | :--- | :--- |
 | **Page Title (`h1`)** | `text-2xl font-bold text-slate-100` | `Dashboard`, `Settings` |
 | **Modal Title (`h2`)** | `text-base sm:text-lg font-bold text-slate-100` (or `text-lg sm:text-xl` on Tier 3 workspaces) | `Track Booked Flight`, `Welcome to FlightSentry` |
-| **Card / Section Title (`h3`)** | `text-sm font-bold text-slate-100` | `Public API Keys`, `Data Source Priority Order` |
+| **Card / Section Title (`h3`)** | `text-sm font-bold text-slate-100` | `Public API Keys`, `Main Source` |
 | **Eyebrow / Form Section Header** | `text-xs font-bold uppercase tracking-wider text-slate-300` | `DISPLAY & SEARCH CURRENCY`, `ALERT THRESHOLDS` |
 | **Table Column Header (`th`)** | `text-[11px] font-bold uppercase tracking-wider text-slate-400` | `FLIGHT / ROUTE`, `CURRENT PRICE`, `STATUS` |
 | **Standard Input / Select Text** | `text-sm text-slate-200` | Form inputs and dropdowns (`14px` prevents mobile zoom issues when paired with `44px` height). |
@@ -152,6 +152,7 @@ Every page inherits this exact outer frame (except standalone auth screens like 
   - Right: Optional live queue/status pill + route links (`px-3 py-2 rounded-md text-sm font-medium`). Active route uses `bg-gunmetal-border border border-slate-500 text-slate-100 shadow-sm`; inactive routes use `text-gunmetal-muted hover:text-slate-100 hover:bg-gunmetal-border/60 border border-transparent hover:border-slate-600/70` (destructive actions like Sign Out mirror this pattern with `hover:text-rose-200 hover:bg-rose-950/40 hover:border-rose-800/60`). Labels collapse to icons on `< sm` (`hidden sm:inline`).
 - **System Banners (`SystemBanners.tsx`):**
   - Rendered directly below `Navbar` inside `max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 space-y-3` for update notifications and global announcements.
+  - Security notices (`security: true` with a `maxVersion` in `.github/announcements.json`) use the `rose` alert style, come before the update banner and have no dismiss button. They disappear after updating and never block the app.
 - **Footer (`Footer.tsx`):**
   - Surface: `mt-auto py-6 border-t border-gunmetal-border bg-gunmetal-nav`.
   - Left: Plain app name followed by a rounded `VersionPill` (`vX.Y.Z`) linking to `/settings/general`.
@@ -208,7 +209,7 @@ Every button across the application must use one of **five standardized variants
 
 ### 5.2 Modal System (3 Desktop Width Tiers + Mobile Standard)
 
-All modals render via the shared `ModalShell` (`src/components/common/ModalShell.tsx`) with `document.body` portaling, `role="dialog"`, `aria-modal="true"`, `Escape` key dismissal, a GPU-isolated detached sibling backdrop scrim (`fixed inset-0 bg-black/75 backdrop-blur-sm pointer-events-none transform-gpu`), and `isolate` on the modal panel to prevent Chromium scroll-flashing. Apply `backdrop-blur-sm` strictly on the primary (`z-50`) modal scrim—nested (`z-[60]`) sub-modals use a solid translucent scrim (`bg-black/70` without a second blur layer) to prevent double-composited backdrop flicker.
+All modals render via the shared `ModalShell` (`src/components/common/ModalShell.tsx`) with `document.body` portaling, `role="dialog"`, `aria-modal="true"`, `Escape` key dismissal, a detached solid sibling backdrop scrim (`fixed inset-0 bg-black/80 pointer-events-none [contain:strict]` on primary `z-50` modals; `bg-black/70` on nested `z-[60]` sub-modals, with no `backdrop-blur-*` layers to prevent Chromium compositor flashes), and `isolate [contain:paint]` on the modal panel.
 
 #### Desktop Width Tiers (Content-Driven)
 
@@ -216,7 +217,7 @@ All modals render via the shared `ModalShell` (`src/components/common/ModalShell
 | :--- | :--- | :--- | :--- | :--- |
 | **Tier 1: Confirmation / Alert** | `max-w-md w-full` | Centered floating card (`p-4` outer gutter, `rounded-xl`) | Compact header + short message + right-aligned `Cancel` & action buttons | Delete confirmation, disable auth, currency switch warning, unsaved changes prompt. |
 | **Tier 2: Focused Form / Logs** | `max-w-2xl w-full` | **Full-screen (`p-0 w-full h-full rounded-none`)** -> `sm:h-auto sm:max-h-[90vh] sm:rounded-2xl` | Sticky header (`border-b`) + scrollable body (`flex-1 overflow-y-auto`) + sticky footer (`border-t`) | Create API key, add/edit IMAP account, edit queue item, data source logs viewer. |
-| **Tier 3: Complex Workspace** | `max-w-4xl lg:max-w-5xl xl:max-w-6xl w-full` | **Full-screen (`p-0 w-full h-full rounded-none`)** -> `sm:h-auto sm:max-h-[90vh] sm:rounded-2xl` | Sticky header + independent scrollable body (`[overflow-anchor:none]`) + sticky footer | Add/Edit Flight, Price History & Charts, Convert to Booked, Email Review Queue, Onboarding Wizard. |
+| **Tier 3: Complex Workspace** | `max-w-4xl lg:max-w-5xl xl:max-w-6xl w-full` | **Full-screen (`p-0 w-full h-full rounded-none`)** -> `sm:h-auto sm:max-h-[90vh] sm:rounded-2xl` | Sticky header + independent scrollable body (`[overflow-anchor:none]`) + sticky footer | Add/Edit Flight, Price History & Charts, Convert to Booked, Inbox, Onboarding Wizard. |
 
 #### Modal Anatomy Rules
 - **Header (`px-4 sm:px-6 py-4 border-b border-gunmetal-border bg-gunmetal-card`):** Title on the left (`text-base sm:text-lg font-bold text-slate-100`) with optional 1-line subtitle (`text-xs text-gunmetal-muted`); `44px` close `X` button on the right.
@@ -252,7 +253,7 @@ All modals render via the shared `ModalShell` (`src/components/common/ModalShell
   - Card surface: `bg-gunmetal-card/95 backdrop-blur-md border rounded-xl shadow-2xl shadow-black/80 px-4 py-3 text-sm font-semibold text-slate-100` with `w-5 h-5` semantic status icons (`emerald-400`, `amber-400`, `rose-400`, `sky-400`) and a manual `X` dismiss button.
   - Timing: Auto-dismiss after `5,000ms` for success confirmations and `8,000ms` for error alerts, pausing the timer on pointer hover or focus.
 - **Tooltips & Quota Progress Bars:**
-  - Tooltips (`Tooltip.tsx`): `bg-gunmetal-card/95 text-slate-100 text-[11px] font-sans font-semibold px-2.5 py-1 rounded shadow-2xl border border-slate-600 backdrop-blur-sm z-50`. Clamp horizontal position against the enclosing card/table/form and viewport, but evaluate vertical auto-flipping strictly against actual vertical scroll/clip ancestors (`overflow-y: auto | scroll | hidden | clip`) and the browser viewport—never against non-clipping table rows (`<tr>`) or cards.
+  - Tooltips (`Tooltip.tsx`): Portaled to `document.body` at `z-[80]` with `position: fixed` viewport clamping (`bg-gunmetal-card text-slate-100 text-[11px] font-sans font-semibold px-2.5 py-1 rounded shadow-2xl border border-slate-600`, no `backdrop-blur-*`) so tooltips never clip inside scrolling modal containers or tables.
   - Quota bars: `w-full bg-gunmetal-card border border-gunmetal-border rounded-full h-1.5` (or `h-2`) with `bg-sky-500` (normal), `bg-amber-400` (warning), `bg-amber-600` (paused), and `bg-rose-500` (critical).
 - **Empty States:**
   - `py-12 px-4 text-center border-2 border-dashed border-gunmetal-border rounded-xl bg-gunmetal-canvas/30 space-y-2` with a centered muted icon (`w-7 h-7 text-gunmetal-muted mx-auto`), `text-sm font-semibold text-slate-300` title, and `text-xs text-gunmetal-muted` guidance.
@@ -265,9 +266,11 @@ All modals render via the shared `ModalShell` (`src/components/common/ModalShell
 | **Sticky Modal Footer / Chart Tooltip** | `z-20` | Modal action footers and interactive SVG chart scrubbers. |
 | **Sticky App Chrome** | `z-30` | Persistent navigation or page headers. |
 | **Dropdown Menus** | `z-40` | Custom select menus and popovers. |
-| **Primary Modals & Tooltips** | `z-50` | Primary dialog backdrops and hover tooltips. |
-| **Nested Sub-Modals** | `z-[60]` | Secondary modals opened on top of an active `z-50` modal (e.g., `EmailQueueEditModal`). |
+| **Primary Modals** | `z-50` | Primary dialog backdrops and modal shells. |
+| **Nested Sub-Modals & Primary Prompts** | `z-[60]` | Secondary modals opened over `z-50` modals (e.g., `EmailQueueEditModal`, history-originated `FlightModal`) and `UnsavedChangesPrompt` over `z-50` modals. |
+| **Nested Confirmation Prompts** | `z-[65]` | `UnsavedChangesPrompt` opened over `z-[60]` sub-modals. |
 | **Universal Floating Toasts & Search Progress** | `z-[70]` | Portaled `FloatingToast` and `SearchProgressPopup` overlays above all modals. |
+| **Portaled Tooltips** | `z-[80]` | `document.body`-portaled `Tooltip` overlays above all modals and toasts. |
 
 ---
 
@@ -336,7 +339,7 @@ Both **FlightSentry** and **OpenFareScraper** share identical folder organizatio
 
 - **Single-Line Imports:** Keep all named `import` statements on a single line per module (`import { Foo, Bar, Baz } from '@/types';`) rather than vertically stacked multi-line blocks.
 - **Alias Usage:** Use `@/*` for cross-directory imports inside `src/` and relative `./` paths only for sibling files within the same folder.
-- **Theme Token Discipline:** Reference `bg-gunmetal-*`, `border-gunmetal-border`, `text-gunmetal-muted`, `slate-*`, and the four semantic palettes (`sky`, `emerald`, `amber`, `rose`)—do not use raw hex codes (except third-party brand accents like Google Flights `#4285F4`) or `gray-*` / `indigo-*` / `blue-*` classes.
+- **Theme Token Discipline:** Reference `bg-gunmetal-*`, `border-gunmetal-border`, `text-gunmetal-muted`, `slate-*`, and the four semantic palettes (`sky`, `emerald`, `amber`, `rose`)—do not use raw hex codes (except third-party brand accents like Google Flights `#4285F4` and KAYAK `#FF690F`) or `gray-*` / `indigo-*` / `blue-*` classes.
 
 ---
 
