@@ -1,6 +1,6 @@
 # OpenFareScraper Roadmap
 
-*Last updated: 2026-12-21*  
+*Last updated: 2026-12-28*  
 *Current Version: v0.7.16*
 
 ## Overview
@@ -17,6 +17,11 @@ Tracks planned features, improvements, and technical debt for OpenFareScraper.
     5. Stop Chromium's WebRTC and QUIC traffic from bypassing the relay and revealing the real IP address, at least while a relay is in use.
     6. Warn when a relay's public IP address matches OpenFareScraper's own, which means its traffic is coming back through a VPN tunnel.
     7. Show each relay's name, set by the host on the relay's admin page, and its update status (the latest version on GitHub and whether an update is available), read from the relay's status endpoint. Mark a relay that needs an update, as the version pill does.
+- **Docker Hub Builds Can Hang on arm64**
+  - *Problem:* The arm64 image is built under QEMU emulation on an x86 runner, with no job timeouts. FlightSentry v1.1.14's publish hung this way and was cancelled at GitHub's 6-hour limit.
+  - *Proposed Solution:*
+    1. Build arm64 on native `ubuntu-24.04-arm` runners instead of QEMU, as FlightSentry v1.1.15 does.
+    2. Add `timeout-minutes` to every job, so a stuck build fails in minutes instead of hours.
 
 ### Release v0.8.X: Monolithic Breakups & Canonical Folder Reorganization
 *Decomposes oversized scraper, component, type, and validation monoliths into `DESIGN_GUIDE.md` v1.9 domain folders, guarded by the Vitest suite.*
