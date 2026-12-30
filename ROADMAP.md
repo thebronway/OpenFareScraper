@@ -6,7 +6,15 @@
 ## Overview
 Tracks planned features, improvements, and technical debt for OpenFareScraper.
 
-### Release v0.7.18: OpenFareScraper-Proxy Connections
+### Release v0.7.18: Repeated KAYAK Searches
+- **Repeating a KAYAK Search Can Wrongly Return "SoldOut"**
+  - *Problem:* Opening the same KAYAK address again within minutes can return a much shorter list, in about 4 seconds instead of 20 to 30. On 2026-12-30, a production search returned 62 trips, and the same address 11 seconds later returned 15. When FlightSentry does not find a tracked flight in a wide search, it searches again for that flight. On normal round trips, KAYAK's address does not include the airline, so the second search opens the same address, gets the short list, and can report a flight that is still on sale as `SoldOut`.
+  - *Proposed Solution:*
+    1. Filter KAYAK by airline whenever a search names one, not only on trips with different return airports. The second search then opens a different address, and the list has more room for the flight.
+    2. Detect when KAYAK answers with a short saved list, and find a supported way to load the full one.
+    3. If the full list still does not load, add a `meta.warnings` code, so that finding no match is not treated as sold out. FlightSentry needs an update to show it.
+
+### Release v0.7.19: OpenFareScraper-Proxy Connections
 - **Setting Up a Proxy at Another Site Is Difficult**
   - *Problem:* Using another site's internet connection means setting up and securing a proxy server there by hand.
   - *Proposed Solution:*
