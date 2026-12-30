@@ -147,6 +147,11 @@ describe('v0.7.9 return flights with different airports', () => {
       '/flights/LHR,LCY-FLR/2027-03-10/2027-03-17/economy/1adults?bfc=1;airlines=BA'
     );
 
+    const withoutAirline = '/flights/LHR,LCY-FLR/2027-03-10/2027-03-17/economy/1adults?';
+    expect(address({ ...toLcy, checkedBags: 1 })).toBe(`${withoutAirline}bfc=1`);
+    expect(address({ ...toLcy, carryOnBags: 1 })).toBe(`${withoutAirline}cfc=1`);
+    expect(address({ ...toLcy, carryOnBags: 0, checkedBags: 0 })).toBe(multiCity);
+
     expect(address({ ...toLcy, ...ba, returnAirline: 'KL' })).toBe(multiCity);
     expect(address({ ...toLcy, airline: 'BA' })).toBe(multiCity);
     expect(address({ ...toLcy, ...ba, flightNumber: 'BA520,521' })).toBe(multiCity);

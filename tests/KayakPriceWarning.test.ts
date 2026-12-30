@@ -42,6 +42,7 @@ import { executeOrchestratedScrape } from '@/scraper/scrapeOrchestrator';
 import { buildOpenApiSpec } from '@/utils/openapi';
 
 const WARNING = 'airline_prices_may_be_missing';
+const TRIPS_WARNING = 'matching_trips_may_be_missing';
 const allowed = { allowed: true, paused: false, reason: null, retryAfter: null };
 
 const roundTrip: ScrapeRequest = {
@@ -161,14 +162,20 @@ describe('v0.7.10 missing airline price warning', () => {
       [toLcy, true],
       [{ ...toLcy, airline: 'BA' }, true],
       [tooManyAirports, true],
+      [{ ...tooManyAirports, checkedBags: 1 }, true],
       [namedAirline, false],
+      [{ ...toLcy, checkedBags: 1 }, false],
+      [{ ...toLcy, carryOnBags: 1 }, false],
       [roundTrip, false],
       [{ ...roundTrip, returnDate: undefined }, false],
     ];
     for (const [req, multiCity] of cases) {
       const path = new URL(buildKayakUrl(req)).pathname;
       expect(/\/2027-03-10\/[A-Z,]+-[A-Z,]+\/2027-03-17\//.test(path)).toBe(multiCity);
-      expect(resolveKayakWarnings(req)).toEqual(multiCity ? [WARNING] : []);
+      const combined = !multiCity && req.returnDestination !== undefined;
+      expect(resolveKayakWarnings(req)).toEqual(
+        multiCity ? [WARNING] : combined ? [TRIPS_WARNING] : []
+      );
     }
   });
 
@@ -184,7 +191,18 @@ describe('v0.7.10 missing airline price warning', () => {
     expect(empty.response.meta.warnings).toEqual([WARNING]);
 
     const named = await runKayakScrape(namedAirline, null);
-    expect(named.response.meta.warnings).toEqual([]);
+    expect(named.response.meta.warnings).toEqual([TRIPS_WARNING]);
+  });
+
+  it('reports bags as not applied only when the search is multi-city', async () => {
+    const bags = { carryOnBags: 1, checkedBags: 1 };
+    const combined = await runKayakScrape({ ...toLcy, ...bags }, null);
+    expect(combined.response.meta.degradedFilters).toEqual([]);
+    expect(combined.response.meta.warnings).toEqual([TRIPS_WARNING]);
+
+    const multiCity = await runKayakScrape({ ...tooManyAirports, ...bags }, null);
+    expect(multiCity.response.meta.degradedFilters).toEqual(['carry_on_bags', 'checked_bags']);
+    expect(multiCity.response.meta.warnings).toEqual([WARNING]);
   });
 
   it('leaves it out when KAYAK is refused, blocked or fails', async () => {
@@ -245,5 +263,6 @@ describe('v0.7.10 missing airline price warning', () => {
     const meta = buildOpenApiSpec().components.schemas.ScrapeMeta;
     expect(meta.required).toContain('warnings');
     expect(meta.properties.warnings.items.enum).toContain(WARNING);
+    expect(meta.properties.warnings.items.enum).toContain(TRIPS_WARNING);
   });
 });

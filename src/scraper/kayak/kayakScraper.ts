@@ -17,7 +17,7 @@ import { formatFlightLogLabel, randomBetween, resolveRequestedDates, truncateRaw
 import { inspectKayakDomBagStatus, parseKayakItinerariesFromDom, type KayakDomBagStatus } from './kayakDomParser';
 import { parseKayakPollPayloads } from './kayakPollParser';
 import { getEnabledKayakTiers } from './kayakProviderClassifier';
-import { resolveKayakWarnings } from './kayakReturnRoute';
+import { isKayakMultiCitySearch, resolveKayakWarnings } from './kayakReturnRoute';
 import { extractKayakSsrPollPayload } from './kayakSsrExtractor';
 import { buildKayakDatePlans, buildKayakUrl, type KayakDatePlan } from './kayakUrlBuilder';
 
@@ -343,6 +343,8 @@ export async function runKayakScrape(
       ? ['exclude_basic_economy']
       : [];
   const kayakWarnings = resolveKayakWarnings(req);
+  // KAYAK ignores bags on multi-city searches, whatever its page shows
+  const bagsIgnored = isKayakMultiCitySearch(req);
 
   const allItineraries: RouteItinerary[] = [];
   const rawChunks: string[] = [];
@@ -396,12 +398,12 @@ export async function runKayakScrape(
       if (planResult.rawSnippet) {
         rawChunks.push(planResult.rawSnippet);
       }
-      if (carryOnBags > 0 && !planResult.domBagStatus.carryOnConfirmed) {
+      if (carryOnBags > 0 && (bagsIgnored || !planResult.domBagStatus.carryOnConfirmed)) {
         if (!kayakDegradedFilters.includes('carry_on_bags')) {
           kayakDegradedFilters.push('carry_on_bags');
         }
       }
-      if (checkedBags > 0 && !planResult.domBagStatus.checkedBagsConfirmed) {
+      if (checkedBags > 0 && (bagsIgnored || !planResult.domBagStatus.checkedBagsConfirmed)) {
         if (!kayakDegradedFilters.includes('checked_bags')) {
           kayakDegradedFilters.push('checked_bags');
         }

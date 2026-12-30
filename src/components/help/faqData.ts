@@ -189,14 +189,28 @@ export const FAQ_ITEMS: FaqItem[] = [
     category: 'scraper-fare-filtering',
     question: "Why might an airline's own price be missing?",
     answer:
-      "If the return flight uses different airports and you do not name one airline for both flights, KAYAK is searched as a multi-city trip. That can leave out prices sold by the airline itself.",
+      "If the return flight uses different airports, and you do not request a bag or name one airline for both flights, KAYAK is searched as a multi-city trip. That can leave out prices sold by the airline itself.",
     details: [
       'When this may have happened, meta.warnings in the response contains airline_prices_may_be_missing, and Live Test Scrape shows a notice.',
       "To find one airline's own prices, name that airline for both flights, or send only that airline in includedAirlines. KAYAK is then searched as a round trip.",
-      'A round-trip search covers up to 8 airports on each side, counting both flights. With more than that, KAYAK is searched as multi-city even if you name an airline.',
-      'KAYAK returns only the first 50 results of a round-trip search, so some flights may not be listed.',
+      'A round-trip search covers up to 8 airports on each side, counting both flights. With more than that, KAYAK is searched as multi-city even if you name an airline or request a bag, and bags are reported as not applied in meta.degradedFilters.',
+      'KAYAK returns a limited list for a round-trip search, so some flights may not be listed.',
     ],
     keywords: ['warnings', 'airline_prices_may_be_missing', 'multi-city', 'returnOrigin', 'returnDestination', 'includedAirlines', 'airlines direct', 'missing price', 'kayak'],
+    action: { label: 'View Scrape Schema', href: '/api-docs' },
+  },
+  {
+    id: 'missing-matching-trips',
+    category: 'scraper-fare-filtering',
+    question: 'Why might trips with a different return airport be missing?',
+    answer:
+      'KAYAK ignores bags on multi-city searches. When you request a bag or name one airline for both flights, KAYAK is searched as a round trip covering the airports of both flights, and only trips using the airports you asked for are kept.',
+    details: [
+      'KAYAK returns a limited list that mixes every airport combination, so some matching trips may not be listed. Finding none does not mean the trip is sold out.',
+      'When this may have happened, meta.warnings in the response contains matching_trips_may_be_missing, and Live Test Scrape shows a notice.',
+      'Naming one airline for both flights, or using fewer airports, leaves more room in the list for matching trips.',
+    ],
+    keywords: ['warnings', 'matching_trips_may_be_missing', 'bags', 'carryOnBags', 'checkedBags', 'returnOrigin', 'returnDestination', 'sold out', 'kayak'],
     action: { label: 'View Scrape Schema', href: '/api-docs' },
   },
   {

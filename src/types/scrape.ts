@@ -114,7 +114,10 @@ export type ScrapeDegradedFilter =
   | 'carry_on_bags'
   | 'checked_bags';
 
-export type ScrapeWarning = 'airline_prices_may_be_missing' | 'google_results_incomplete';
+export type ScrapeWarning =
+  | 'airline_prices_may_be_missing'
+  | 'matching_trips_may_be_missing'
+  | 'google_results_incomplete';
 
 export interface GoogleBaggageCapabilities {
   basicExclusionRequested: boolean;

@@ -43,4 +43,9 @@ describe('v0.7.10 Live Test Scrape warning', () => {
     expect(render(['airline_prices_may_be_missing'])).toContain('Some Airline Prices May Be Missing');
     expect(render([])).not.toContain('Some Airline Prices May Be Missing');
   });
+
+  it('shows the missing trips notice only when the response includes the warning', () => {
+    expect(render(['matching_trips_may_be_missing'])).toContain('Some Matching Trips May Be Missing');
+    expect(render([])).not.toContain('Some Matching Trips May Be Missing');
+  });
 });

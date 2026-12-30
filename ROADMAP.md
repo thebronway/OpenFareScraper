@@ -1,12 +1,12 @@
 # OpenFareScraper Roadmap
 
-*Last updated: 2026-12-28*  
-*Current Version: v0.7.16*
+*Last updated: 2026-12-30*  
+*Current Version: v0.7.17*
 
 ## Overview
 Tracks planned features, improvements, and technical debt for OpenFareScraper.
 
-### Release v0.7.17: OpenFareScraper-Proxy Connections
+### Release v0.7.18: OpenFareScraper-Proxy Connections
 - **Setting Up a Proxy at Another Site Is Difficult**
   - *Problem:* Using another site's internet connection means setting up and securing a proxy server there by hand.
   - *Proposed Solution:*

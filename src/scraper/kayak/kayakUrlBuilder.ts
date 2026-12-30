@@ -177,7 +177,7 @@ export function buildKayakUrl(
   } else if (req.maxStops === 2) {
     fsTokens.push('stops=~0,1,2');
   }
-  if (combined) {
+  if (combined?.airline) {
     fsTokens.push(`airlines=${combined.airline}`);
   }
 

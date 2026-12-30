@@ -1,9 +1,16 @@
 # OpenFareScraper Changelog
 
-*Last updated: 2026-12-21*  
-*Current Version: v0.7.16*
+*Last updated: 2026-12-30*  
+*Current Version: v0.7.17*
 
 ## Changelog
+
+### Release v0.7.17
+- Fixed KAYAK ignoring bags on trips with different return airports. When a carry-on or checked bag is requested, KAYAK is now searched as a round trip covering the airports of both flights, and only trips using the requested airports are kept. Before, these trips were searched as multi-city, which returned prices without the bag, unless one airline was named for both flights (`kayakReturnRoute.ts`).
+- Added `matching_trips_may_be_missing` to `meta.warnings` for these round-trip searches, including those that name one airline without a bag. KAYAK returns a limited list that mixes every airport combination, so matching trips can be missing, and finding none does not mean the trip is sold out. Live Test Scrape shows it as **Some Matching Trips May Be Missing**.
+- Trips with more than 8 airports on one side are still searched as multi-city, and now always report requested bags as not applied in `meta.degradedFilters` (`kayakScraper.ts`).
+- Documented the new warning in the OpenAPI spec, API reference and Guide, and added a Help & FAQ answer on missing trips. Replaced "only the first 50 results" with "a limited list", because KAYAK can return more than 50.
+- Extended unit tests in `tests/ReturnAirports.test.ts`, `tests/KayakPriceWarning.test.ts` and `tests/TestScrapeWarnings.test.ts`.
 
 ### Release v0.7.16
 - Fixed Google Flights refusing to load its full list on about 1 in 3 page loads. Search pages now ask Google for the full list when they load (`tfu=EgYIABABGAA`), so **View more flights** does not need to be clicked. Google was refusing the request that click sends. The click is still used if the button appears (`googleUrlBuilder.ts`).

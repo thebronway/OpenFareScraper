@@ -112,7 +112,7 @@ export const GUIDE_SECTIONS: WorkflowSection[] = [
       {
         title: 'Return from a Different Airport',
         detail:
-          "KAYAK can leave out airlines' own prices on these trips. When that may have happened, meta.warnings contains airline_prices_may_be_missing. To find one airline's own prices, name that airline for both flights.",
+          "KAYAK can leave out airlines' own prices on these trips. When that may have happened, meta.warnings contains airline_prices_may_be_missing. To find one airline's own prices, name that airline for both flights. With a bag or one named airline, some matching trips can be missing instead, and meta.warnings contains matching_trips_may_be_missing.",
       },
       {
         title: 'Add Travelers and Bags',

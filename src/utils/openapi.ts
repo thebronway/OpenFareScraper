@@ -442,10 +442,14 @@ export function buildOpenApiSpec(serverUrl: string = DEFAULT_SERVER_URL) {
             warnings: {
               type: 'array',
               description:
-                'Machine-readable notices about the results (empty when none apply). "airline_prices_may_be_missing": KAYAK searched a trip with different return airports as multi-city, which can leave out prices sold by the airline itself. To find one airline\'s own prices, name that airline for both flights. If one is already named, use fewer airports. KAYAK returns only the first 50 results of a round-trip search. "google_results_incomplete" (added in v0.7.14): Google Flights would not load its full flight list for at least one date, even after retries, so only its first results (usually 10 to 30) are included. The lowest price is usually still found, but a specific flight may be missing; search again later for the full list.',
+                'Machine-readable notices about the results (empty when none apply). "airline_prices_may_be_missing": KAYAK searched a trip with different return airports as multi-city, which can leave out prices sold by the airline itself. To find one airline\'s own prices, name that airline for both flights. If one is already named, use fewer airports. KAYAK returns a limited list for a round-trip search. "matching_trips_may_be_missing" (added in v0.7.17): KAYAK searched a trip with different return airports as a round trip covering the airports of both flights, because a bag was requested or one airline was named for both flights. The limited list mixes every airport combination, so matching trips can be missing, and finding none does not mean the trip is sold out. "google_results_incomplete" (added in v0.7.14): Google Flights would not load its full flight list for at least one date, even after retries, so only its first results (usually 10 to 30) are included. The lowest price is usually still found, but a specific flight may be missing; search again later for the full list.',
               items: {
                 type: 'string',
-                enum: ['airline_prices_may_be_missing', 'google_results_incomplete'],
+                enum: [
+                  'airline_prices_may_be_missing',
+                  'matching_trips_may_be_missing',
+                  'google_results_incomplete',
+                ],
               },
             },
             jitterMs: { type: 'integer', minimum: 0 },

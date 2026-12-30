@@ -16,6 +16,11 @@ const WARNING_MESSAGES: Record<ScrapeWarning, { title: string; detail: string }>
     detail:
       "KAYAK can leave out airlines' own prices when the return flight uses different airports. To find one airline's own prices, name that airline for both flights. If you already have, use fewer airports.",
   },
+  matching_trips_may_be_missing: {
+    title: 'Some Matching Trips May Be Missing:',
+    detail:
+      "KAYAK returns a limited list that mixes every combination of this trip's airports, so some trips using the airports you asked for may not be listed. Finding none does not mean the trip is sold out.",
+  },
   google_results_incomplete: {
     title: 'Only the First Results Loaded:',
     detail:
