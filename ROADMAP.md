@@ -1,6 +1,6 @@
 # OpenFareScraper Roadmap
 
-*Last updated: 2026-12-30*  
+*Last updated: 2026-12-31*  
 *Current Version: v0.7.17*
 
 ## Overview
@@ -33,11 +33,23 @@ Tracks planned features, improvements, and technical debt for OpenFareScraper.
     5. Stop Chromium's WebRTC and QUIC traffic from bypassing the relay and revealing the real IP address, at least while a relay is in use.
     6. Warn when a relay's public IP address matches OpenFareScraper's own, which means its traffic is coming back through a VPN tunnel.
     7. Show each relay's name, set by the host on the relay's admin page, and its update status (the latest version on GitHub and whether an update is available), read from the relay's status endpoint. Mark a relay that needs an update, as the version pill does.
+- **The Version Card Does Not Say an Update Is Available**
+  - *Problem:* On the Application Version card, only the version pill's amber or rose color shows that an update is available. FlightSentry and OpenFareScraper-Proxy also show it in words.
+  - *Proposed Solution:*
+    1. Add the green **Update available (vX.Y.Z)** pill beside the version pill, as in FlightSentry.
 - **Docker Hub Builds Can Hang on arm64**
   - *Problem:* The arm64 image is built under QEMU emulation on an x86 runner, with no job timeouts. FlightSentry v1.1.14's publish hung this way and was cancelled at GitHub's 6-hour limit.
   - *Proposed Solution:*
     1. Build arm64 on native `ubuntu-24.04-arm` runners instead of QEMU, as FlightSentry v1.1.15 does.
     2. Add `timeout-minutes` to every job, so a stuck build fails in minutes instead of hours.
+
+### Release v0.7.21: Check Now Reports Failed Checks
+- **Check Now Says "Up to date" When GitHub Cannot Be Reached**
+  - *Problem:* On the Application Version card, **Check Now** shows "Up to date" even when the check failed, because the result of the check is saved but not sent to the page. The last checked time also moves forward, so a failed check looks like a good one, and the next automatic check waits 24 hours.
+  - *Proposed Solution:*
+    1. Return the result of the last check from `/api/admin/updates`, and show an error with the reason when it failed.
+    2. Change the last checked time only after a successful check, and show on the card when the last check failed.
+    3. Try again an hour after a failed automatic check, as OpenFareScraper-Proxy v0.1.13 does.
 
 ### Release v0.8.X: Monolithic Breakups & Canonical Folder Reorganization
 *Decomposes oversized scraper, component, type, and validation monoliths into `DESIGN_GUIDE.md` v1.9 domain folders, guarded by the Vitest suite.*
