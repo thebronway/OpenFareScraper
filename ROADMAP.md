@@ -14,7 +14,15 @@ Tracks planned features, improvements, and technical debt for OpenFareScraper.
     2. Detect when KAYAK answers with a short saved list, and find a supported way to load the full one.
     3. If the full list still does not load, add a `meta.warnings` code, so that finding no match is not treated as sold out. FlightSentry needs an update to show it.
 
-### Release v0.7.19: OpenFareScraper-Proxy Connections
+### Release v0.7.19: Faster Retries for Empty Google Pages
+- **A Google Page Without Flights Uses Up the Retry Time**
+  - *Problem:* Google sometimes returns a complete page (HTTP 200) with no flight list, and OpenFareScraper waits about 33 seconds for flights that never arrive. That leaves time for only one retry in the 45 seconds allowed per date. In production's saved logs on 2026-12-30, 3 of 160 Google page loads ended this way, on the direct connection. They affected two searches, one of which returned no flights. A test search through a plain proxy failed in the same way, and Google's page reported an internal error (`status 13`).
+  - *Proposed Solution:*
+    1. Detect a page that has loaded without its flight list within a few seconds, and end that attempt early. Do not mistake a slow page or a real "no flights found" result for one.
+    2. Retry with the existing growing, random pauses, so that up to four attempts fit in the time allowed.
+    3. Record the reason, and Google's error code when there is one, in the Search Trace.
+
+### Release v0.7.20: OpenFareScraper-Proxy Connections
 - **Setting Up a Proxy at Another Site Is Difficult**
   - *Problem:* Using another site's internet connection means setting up and securing a proxy server there by hand.
   - *Proposed Solution:*
